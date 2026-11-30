@@ -55,3 +55,33 @@ export const LOGIC_COLORS: Record<LogicColorId, LogicColorSpec> = {
 };
 
 export const LOGIC_COLOR_IDS: readonly LogicColorId[] = ['blue', 'amber', 'teal', 'berry', 'purple'];
+
+export type LogicShapeKind = 'circle' | 'square' | 'triangle' | 'star' | 'diamond' | 'heart';
+export type LogicSize = 'sm' | 'md' | 'lg';
+
+export interface LogicToken {
+  shape: LogicShapeKind;
+  color: LogicColorId;
+  size?: LogicSize;
+  dots?: number;
+  rotationDeg?: number;
+}
+
+export const LOGIC_SHAPE_LABELS: Record<LogicShapeKind, string> = {
+  circle: msg('kruh'),
+  square: msg('štvorec'),
+  triangle: msg('trojuholník'),
+  star: msg('hviezda'),
+  diamond: msg('kosoštvorec'),
+  heart: msg('srdiečko'),
+};
+
+export const LOGIC_SIZE_LABELS: Record<LogicSize, string> = {
+  sm: msg('malý'),
+  md: msg('stredný'),
+  lg: msg('veľký'),
+};
+
+export function serializeLogicToken(token: LogicToken): string {
+  return `${token.shape}:${token.color}:${token.size ?? 'lg'}:${token.dots ?? 0}:${token.rotationDeg ?? 0}`;
+}

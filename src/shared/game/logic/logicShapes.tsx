@@ -4,34 +4,9 @@
  */
 
 import React from 'react';
-import { msg } from '../../i18n';
-import { LOGIC_COLORS, type LogicColorId } from './logicPalette';
+import { LOGIC_COLORS, type LogicShapeKind, type LogicSize, type LogicToken } from './logicPalette';
 
-export type LogicShapeKind = 'circle' | 'square' | 'triangle' | 'star' | 'diamond' | 'heart';
-export type LogicSize = 'sm' | 'md' | 'lg';
-
-export interface LogicToken {
-  shape: LogicShapeKind;
-  color: LogicColorId;
-  size?: LogicSize;
-  dots?: number;
-  rotationDeg?: number;
-}
-
-export const LOGIC_SHAPE_LABELS: Record<LogicShapeKind, string> = {
-  circle: msg('kruh'),
-  square: msg('štvorec'),
-  triangle: msg('trojuholník'),
-  star: msg('hviezda'),
-  diamond: msg('kosoštvorec'),
-  heart: msg('srdiečko'),
-};
-
-export const LOGIC_SIZE_LABELS: Record<LogicSize, string> = {
-  sm: msg('malý'),
-  md: msg('stredný'),
-  lg: msg('veľký'),
-};
+export type { LogicShapeKind, LogicSize, LogicToken } from './logicPalette';
 
 const SIZE_SCALES: Record<LogicSize, number> = {
   sm: 0.56,
@@ -114,8 +89,4 @@ export function LogicShapeToken({
       </g>
     </svg>
   );
-}
-
-export function serializeLogicToken(token: LogicToken): string {
-  return `${token.shape}:${token.color}:${token.size ?? 'lg'}:${token.dots ?? 0}:${token.rotationDeg ?? 0}`;
 }
