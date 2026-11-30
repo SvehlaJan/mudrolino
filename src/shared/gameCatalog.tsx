@@ -28,7 +28,8 @@ export type GameIconId =
   | 'odd-one-out'
   | 'matrices'
   | 'maze'
-  | 'mirror';
+  | 'mirror'
+  | 'code-path';
 export type TactilePreset = 'wood' | 'magnet' | 'felt' | 'picture' | 'counter' | 'tray' | 'balance';
 
 export interface GameCategory {
@@ -267,6 +268,19 @@ export const GAME_DEFINITIONS: GameDefinition[] = [
     icon: 'mirror',
     tactilePreset: 'wood',
     settings: ['mirrorDifficulty'],
+    promptMode: 'visual-and-audio',
+    answerLayout: 'grid',
+  },
+  {
+    id: 'CODE_PATH',
+    path: '/code-path',
+    categoryId: 'logic',
+    order: 6,
+    titleKey: 'game.code-path.title',
+    descriptionKey: 'game.code-path.description',
+    icon: 'code-path',
+    tactilePreset: 'wood',
+    settings: ['codePathDifficulty'],
     promptMode: 'visual-and-audio',
     answerLayout: 'grid',
   },

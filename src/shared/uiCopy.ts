@@ -92,6 +92,9 @@ const SK_COPY = {
   'game.mirror.title': 'Zrkadlo',
   'game.mirror.description': 'Doplň druhú polovicu obrázka',
 
+  'game.code-path.title': 'Naviguj medvedíka',
+  'game.code-path.description': 'Poskladaj postup šípok do cieľa',
+
   'parent.share.title': 'Odporučiť priateľom',
   'parent.share.description': 'Pošlite odkaz na Mudrolíno ďalším rodičom.',
   'parent.share.message': 'Mudrolíno – hravé učenie písmen, slabík a čísel pre predškolákov.',
@@ -214,6 +217,9 @@ const CS_COPY: Record<UiCopyKey, string> = {
 
   'game.mirror.title': 'Zrcadlo',
   'game.mirror.description': 'Doplň druhou polovinu obrázku',
+
+  'game.code-path.title': 'Naviguj medvídka',
+  'game.code-path.description': 'Poskládej postup šipek do cíle',
 
   'parent.share.title': 'Doporučit přátelům',
   'parent.share.description': 'Pošlete odkaz na Mudrolíno dalším rodičům.',

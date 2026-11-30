@@ -29,6 +29,7 @@ const gameGlyphs: Record<GameIconId, React.ReactNode> = {
   matrices: <><rect x="6" y="6" width="16" height="16" rx="4" /><circle cx="34" cy="14" r="7" /><rect x="6" y="26" width="16" height="16" rx="4" fill="currentColor" fillOpacity=".2" /><rect x="26" y="26" width="16" height="16" rx="4" strokeDasharray="4 3" /></>,
   maze: <><rect x="5" y="5" width="38" height="38" rx="6" /><path d="M5 17h18v14h12M23 5v6M35 17v14m0 0v12" /><circle cx="11" cy="11" r="3" fill="currentColor" stroke="none" /><circle cx="37" cy="11" r="3" fill="currentColor" stroke="none" /></>,
   mirror: <><path d="M24 5v38" strokeDasharray="3 3" /><path d="M20 12 9 24l11 12Z" fill="currentColor" fillOpacity=".2" /><path d="M28 12 39 24 28 36Z" /></>,
+  'code-path': <><rect x="6" y="8" width="14" height="14" rx="4" /><path d="M9 15h8m-3-3 3 3-3 3" /><rect x="28" y="8" width="14" height="14" rx="4" /><path d="M35 11v8m-3-3 3 3 3-3" /><rect x="17" y="27" width="14" height="14" rx="4" fill="currentColor" fillOpacity=".2" /><path d="m21 30 7 4-7 4Z" fill="currentColor" stroke="none" /></>,
 };
 
 export function GameIcon({ icon, className }: { icon: GameIconId; className?: string }) {

@@ -66,6 +66,7 @@ function categoryFor(gameId: GameId): 'letters' | 'syllables' | 'numbers' | 'wor
       return 'logic';
     case 'MAZE':
     case 'MIRROR':
+    case 'CODE_PATH':
       return 'logic-spatial';
   }
 }

@@ -465,4 +465,18 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'Vzorové políčko {row}-{col}': 'Vzorové políčko {row}-{col}',
   'Zrkadlové políčko {row}-{col}': 'Zrcadlové políčko {row}-{col}',
   'Výber farby': 'Výběr barvy',
+
+  // Logic game: CODE_PATH
+  'Hra s plánovaním cesty': 'Hra s plánováním cesty',
+  'Poskladaj šípky, kam má medvedík ísť!': 'Poskládej šipky, kam má medvídek jít!',
+  'Herná plocha programovania': 'Herní plocha programování',
+  'Mriežka cesty': 'Mřížka cesty',
+  'Skala': 'Skála',
+  'Mláka': 'Kaluž',
+  'Príkazový riadok': 'Příkazový řádek',
+  'Pridaj šípky': 'Přidej šipky',
+  'Vymazať posledný krok': 'Smazat poslední krok',
+  'Vymazať všetko': 'Smazat vše',
+  'Spustiť program': 'Spustit program',
+  'Štart': 'Start',
 };

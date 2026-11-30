@@ -111,6 +111,7 @@ export const AUDIO_PHRASES: Record<AudioPhraseKey, AudioPhrase> = {
   completeMatrix:    { text: 'Co patří do prázdného okénka?', audioKey: 'co-patri-do-prazdneho-okenka' },
   mazePrompt:        { text: 'Pomoz medvídkovi najít cestu do cíle!', audioKey: 'pomoz-medvikovi-najit-cestu' },
   mirrorPrompt:      { text: 'Doplň obrázek jako v zrcadle!',         audioKey: 'dopln-obrazek-jako-v-zrcadle' },
+  codePathPrompt:    { text: 'Poskládej šipky, kam má medvídek jít!', audioKey: 'poskladej-sipky-kam-ma-medvidek-jit' },
 };
 
 export const PRAISE_ENTRIES: PraiseEntry[] = [

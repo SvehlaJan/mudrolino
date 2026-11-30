@@ -1,0 +1,434 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
+import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
+import { getPhraseClip } from '../../shared/contentRegistry';
+import { useContent } from '../../shared/contexts/ContentContext';
+import { pickPraise } from '../../shared/praise';
+import { GamePrompt } from '../../shared/game/GamePrompt';
+import { GameShell, type GameShellCompletion, type GameShellFeedback } from '../../shared/game/GameShell';
+import { GridBoard } from '../../shared/game/logic/GridBoard';
+import {
+  DIR_ARROW_SYMBOLS,
+  GRID_DIRS,
+  samePos,
+  type GridDir,
+  type GridPos,
+} from '../../shared/game/logic/gridUtils';
+import { PlayTray } from '../../shared/game/materials/PlayTray';
+import { TactilePiece } from '../../shared/game/materials/TactilePiece';
+import { useGameSession } from '../../shared/game/useGameSession';
+import { useGameSessionAudio } from '../../shared/game/useGameSessionAudio';
+import type { GameRuntimeProps } from '../../shared/gameRuntime';
+import { useT } from '../../shared/hooks/useT';
+import { msg } from '../../shared/i18n';
+import { getUiCopy } from '../../shared/uiCopy';
+import { setE2EState } from '../../shared/services/e2eState';
+import { playBumpSound, playChimeSound, playPopSound, playStepSound, playTapSound } from '../../shared/services/gameSfx';
+import type { LogicDifficulty, PraiseEntry } from '../../shared/types';
+import { cn } from '../../shared/ui';
+import { buildCodePathPuzzle, simulateCodePath, type CodePathPuzzle } from './codePathLogic';
+
+const MAX_ROUNDS = 3;
+const MAX_COMMANDS = 10;
+const INSTRUCTION = msg('Poskladaj šípky, kam má medvedík ísť!');
+
+interface CodePathPlayState {
+  puzzle: CodePathPuzzle;
+  commands: GridDir[];
+  bearPos: GridPos;
+  isRunning: boolean;
+  activeStepIndex: number | null;
+  failedStepIndex: number | null;
+  bumped: boolean;
+}
+
+function createCodePathState(difficulty: LogicDifficulty, roundIndex: number): CodePathPlayState {
+  const puzzle = buildCodePathPuzzle(difficulty, roundIndex);
+  return {
+    puzzle,
+    commands: [],
+    bearPos: puzzle.start,
+    isRunning: false,
+    activeStepIndex: null,
+    failedStepIndex: null,
+    bumped: false,
+  };
+}
+
+export function CodePathGame({ settings, onExit }: GameRuntimeProps) {
+  return <CodePathPlayfield key={settings.codePathDifficulty} difficulty={settings.codePathDifficulty} onExit={onExit} />;
+}
+
+function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; onExit(): void }) {
+  const { locale, praiseEntries } = useContent();
+  const t = useT();
+  const shouldReduceMotion = useReducedMotion();
+  const roundIndexRef = useRef(1);
+  const runTokenRef = useRef(0);
+
+  const [playState, setPlayState] = useState<CodePathPlayState>(() => createCodePathState(difficulty, 0));
+  const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
+  const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
+
+  const cancelPlayback = useCallback(() => {
+    runTokenRef.current += 1;
+  }, []);
+
+  useEffect(() => cancelPlayback, [cancelPlayback]);
+
+  const startNextRound = useCallback(() => {
+    cancelPlayback();
+    const idx = roundIndexRef.current;
+    roundIndexRef.current += 1;
+    setRoundPraise(null);
+    setPlayState(createCodePathState(difficulty, idx));
+  }, [cancelPlayback, difficulty]);
+
+  const startNewSession = useCallback(() => {
+    cancelPlayback();
+    roundIndexRef.current = 1;
+    setRoundPraise(null);
+    setCompletionPraise(pickPraise(praiseEntries));
+    setPlayState(createCodePathState(difficulty, 0));
+  }, [cancelPlayback, difficulty, praiseEntries]);
+
+  const session = useGameSession({
+    maxRounds: MAX_ROUNDS,
+    maxAttempts: null,
+    onNextRound: startNextRound,
+    onPlayAgain: startNewSession,
+  });
+  const { state, canAnswer, replaying, replayPrompt, resolveAnswer, continueAfterFeedback, playAgain } = session;
+
+  const { puzzle, commands, bearPos, isRunning, activeStepIndex, failedStepIndex, bumped } = playState;
+
+  useEffect(() => {
+    setE2EState({
+      gameId: 'CODE_PATH',
+      difficulty,
+      gamePhase: state.phase,
+      paused: state.paused,
+      solutionDirs: puzzle.solutionDirs,
+      commands,
+      failedStepIndex,
+      isRunning,
+      playerPos: bearPos,
+      roundsPlayed: state.roundsPlayed,
+      replaying,
+    });
+  }, [bearPos, commands, difficulty, failedStepIndex, isRunning, puzzle.solutionDirs, replaying, state]);
+
+  useGameSessionAudio({
+    session,
+    roundKey: puzzle.id,
+    enabled: true,
+    getPromptAudio: () => ({ clips: [getPhraseClip(locale, 'codePathPrompt')] }),
+    locale,
+    completionPraise,
+  });
+
+  const handleReplay = useCallback(() => {
+    void replayPrompt({ clips: [getPhraseClip(locale, 'codePathPrompt')] });
+  }, [locale, replayPrompt]);
+
+  const appendDir = useCallback(
+    (dir: GridDir) => {
+      if (!canAnswer || isRunning) return;
+      setPlayState(prev => {
+        if (prev.commands.length >= MAX_COMMANDS || prev.isRunning) return prev;
+        playPopSound();
+        return {
+          ...prev,
+          commands: [...prev.commands, dir],
+          failedStepIndex: null,
+          bumped: false,
+        };
+      });
+    },
+    [canAnswer, isRunning],
+  );
+
+  const undoDir = useCallback(() => {
+    if (!canAnswer || isRunning) return;
+    playTapSound();
+    setPlayState(prev => ({
+      ...prev,
+      commands: prev.commands.slice(0, -1),
+      failedStepIndex: null,
+      bumped: false,
+    }));
+  }, [canAnswer, isRunning]);
+
+  const clearDirs = useCallback(() => {
+    if (!canAnswer || isRunning) return;
+    playTapSound();
+    setPlayState(prev => ({
+      ...prev,
+      commands: [],
+      failedStepIndex: null,
+      bumped: false,
+    }));
+  }, [canAnswer, isRunning]);
+
+  const runProgram = useCallback(async () => {
+    if (!canAnswer || isRunning || commands.length === 0) return;
+    const token = ++runTokenRef.current;
+    const sim = simulateCodePath(puzzle, commands);
+    const stepMs = shouldReduceMotion ? 30 : 250;
+    const pauseMs = shouldReduceMotion ? 160 : 650;
+
+    setPlayState(prev => ({
+      ...prev,
+      bearPos: puzzle.start,
+      isRunning: true,
+      activeStepIndex: null,
+      failedStepIndex: null,
+      bumped: false,
+    }));
+
+    for (let i = 1; i < sim.path.length; i += 1) {
+      await new Promise(resolve => window.setTimeout(resolve, stepMs));
+      if (runTokenRef.current !== token) return;
+      playStepSound();
+      setPlayState(prev => ({
+        ...prev,
+        bearPos: sim.path[i]!,
+        activeStepIndex: i - 1,
+      }));
+    }
+
+    if (sim.reachedGoal) {
+      playChimeSound();
+      const praise = pickPraise(praiseEntries);
+      setRoundPraise(praise);
+      setPlayState(prev => ({ ...prev, isRunning: false, activeStepIndex: null }));
+      await resolveAnswer({
+        answerId: 'code-path-goal',
+        outcome: 'correct',
+        selectionAudio: { clips: [] },
+        verdictAudio: getSuccessOverlayAudioSpec(locale, praise, { echoLine: '' }),
+      });
+      return;
+    }
+
+    playBumpSound();
+    setPlayState(prev => ({
+      ...prev,
+      activeStepIndex: null,
+      failedStepIndex: sim.failedStepIndex,
+      bumped: true,
+    }));
+
+    await new Promise(resolve => window.setTimeout(resolve, pauseMs));
+    if (runTokenRef.current !== token) return;
+    setPlayState(prev => ({
+      ...prev,
+      bearPos: puzzle.start,
+      isRunning: false,
+      activeStepIndex: null,
+      bumped: false,
+    }));
+  }, [canAnswer, commands, isRunning, locale, praiseEntries, puzzle, resolveAnswer, shouldReduceMotion]);
+
+  const dirLabels: Record<GridDir, string> = {
+    up: t('Hore'),
+    down: t('Dole'),
+    left: t('Doľava'),
+    right: t('Doprava'),
+  };
+
+  const feedback: GameShellFeedback | null =
+    state.feedback === 'success'
+      ? {
+          kind: 'success',
+          title: roundPraise?.text ?? getUiCopy(locale, 'game.successTitle'),
+          emoji: roundPraise?.emoji,
+          onContinue: continueAfterFeedback,
+        }
+      : null;
+
+  const completion: GameShellCompletion = {
+    praise: completionPraise,
+    correctRounds: state.correctRounds,
+    totalTaps: state.totalTaps,
+    maxRounds: state.maxRounds,
+    onPlayAgain: playAgain,
+    onHome: onExit,
+  };
+
+  const obstacleMap = new Map(puzzle.obstacles.map(o => [`${o.pos.r},${o.pos.c}`, o.kind]));
+
+  return (
+    <GameShell
+      gameId="CODE_PATH"
+      state={state}
+      onBack={onExit}
+      onRetryError={playAgain}
+      prompt={
+        <GamePrompt
+          instruction={t(INSTRUCTION)}
+          replaying={replaying}
+          onReplay={handleReplay}
+        />
+      }
+      feedback={feedback}
+      completion={completion}
+    >
+      <PlayTray
+        label={t('Herná plocha programovania')}
+        className="gap-2.5 [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-4"
+      >
+        <div
+          className={cn(
+            'transition-transform duration-150',
+            bumped && 'motion-safe:translate-x-1',
+          )}
+        >
+          <GridBoard
+            rows={puzzle.rows}
+            cols={puzzle.cols}
+            label={t('Mriežka cesty')}
+            className={cn(
+              'aspect-square',
+              puzzle.rows === 3 && 'h-[min(46vw,27vh,190px)] w-[min(46vw,27vh,190px)] [@media(max-height:480px)]:h-[164px] [@media(max-height:480px)]:w-[164px]',
+              puzzle.rows === 4 && 'h-[min(54vw,30vh,220px)] w-[min(54vw,30vh,220px)] [@media(max-height:480px)]:h-[172px] [@media(max-height:480px)]:w-[172px]',
+              puzzle.rows === 5 && 'h-[min(60vw,32vh,240px)] w-[min(60vw,32vh,240px)] [@media(max-height:480px)]:h-[178px] [@media(max-height:480px)]:w-[178px]',
+            )}
+            cellAriaLabel={pos => {
+              if (samePos(pos, bearPos)) return t('Medvedík');
+              if (samePos(pos, puzzle.goal)) return t('Cieľ');
+              const obs = obstacleMap.get(`${pos.r},${pos.c}`);
+              if (obs === 'rock') return t('Skala');
+              if (obs === 'puddle') return t('Mláka');
+              return t('Chodba');
+            }}
+            cellClassName={pos => {
+              const obs = obstacleMap.get(`${pos.r},${pos.c}`);
+              const isBear = samePos(pos, bearPos);
+              const isGoal = samePos(pos, puzzle.goal);
+              if (obs) return 'bg-stone-200 border border-stone-400';
+              if (isGoal) return 'bg-emerald-50 border-2 border-emerald-400';
+              if (isBear) return bumped ? 'bg-red-100 border-2 border-red-500' : 'bg-selected-surface border-2 border-focus';
+              return 'bg-[#fbf7f0] border border-border-subtle/50';
+            }}
+            renderCell={pos => {
+              const obs = obstacleMap.get(`${pos.r},${pos.c}`);
+              const isBear = samePos(pos, bearPos);
+              const isGoal = samePos(pos, puzzle.goal);
+              const textSize =
+                puzzle.rows === 3
+                  ? 'text-[clamp(1.25rem,4vw,1.9rem)] [@media(max-height:480px)]:text-lg'
+                  : puzzle.rows === 4
+                    ? 'text-[clamp(1.1rem,3.4vw,1.6rem)] [@media(max-height:480px)]:text-base'
+                    : 'text-[clamp(0.95rem,2.9vw,1.35rem)] [@media(max-height:480px)]:text-sm';
+
+              if (isBear) return <span className={cn('leading-none select-none', textSize)} aria-hidden="true">🐻</span>;
+              if (isGoal) return <span className={cn('leading-none select-none', textSize)} aria-hidden="true">🍓</span>;
+              if (obs === 'rock') return <span className={cn('leading-none select-none', textSize)} aria-hidden="true">🪨</span>;
+              if (obs === 'puddle') return <span className={cn('leading-none select-none', textSize)} aria-hidden="true">💧</span>;
+              return null;
+            }}
+          />
+        </div>
+
+        <div className="flex flex-col items-center gap-2 [@media(max-height:480px)]:gap-1.5">
+          <div
+            data-testid="code-strip"
+            aria-label={t('Príkazový riadok')}
+            className="flex min-h-10 flex-wrap items-center justify-center gap-1 rounded-2xl border border-border-subtle bg-white/90 px-2 py-1 shadow-sm"
+          >
+            {commands.length === 0 ? (
+              <span className="px-2 text-xs font-bold text-text-muted">{t('Pridaj šípky')}</span>
+            ) : (
+              commands.map((dir, index) => {
+                const isActive = activeStepIndex === index;
+                const isFailed = failedStepIndex === index;
+                return (
+                  <div
+                    key={index}
+                    data-command-index={index}
+                    data-command-dir={dir}
+                    data-command-failed={isFailed ? 'true' : undefined}
+                    className={cn(
+                      'flex h-8 w-8 items-center justify-center rounded-xl border-2 text-base font-black transition-all [@media(max-height:480px)]:h-7 [@media(max-height:480px)]:w-7',
+                      isFailed
+                        ? 'border-red-500 bg-red-100 text-red-700 ring-2 ring-red-400 motion-safe:animate-pulse'
+                        : isActive
+                          ? 'border-focus bg-selected-surface text-focus scale-105'
+                          : 'border-border-subtle bg-canvas text-text-main',
+                    )}
+                  >
+                    <span aria-hidden="true">{DIR_ARROW_SYMBOLS[dir]}</span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="flex items-center justify-center gap-1.5">
+            {GRID_DIRS.map(dir => (
+              <TactilePiece
+                key={dir}
+                as="button"
+                material="wood"
+                visualRole="answer"
+                label={dirLabels[dir]}
+                disabled={!canAnswer || isRunning || commands.length >= MAX_COMMANDS}
+                data-code-dir={dir}
+                onPress={() => appendDir(dir)}
+                className="h-12 w-12 min-h-[48px] min-w-[48px] text-xl font-black"
+              >
+                <span aria-hidden="true">{DIR_ARROW_SYMBOLS[dir]}</span>
+              </TactilePiece>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-center gap-1.5">
+            <TactilePiece
+              as="button"
+              material="wood"
+              visualRole="answer"
+              label={t('Vymazať posledný krok')}
+              disabled={!canAnswer || isRunning || commands.length === 0}
+              data-testid="code-undo"
+              onPress={undoDir}
+              className="h-12 w-12 min-h-[48px] min-w-[48px] text-lg font-black"
+            >
+              <span aria-hidden="true">⌫</span>
+            </TactilePiece>
+            <TactilePiece
+              as="button"
+              material="wood"
+              visualRole="answer"
+              label={t('Vymazať všetko')}
+              disabled={!canAnswer || isRunning || commands.length === 0}
+              data-testid="code-clear"
+              onPress={clearDirs}
+              className="h-12 w-12 min-h-[48px] min-w-[48px] text-lg font-black"
+            >
+              <span aria-hidden="true">✕</span>
+            </TactilePiece>
+            <TactilePiece
+              as="button"
+              material="wood"
+              visualRole="answer"
+              label={t('Spustiť program')}
+              disabled={!canAnswer || isRunning || commands.length === 0}
+              data-testid="code-run"
+              onPress={() => void runProgram()}
+              className="h-12 min-h-[48px] min-w-[88px] border-emerald-700 bg-emerald-500 px-4 text-base font-black text-white hover:bg-emerald-600"
+            >
+              <span aria-hidden="true">▶</span>
+              <span>{t('Štart')}</span>
+            </TactilePiece>
+          </div>
+        </div>
+      </PlayTray>
+    </GameShell>
+  );
+}

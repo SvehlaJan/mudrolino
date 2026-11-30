@@ -226,6 +226,18 @@ export async function completeCurrentRound(
       await waitForGamePhase(page, completionPhase);
       return;
     }
+    case 'CODE_PATH': {
+      const { solutionDirs } = await readCurrentGameState(page);
+      const dirs = requiredValue(solutionDirs, 'solutionDirs');
+      for (const dir of dirs) {
+        const dirBtn = page.locator(`[data-code-dir=${JSON.stringify(dir)}]:visible`);
+        await expect(dirBtn, `expected visible code direction ${dir}`).toHaveCount(1);
+        await dirBtn.click();
+      }
+      await page.getByTestId('code-run').click();
+      await waitForGamePhase(page, completionPhase);
+      return;
+    }
     default: {
       const exhaustiveGameId: never = gameId;
       throw new Error(`unsupported release game: ${exhaustiveGameId}`);
