@@ -1,6 +1,6 @@
 # Mudrolíno — Product Roadmap
 
-Updated 2026-11-11. Update current tasks and the Decisions Log when scope changes. `[ ]` is pending, `[~]` is in progress, and `[x]` is complete. The [complete earlier roadmap](docs/history/roadmap-through-2026-11-11.md) retains all completed phases, intermediate candidates and historical decisions; its unchecked status can be superseded by this file.
+Updated 2026-11-30. Update current tasks and the Decisions Log when scope changes. `[ ]` is pending, `[~]` is in progress, and `[x]` is complete. The [complete earlier roadmap](docs/history/roadmap-through-2026-11-11.md) retains all completed phases, intermediate candidates and historical decisions; its unchecked status can be superseded by this file.
 
 Mudrolíno is a local-first Slovak/Czech educational PWA with eleven games, parent-recorded content, backups, printable worksheets and an optional published bear companion. Accounts, wardrobe customization and monetization remain future work. The [documentation map](docs/README.md) routes current guidance and evidence.
 
@@ -54,6 +54,11 @@ Bear Guide Phase A is accepted and published; [current assets and proof](docs/av
 
 ## Future games and worksheets
 
+- [ ] **Logic games expansion (10 games, ages 3–7)** — see [design spec](docs/superpowers/specs/2026-11-30-logic-games-design.md), [implementation plan](docs/superpowers/plans/2026-11-30-logic-games-implementation-plan.md), [ADR-0001](docs/adr/0001-unified-three-tier-difficulty.md), and [ADR-0002](docs/adr/0002-logic-game-audio-and-hint-contract.md):
+  - [ ] Wave 1 (shared foundation + `ChoicePuzzleGame`): `PATTERNS` (*Dokonči rad*), `ODD_ONE_OUT` (*Čo nepatrí?*), `MATRICES` (*Čo patrí do okienka?*).
+  - [ ] Wave 2 (`GridBoard` engine): `MAZE` (*Bludisko*), `MIRROR` (*Zrkadlo*), `CODE_PATH` (*Naviguj medvedíka*).
+  - [ ] Wave 3 (specialized mechanics): `ROTATION` (*Otoč diel*), `RULE_SWITCH` (*Zmeň pravidlo!*), `DETECTIVE` (*Detektív*), `SEQUENCE` (*Zoraď postupnosť*).
+- [ ] Extend worksheets with printable logic activities (patterns, matrices, mazes, mirror grids, sequences) after the digital logic games ship.
 - [ ] Consider subtraction/further arithmetic and persistent achievements, stickers or progression after usage feedback.
 - [ ] Extend worksheets with word-picture matching, syllable cut-and-glue, find-and-circle letter/syllable/number grids, parent-called bingo and line-art colouring. Six-game A4/PDF worksheets already ship.
 
@@ -67,6 +72,9 @@ Bear Guide Phase A is accepted and published; [current assets and proof](docs/av
 - [x] Extract shared session/timer orchestration: `useGameSession`, `useGameSessionAudio` and the injectable session controller now serve all four games named by the old unchecked task. Local answer/animation locks remain game-specific.
 - [x] Audit repository cleanup opportunities and separate current guidance from retained historical requirements/experiments.
 - [x] Execute the approved cleanup and local archive migration: 678 unit tests, 581 integration browser cases, 2 development cases, 24 archive contracts and 8 production/offline cases passed. The immutable snapshot and retained 3D inventory were verified; archive-free unit/build/production checks passed too.
+- [ ] Simplify the existing 11 literacy/numeracy games' `Game settings` toward the unified three-tier `Difficulty` model ([ADR-0001](docs/adr/0001-unified-three-tier-difficulty.md)) to keep `Parent area` short once logic games land.
+- [ ] Consolidate repeated session/praise/feedback boilerplate across the older bespoke games (`CountingItems`, `Addition`, `FirstLetter`, `CompleteLetter`, `CompleteSyllable`, `CompareQuantities`) when next touched.
+- [ ] Evaluate `Home screen` mobile scannability and category navigation once all 21 `Game card`s are live.
 - [ ] Audit image/emoji optimization and extend preloading when content growth justifies it. Keep physical-device performance review separate from bundle-size checks.
 
 ## Decisions Log
@@ -75,6 +83,7 @@ Older decisions, exact candidates and superseded experiments remain in the [comp
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-11-30 | Plan a 10-game `logic` category expansion for ages 3–7 across 3 waves with unified 3-tier `Difficulty` (`easy`/`medium`/`hard`, default `easy`), hybrid audio (1 prompt phrase + Web Audio SFX; modular spoken clips only for `RULE_SWITCH` and `DETECTIVE`), `maxAttempts: null`, and 3rd-miss progressive `Hint` escalation ([spec](docs/superpowers/specs/2026-11-30-logic-games-design.md), [ADR-0001](docs/adr/0001-unified-three-tier-difficulty.md), [ADR-0002](docs/adr/0002-logic-game-audio-and-hint-contract.md)). | Covers the missing ŠVP *Logika*, *Geometria*, and *Práca s informáciami* domains with the strongest developmental research transfer, avoids `Parent area` settings bloat and recording backlog explosion, and lets children discover rules across two unassisted retries before hints intervene. |
 | 2026-11-22 | Author 24-clip `celebration-v8` living bear companion in Blender (`0` Meshy credits) with quadric sculpted-brow removal, full 30 Hz `FLOAT32` keys, WebP `q=68` / `256` normal+MR packing, `0.22s` cross-fades, continuous `idle_breathe`, and single-canvas cross-screen `'walk'` transitions while gating Vercel Blob publish on user visual review. | Eliminates double eyebrows without paying generation credits, drops quality warnings from 15 to 0 at 894,752 gzip bytes and 21.79 um parity, keeps Three.js WebGL context persistent across route transitions, and keeps production `bear-v1.json` safely on `v7` until preview sign-off. |
 | 2026-11-23 | Author `celebration-v9` natural side-resting arm posture across all 24 clips (`0` Meshy credits), eliminate UI/cold-route flicker (`preserveDrawingBuffer`, synchronous re-paint, `80 ms` detach grace, `useDeferredValue` + outer Suspense transition), use parabolic `'hop'` (`jump` + squash-and-stretch + auto-timeout leaving-timestamp refresh) across all cross-UI transitions, keep `PromptCompanion` on `idle_breathe` at round start, and update `publish_bear_companion.mjs` for `archive:link` `catalog-a` roots and stricter runtime budgets. | Fixes wide T/A-pose arms (`893,228` gzip bytes, `0` warnings, `0` BVH arm contacts, `26.50 um` parity), keeps Home/WebGL frames painted continuously during cold lazy game loads and UI overlays, makes every UI/overlay transition hop cleanly even when an overlay auto-closes via timeout, avoids unrequested clips after overlays or at round start, and unblocks user-approved Blob publication (`bear-v1.json`) to `main` and `release`. |
 | 2026-11-23 | Ship `celebration-v9` (`bear-v1.json`) to `release` with a release-specific TTS fallback exception for pre-existing pending SK/CZ audio (`240` baseline recordings omitted prior to this release; `0` new pending entries introduced). | User approved publishing and fast-forwarding `release` now after live preview sign-off; full strict audio recording completion (`test:audio:strict`) stays required for subsequent audio-content releases. |

@@ -1,6 +1,6 @@
 # Mudrolíno
 
-A local-first learning app of short mini-games for preschoolers who cannot read
+A local-first learning app of short mini-games for young children aged 3 to 7 who may not read
 yet. This glossary covers how a child moves through the app.
 
 ## Language
@@ -30,8 +30,20 @@ One Prompt and the child's answers to it, until it is resolved.
 _Avoid_: Turn, question
 
 **Prompt**:
-What a Round says aloud to set the task, usually an instruction phrase followed by the target; the only instruction a child gets.
+What a Round presents aloud and/or visually to set the task; the only instruction a child gets.
 _Avoid_: Question, lobby instruction
+
+**Game category**:
+One of the top-level skill groups on the Home screen — literacy, numeracy, or logic — that organizes Game cards.
+_Avoid_: Section, tab, folder
+
+**Difficulty**:
+The three-tier challenge level (`easy`, `medium`, `hard`) an adult chooses for one game in the Parent area to match a child's age and readiness.
+_Avoid_: Level, grade, age mode
+
+**Hint**:
+A progressive visual cue shown inside a Round after wrong attempts or inactivity, guiding the child to discover the rule without failing the Round.
+_Avoid_: Cheat, solution reveal
 
 ## Adults
 
