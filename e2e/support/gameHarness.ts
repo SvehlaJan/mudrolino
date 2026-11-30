@@ -23,6 +23,7 @@ interface GameHarnessState extends E2EGlobalState {
   correctTileOrder?: string[];
   filledMissingCount?: number;
   solutionDirs?: string[];
+  targetCells?: Array<{ r: number; c: number; color: string }>;
 }
 
 export async function getAudioEvents(page: Page): Promise<string[]> {
@@ -202,6 +203,25 @@ export async function completeCurrentRound(
         const button = page.locator(`[data-maze-dir=${JSON.stringify(dir)}]:visible`);
         await expect(button, `expected visible maze direction ${dir}`).toHaveCount(1);
         await button.click();
+      }
+      await waitForGamePhase(page, completionPhase);
+      return;
+    }
+    case 'MIRROR': {
+      const { targetCells } = await readCurrentGameState(page);
+      const cells = requiredValue(targetCells, 'targetCells');
+      let activeColor: string | null = null;
+      for (const cell of cells) {
+        if (cell.color !== activeColor) {
+          const swatch = page.locator(`[data-mirror-color=${JSON.stringify(cell.color)}]:visible`);
+          if (await swatch.count() > 0) {
+            await swatch.click();
+          }
+          activeColor = cell.color;
+        }
+        const cellButton = page.locator(`[data-grid-cell="${cell.r}-${cell.c}"]:visible`);
+        await expect(cellButton, `expected visible mirror cell ${cell.r}-${cell.c}`).toHaveCount(1);
+        await cellButton.click();
       }
       await waitForGamePhase(page, completionPhase);
       return;

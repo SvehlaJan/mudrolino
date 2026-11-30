@@ -457,4 +457,12 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'Dole': 'Dolů',
   'Doľava': 'Doleva',
   'Doprava': 'Doprava',
+
+  // Logic game: MIRROR
+  'Hra so zrkadlovou súmernosťou': 'Hra se zrcadlovou souměrností',
+  'Doplň obrázok ako v zrkadle!': 'Doplň obrázek jako v zrcadle!',
+  'Zrkadlová mriežka': 'Zrcadlová mřížka',
+  'Vzorové políčko {row}-{col}': 'Vzorové políčko {row}-{col}',
+  'Zrkadlové políčko {row}-{col}': 'Zrcadlové políčko {row}-{col}',
+  'Výber farby': 'Výběr barvy',
 };

@@ -235,6 +235,8 @@
     {"path":"sk/phrases/co-patri-do-prazdneho-okienka.mp3","reason":"Logic game prompt; recording pending before deployment."},
     {"path":"cs/phrases/co-patri-do-prazdneho-okenka.mp3","reason":"Czech logic game prompt; recording pending before deployment."},
     {"path":"sk/phrases/pomoz-medvedikovi-najst-cestu.mp3","reason":"Logic game prompt; recording pending before deployment."},
-    {"path":"cs/phrases/pomoz-medvikovi-najit-cestu.mp3","reason":"Czech logic game prompt; recording pending before deployment."}
+    {"path":"cs/phrases/pomoz-medvikovi-najit-cestu.mp3","reason":"Czech logic game prompt; recording pending before deployment."},
+    {"path":"sk/phrases/dopln-obrazok-ako-v-zrkadle.mp3","reason":"Logic game prompt; recording pending before deployment."},
+    {"path":"cs/phrases/dopln-obrazek-jako-v-zrcadle.mp3","reason":"Czech logic game prompt; recording pending before deployment."}
   ]
 }

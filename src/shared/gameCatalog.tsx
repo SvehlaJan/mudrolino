@@ -27,7 +27,8 @@ export type GameIconId =
   | 'patterns'
   | 'odd-one-out'
   | 'matrices'
-  | 'maze';
+  | 'maze'
+  | 'mirror';
 export type TactilePreset = 'wood' | 'magnet' | 'felt' | 'picture' | 'counter' | 'tray' | 'balance';
 
 export interface GameCategory {
@@ -253,6 +254,19 @@ export const GAME_DEFINITIONS: GameDefinition[] = [
     icon: 'maze',
     tactilePreset: 'wood',
     settings: ['mazeDifficulty'],
+    promptMode: 'visual-and-audio',
+    answerLayout: 'grid',
+  },
+  {
+    id: 'MIRROR',
+    path: '/mirror',
+    categoryId: 'logic',
+    order: 5,
+    titleKey: 'game.mirror.title',
+    descriptionKey: 'game.mirror.description',
+    icon: 'mirror',
+    tactilePreset: 'wood',
+    settings: ['mirrorDifficulty'],
     promptMode: 'visual-and-audio',
     answerLayout: 'grid',
   },

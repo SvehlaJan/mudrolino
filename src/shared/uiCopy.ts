@@ -89,6 +89,9 @@ const SK_COPY = {
   'game.maze.title': 'Bludisko',
   'game.maze.description': 'Nájdi cestu do cieľa',
 
+  'game.mirror.title': 'Zrkadlo',
+  'game.mirror.description': 'Doplň druhú polovicu obrázka',
+
   'parent.share.title': 'Odporučiť priateľom',
   'parent.share.description': 'Pošlite odkaz na Mudrolíno ďalším rodičom.',
   'parent.share.message': 'Mudrolíno – hravé učenie písmen, slabík a čísel pre predškolákov.',
@@ -208,6 +211,9 @@ const CS_COPY: Record<UiCopyKey, string> = {
 
   'game.maze.title': 'Bludiště',
   'game.maze.description': 'Najdi cestu do cíle',
+
+  'game.mirror.title': 'Zrcadlo',
+  'game.mirror.description': 'Doplň druhou polovinu obrázku',
 
   'parent.share.title': 'Doporučit přátelům',
   'parent.share.description': 'Pošlete odkaz na Mudrolíno dalším rodičům.',

@@ -5,7 +5,7 @@
 
 import type { ReactNode } from 'react';
 
-export type GameId = 'ALPHABET' | 'SYLLABLES' | 'NUMBERS' | 'COUNTING_ITEMS' | 'WORDS' | 'FIRST_LETTER' | 'ASSEMBLY' | 'COMPLETE_SYLLABLE' | 'COMPLETE_LETTER' | 'COMPARE_QUANTITIES' | 'ADDITION' | 'PATTERNS' | 'ODD_ONE_OUT' | 'MATRICES' | 'MAZE';
+export type GameId = 'ALPHABET' | 'SYLLABLES' | 'NUMBERS' | 'COUNTING_ITEMS' | 'WORDS' | 'FIRST_LETTER' | 'ASSEMBLY' | 'COMPLETE_SYLLABLE' | 'COMPLETE_LETTER' | 'COMPARE_QUANTITIES' | 'ADDITION' | 'PATTERNS' | 'ODD_ONE_OUT' | 'MATRICES' | 'MAZE' | 'MIRROR';
 export type SettingsTarget = 'home' | GameId;
 
 export type LogicDifficulty = 'easy' | 'medium' | 'hard';
@@ -26,6 +26,7 @@ export interface GameSettings {
   oddOneOutDifficulty: LogicDifficulty;
   matricesDifficulty: LogicDifficulty;
   mazeDifficulty: LogicDifficulty;
+  mirrorDifficulty: LogicDifficulty;
 }
 
 // ---------------------------------------------------------------------------
@@ -152,7 +153,7 @@ export type AudioPhraseKey =
   | 'find' | 'countItems' | 'orderSyllables'
   | 'retry' | 'neverMind' | 'itIs'
   | 'whereIsMore' | 'howManyTogether' | 'whichLetterStarts'
-  | 'completePattern' | 'oddOneOut' | 'completeMatrix' | 'mazePrompt';
+  | 'completePattern' | 'oddOneOut' | 'completeMatrix' | 'mazePrompt' | 'mirrorPrompt';
 
 // ---------------------------------------------------------------------------
 // User-managed content — stored in LocalContentRepository, seeded from defaults

@@ -28,6 +28,7 @@ const gameGlyphs: Record<GameIconId, React.ReactNode> = {
   'odd-one-out': <><circle cx="14" cy="14" r="6" /><circle cx="34" cy="14" r="6" /><circle cx="14" cy="34" r="6" /><path d="M34 27 41 40H27Z" /></>,
   matrices: <><rect x="6" y="6" width="16" height="16" rx="4" /><circle cx="34" cy="14" r="7" /><rect x="6" y="26" width="16" height="16" rx="4" fill="currentColor" fillOpacity=".2" /><rect x="26" y="26" width="16" height="16" rx="4" strokeDasharray="4 3" /></>,
   maze: <><rect x="5" y="5" width="38" height="38" rx="6" /><path d="M5 17h18v14h12M23 5v6M35 17v14m0 0v12" /><circle cx="11" cy="11" r="3" fill="currentColor" stroke="none" /><circle cx="37" cy="11" r="3" fill="currentColor" stroke="none" /></>,
+  mirror: <><path d="M24 5v38" strokeDasharray="3 3" /><path d="M20 12 9 24l11 12Z" fill="currentColor" fillOpacity=".2" /><path d="M28 12 39 24 28 36Z" /></>,
 };
 
 export function GameIcon({ icon, className }: { icon: GameIconId; className?: string }) {

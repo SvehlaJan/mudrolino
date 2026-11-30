@@ -44,6 +44,7 @@ const GAME_ROUTES: Record<GameId, GameModuleRoute> = {
   ODD_ONE_OUT: lazyRoute(() => import('../games/odd-one-out/OddOneOutGame'), (m, p) => <m.OddOneOutGame {...p} />),
   MATRICES: lazyRoute(() => import('../games/matrices/MatricesGame'), (m, p) => <m.MatricesGame {...p} />),
   MAZE: lazyRoute(() => import('../games/maze/MazeGame'), (m, p) => <m.MazeGame {...p} />),
+  MIRROR: lazyRoute(() => import('../games/mirror/MirrorGame'), (m, p) => <m.MirrorGame {...p} />),
 };
 
 export const GAME_MODULES = Object.fromEntries(

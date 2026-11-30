@@ -13,6 +13,7 @@ export const SETTING_IDS = [
   'oddOneOutDifficulty',
   'matricesDifficulty',
   'mazeDifficulty',
+  'mirrorDifficulty',
 ] as const;
 
 export type SettingId = typeof SETTING_IDS[number];
