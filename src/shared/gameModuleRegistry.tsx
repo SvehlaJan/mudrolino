@@ -42,6 +42,7 @@ const GAME_ROUTES: Record<GameId, GameModuleRoute> = {
   COMPLETE_LETTER: lazyRoute(() => import('../games/complete-letter/CompleteLetterGame'), (m, p) => <m.CompleteLetterGame {...p} />),
   PATTERNS: lazyRoute(() => import('../games/patterns/PatternsGame'), (m, p) => <m.PatternsGame {...p} />),
   ODD_ONE_OUT: lazyRoute(() => import('../games/odd-one-out/OddOneOutGame'), (m, p) => <m.OddOneOutGame {...p} />),
+  MATRICES: lazyRoute(() => import('../games/matrices/MatricesGame'), (m, p) => <m.MatricesGame {...p} />),
 };
 
 export const GAME_MODULES = Object.fromEntries(

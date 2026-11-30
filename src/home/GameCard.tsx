@@ -26,6 +26,7 @@ const gameGlyphs: Record<GameIconId, React.ReactNode> = {
   'complete-letter': <><text x="18" y="34" fontSize="32">?</text><path d="M33 19h11m-11 10h11M6 41h24" /></>,
   patterns: <><circle cx="10" cy="24" r="5" /><rect x="19" y="19" width="10" height="10" rx="2" /><circle cx="38" cy="24" r="5" strokeDasharray="3 3" /></>,
   'odd-one-out': <><circle cx="14" cy="14" r="6" /><circle cx="34" cy="14" r="6" /><circle cx="14" cy="34" r="6" /><path d="M34 27 41 40H27Z" /></>,
+  matrices: <><rect x="6" y="6" width="16" height="16" rx="4" /><circle cx="34" cy="14" r="7" /><rect x="6" y="26" width="16" height="16" rx="4" fill="currentColor" fillOpacity=".2" /><rect x="26" y="26" width="16" height="16" rx="4" strokeDasharray="4 3" /></>,
 };
 
 export function GameIcon({ icon, className }: { icon: GameIconId; className?: string }) {

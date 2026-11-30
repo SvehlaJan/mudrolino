@@ -25,7 +25,8 @@ export type GameIconId =
   | 'complete-syllable'
   | 'complete-letter'
   | 'patterns'
-  | 'odd-one-out';
+  | 'odd-one-out'
+  | 'matrices';
 export type TactilePreset = 'wood' | 'magnet' | 'felt' | 'picture' | 'counter' | 'tray' | 'balance';
 
 export interface GameCategory {
@@ -225,6 +226,19 @@ export const GAME_DEFINITIONS: GameDefinition[] = [
     icon: 'odd-one-out',
     tactilePreset: 'picture',
     settings: ['oddOneOutDifficulty'],
+    promptMode: 'visual-and-audio',
+    answerLayout: 'grid',
+  },
+  {
+    id: 'MATRICES',
+    path: '/matrices',
+    categoryId: 'logic',
+    order: 3,
+    titleKey: 'game.matrices.title',
+    descriptionKey: 'game.matrices.description',
+    icon: 'matrices',
+    tactilePreset: 'wood',
+    settings: ['matricesDifficulty'],
     promptMode: 'visual-and-audio',
     answerLayout: 'grid',
   },

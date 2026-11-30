@@ -5,7 +5,7 @@
 
 import type { ReactNode } from 'react';
 
-export type GameId = 'ALPHABET' | 'SYLLABLES' | 'NUMBERS' | 'COUNTING_ITEMS' | 'WORDS' | 'FIRST_LETTER' | 'ASSEMBLY' | 'COMPLETE_SYLLABLE' | 'COMPLETE_LETTER' | 'COMPARE_QUANTITIES' | 'ADDITION' | 'PATTERNS' | 'ODD_ONE_OUT';
+export type GameId = 'ALPHABET' | 'SYLLABLES' | 'NUMBERS' | 'COUNTING_ITEMS' | 'WORDS' | 'FIRST_LETTER' | 'ASSEMBLY' | 'COMPLETE_SYLLABLE' | 'COMPLETE_LETTER' | 'COMPARE_QUANTITIES' | 'ADDITION' | 'PATTERNS' | 'ODD_ONE_OUT' | 'MATRICES';
 export type SettingsTarget = 'home' | GameId;
 
 export type LogicDifficulty = 'easy' | 'medium' | 'hard';
@@ -24,6 +24,7 @@ export interface GameSettings {
   additionRepresentation: 'objects' | 'numerals';
   patternsDifficulty: LogicDifficulty;
   oddOneOutDifficulty: LogicDifficulty;
+  matricesDifficulty: LogicDifficulty;
 }
 
 // ---------------------------------------------------------------------------
@@ -150,7 +151,7 @@ export type AudioPhraseKey =
   | 'find' | 'countItems' | 'orderSyllables'
   | 'retry' | 'neverMind' | 'itIs'
   | 'whereIsMore' | 'howManyTogether' | 'whichLetterStarts'
-  | 'completePattern' | 'oddOneOut';
+  | 'completePattern' | 'oddOneOut' | 'completeMatrix';
 
 // ---------------------------------------------------------------------------
 // User-managed content — stored in LocalContentRepository, seeded from defaults

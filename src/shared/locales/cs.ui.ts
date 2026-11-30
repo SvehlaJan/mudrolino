@@ -424,4 +424,20 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'rovnaký tvar': 'stejný tvar',
   'rovnaký počet bodiek': 'stejný počet teček',
   'štyri rohy': 'čtyři rohy',
+
+  // Logic game: MATRICES
+  'Hra s logickými maticami': 'Hra s logickými maticemi',
+  'Čo patrí do prázdneho okienka?': 'Co patří do prázdného okénka?',
+  'hniezdo': 'hnízdo',
+  'voda': 'voda',
+  'strom': 'strom',
+  'dážď': 'déšť',
+  'dáždnik': 'deštník',
+  'sneh': 'sníh',
+  'bicykel': 'kolo',
+  'zámok': 'zámek',
+  'zošit': 'sešit',
+  'výhonok': 'výhonek',
+  'kuriatko': 'kuřátko',
+  'sliepka': 'slepice',
 };

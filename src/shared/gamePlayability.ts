@@ -86,6 +86,7 @@ export function getUnplayableReason(gameId: GameId, input: PlayabilityInput): st
     case 'ADDITION':
     case 'PATTERNS':
     case 'ODD_ONE_OUT':
+    case 'MATRICES':
       return null;
 
     default: {

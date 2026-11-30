@@ -43,6 +43,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = Object.freeze({
   additionRepresentation: 'objects',
   patternsDifficulty: 'easy',
   oddOneOutDifficulty: 'easy',
+  matricesDifficulty: 'easy',
 }) as GameSettings;
 
 export function cloneSettings(settings: GameSettings): GameSettings {
@@ -193,6 +194,7 @@ const settingsRegistry: SettingDefinition[] = [
   },
   createDifficultySetting('patternsDifficulty'),
   createDifficultySetting('oddOneOutDifficulty'),
+  createDifficultySetting('matricesDifficulty'),
 ];
 
 export const SETTINGS_REGISTRY: readonly SettingDefinition[] = Object.freeze(
@@ -212,6 +214,7 @@ export const SETTINGS_SUBTITLES: Record<SettingsTarget, string> = {
   COMPLETE_SYLLABLE: msg('Hra s dopĺňaním slabík'), COMPLETE_LETTER: msg('Hra s dopĺňaním písmen'), COMPARE_QUANTITIES: msg('Hra s porovnávaním'), ADDITION: msg('Hra so sčítaním'),
   PATTERNS: msg('Hra so vzormi a postupnosťami'),
   ODD_ONE_OUT: msg('Hra s triedením a vyraďovaním'),
+  MATRICES: msg('Hra s logickými maticami'),
 };
 
 export function getSettingsSubtitle(target: SettingsTarget): string { return SETTINGS_SUBTITLES[target]; }
