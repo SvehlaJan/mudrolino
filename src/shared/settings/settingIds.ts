@@ -10,6 +10,7 @@ export const SETTING_IDS = [
   'additionSumRange',
   'additionRepresentation',
   'patternsDifficulty',
+  'oddOneOutDifficulty',
 ] as const;
 
 export type SettingId = typeof SETTING_IDS[number];

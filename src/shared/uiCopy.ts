@@ -80,6 +80,9 @@ const SK_COPY = {
   'game.patterns.title': 'Dokonči rad',
   'game.patterns.description': 'Nájdi obrázok, ktorý patrí ďalej',
 
+  'game.odd-one-out.title': 'Čo nepatrí?',
+  'game.odd-one-out.description': 'Nájdi obrázok, ktorý sa odlišuje',
+
   'parent.share.title': 'Odporučiť priateľom',
   'parent.share.description': 'Pošlite odkaz na Mudrolíno ďalším rodičom.',
   'parent.share.message': 'Mudrolíno – hravé učenie písmen, slabík a čísel pre predškolákov.',
@@ -190,6 +193,9 @@ const CS_COPY: Record<UiCopyKey, string> = {
 
   'game.patterns.title': 'Dokonči řadu',
   'game.patterns.description': 'Najdi obrázek, který patří dál',
+
+  'game.odd-one-out.title': 'Co nepatří?',
+  'game.odd-one-out.description': 'Najdi obrázek, který se odlišuje',
 
   'parent.share.title': 'Doporučit přátelům',
   'parent.share.description': 'Pošlete odkaz na Mudrolíno dalším rodičům.',

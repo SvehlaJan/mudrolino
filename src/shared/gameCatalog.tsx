@@ -24,7 +24,8 @@ export type GameIconId =
   | 'assembly'
   | 'complete-syllable'
   | 'complete-letter'
-  | 'patterns';
+  | 'patterns'
+  | 'odd-one-out';
 export type TactilePreset = 'wood' | 'magnet' | 'felt' | 'picture' | 'counter' | 'tray' | 'balance';
 
 export interface GameCategory {
@@ -211,6 +212,19 @@ export const GAME_DEFINITIONS: GameDefinition[] = [
     icon: 'patterns',
     tactilePreset: 'wood',
     settings: ['patternsDifficulty'],
+    promptMode: 'visual-and-audio',
+    answerLayout: 'grid',
+  },
+  {
+    id: 'ODD_ONE_OUT',
+    path: '/odd-one-out',
+    categoryId: 'logic',
+    order: 2,
+    titleKey: 'game.odd-one-out.title',
+    descriptionKey: 'game.odd-one-out.description',
+    icon: 'odd-one-out',
+    tactilePreset: 'picture',
+    settings: ['oddOneOutDifficulty'],
     promptMode: 'visual-and-audio',
     answerLayout: 'grid',
   },

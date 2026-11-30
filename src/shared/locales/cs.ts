@@ -107,6 +107,7 @@ export const AUDIO_PHRASES: Record<AudioPhraseKey, AudioPhrase> = {
   howManyTogether:   { text: 'Kolik je dohromady?', audioKey: 'kolik-je-dohromady' },
   whichLetterStarts: { text: 'Na jaké písmenko začíná?', audioKey: 'na-jake-pismenko-zacina' },
   completePattern:   { text: 'Co patří na prázdné místo?', audioKey: 'co-patri-na-prazdne-misto' },
+  oddOneOut:         { text: 'Který obrázek sem nepatří?',  audioKey: 'ktery-obrazek-sem-nepatri' },
 };
 
 export const PRAISE_ENTRIES: PraiseEntry[] = [

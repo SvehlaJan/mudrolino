@@ -229,6 +229,8 @@
     {"path":"cs/phrases/kolik-je-dohromady.mp3","reason":"Czech recording pending; the user records it before deployment."},
     {"path":"cs/phrases/na-jake-pismenko-zacina.mp3","reason":"Czech recording pending; the user records it before deployment."},
     {"path":"sk/phrases/co-patri-na-prazdne-miesto.mp3","reason":"Logic game prompt; recording pending before deployment."},
-    {"path":"cs/phrases/co-patri-na-prazdne-misto.mp3","reason":"Czech logic game prompt; recording pending before deployment."}
+    {"path":"cs/phrases/co-patri-na-prazdne-misto.mp3","reason":"Czech logic game prompt; recording pending before deployment."},
+    {"path":"sk/phrases/ktory-obrazok-sem-nepatri.mp3","reason":"Logic game prompt; recording pending before deployment."},
+    {"path":"cs/phrases/ktery-obrazek-sem-nepatri.mp3","reason":"Czech logic game prompt; recording pending before deployment."}
   ]
 }
