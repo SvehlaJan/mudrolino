@@ -41,6 +41,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = Object.freeze({
   compareMode: 'objects',
   additionSumRange: 5,
   additionRepresentation: 'objects',
+  patternsDifficulty: 'easy',
 }) as GameSettings;
 
 export function cloneSettings(settings: GameSettings): GameSettings {
@@ -189,6 +190,7 @@ const settingsRegistry: SettingDefinition[] = [
     }),
     summarize: settings => settings.additionRepresentation === 'objects' ? msg('Predmety') : msg('Čísla'), isValid: value => isOneOf(value, ['objects', 'numerals']),
   },
+  createDifficultySetting('patternsDifficulty'),
 ];
 
 export const SETTINGS_REGISTRY: readonly SettingDefinition[] = Object.freeze(
@@ -206,6 +208,7 @@ export const SETTINGS_SUBTITLES: Record<SettingsTarget, string> = {
   home: msg('Nastavenia'), ALPHABET: msg('Hra s písmenami'), SYLLABLES: msg('Hra so slabikami'), NUMBERS: msg('Hra s číslami'),
   COUNTING_ITEMS: msg('Hra s počítaním'), WORDS: msg('Hra so slovami'), FIRST_LETTER: msg('Hra s prvým písmenkom'), ASSEMBLY: msg('Hra so skladaním'),
   COMPLETE_SYLLABLE: msg('Hra s dopĺňaním slabík'), COMPLETE_LETTER: msg('Hra s dopĺňaním písmen'), COMPARE_QUANTITIES: msg('Hra s porovnávaním'), ADDITION: msg('Hra so sčítaním'),
+  PATTERNS: msg('Hra so vzormi a postupnosťami'),
 };
 
 export function getSettingsSubtitle(target: SettingsTarget): string { return SETTINGS_SUBTITLES[target]; }

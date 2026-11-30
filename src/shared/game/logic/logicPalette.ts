@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { msg } from '../../i18n';
+import { msg, type Translate } from '../../i18n';
 
 export type LogicColorId = 'blue' | 'amber' | 'teal' | 'berry' | 'purple';
 
@@ -84,4 +84,9 @@ export const LOGIC_SIZE_LABELS: Record<LogicSize, string> = {
 
 export function serializeLogicToken(token: LogicToken): string {
   return `${token.shape}:${token.color}:${token.size ?? 'lg'}:${token.dots ?? 0}:${token.rotationDeg ?? 0}`;
+}
+
+export function formatLogicTokenLabel(token: LogicToken, t: Translate): string {
+  const base = `${t(LOGIC_COLORS[token.color].label)} ${t(LOGIC_SHAPE_LABELS[token.shape])}`;
+  return token.dots ? `${base} (${token.dots})` : base;
 }

@@ -23,7 +23,8 @@ export type GameIconId =
   | 'first-letter'
   | 'assembly'
   | 'complete-syllable'
-  | 'complete-letter';
+  | 'complete-letter'
+  | 'patterns';
 export type TactilePreset = 'wood' | 'magnet' | 'felt' | 'picture' | 'counter' | 'tray' | 'balance';
 
 export interface GameCategory {
@@ -197,6 +198,19 @@ export const GAME_DEFINITIONS: GameDefinition[] = [
     icon: 'complete-letter',
     tactilePreset: 'magnet',
     settings: ['alphabetAccents', 'completeLetterMissingCount'],
+    promptMode: 'visual-and-audio',
+    answerLayout: 'grid',
+  },
+  {
+    id: 'PATTERNS',
+    path: '/patterns',
+    categoryId: 'logic',
+    order: 1,
+    titleKey: 'game.patterns.title',
+    descriptionKey: 'game.patterns.description',
+    icon: 'patterns',
+    tactilePreset: 'wood',
+    settings: ['patternsDifficulty'],
     promptMode: 'visual-and-audio',
     answerLayout: 'grid',
   },

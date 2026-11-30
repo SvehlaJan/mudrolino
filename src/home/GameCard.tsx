@@ -24,6 +24,7 @@ const gameGlyphs: Record<GameIconId, React.ReactNode> = {
   assembly: <><path d="M5 11h13v5a5 5 0 0 0 10 0v-5h15v27H28v-5a5 5 0 0 0-10 0v5H5Z" /></>,
   'complete-syllable': <><rect x="4" y="10" width="17" height="28" rx="5" strokeDasharray="4 4" /><rect x="27" y="10" width="17" height="28" rx="5" fill="currentColor" fillOpacity=".15" /></>,
   'complete-letter': <><text x="18" y="34" fontSize="32">?</text><path d="M33 19h11m-11 10h11M6 41h24" /></>,
+  patterns: <><circle cx="10" cy="24" r="5" /><rect x="19" y="19" width="10" height="10" rx="2" /><circle cx="38" cy="24" r="5" strokeDasharray="3 3" /></>,
 };
 
 export function GameIcon({ icon, className }: { icon: GameIconId; className?: string }) {

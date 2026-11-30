@@ -348,4 +348,17 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'malý': 'malý',
   'stredný': 'střední',
   'veľký': 'velký',
+
+  // Logic game: PATTERNS
+  'Hra so vzormi a postupnosťami': 'Hra se vzory a posloupnostmi',
+  'Čo patrí na prázdne miesto?': 'Co patří na prázdné místo?',
+  'Rovnaký vzor:': 'Stejný vzor:',
+  'jablko': 'jablko',
+  'banán': 'banán',
+  'auto': 'auto',
+  'autobus': 'autobus',
+  'hviezdička': 'hvězdička',
+  'mesiac': 'měsíc',
+  'žaba': 'žába',
+  'sova': 'sova',
 };

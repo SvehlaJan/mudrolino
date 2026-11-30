@@ -106,6 +106,7 @@ export const AUDIO_PHRASES: Record<AudioPhraseKey, AudioPhrase> = {
   whereIsMore:       { text: 'Kde je více?',        audioKey: 'kde-je-vice' },
   howManyTogether:   { text: 'Kolik je dohromady?', audioKey: 'kolik-je-dohromady' },
   whichLetterStarts: { text: 'Na jaké písmenko začíná?', audioKey: 'na-jake-pismenko-zacina' },
+  completePattern:   { text: 'Co patří na prázdné místo?', audioKey: 'co-patri-na-prazdne-misto' },
 };
 
 export const PRAISE_ENTRIES: PraiseEntry[] = [

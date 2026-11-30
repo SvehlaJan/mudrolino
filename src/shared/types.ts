@@ -5,7 +5,7 @@
 
 import type { ReactNode } from 'react';
 
-export type GameId = 'ALPHABET' | 'SYLLABLES' | 'NUMBERS' | 'COUNTING_ITEMS' | 'WORDS' | 'FIRST_LETTER' | 'ASSEMBLY' | 'COMPLETE_SYLLABLE' | 'COMPLETE_LETTER' | 'COMPARE_QUANTITIES' | 'ADDITION';
+export type GameId = 'ALPHABET' | 'SYLLABLES' | 'NUMBERS' | 'COUNTING_ITEMS' | 'WORDS' | 'FIRST_LETTER' | 'ASSEMBLY' | 'COMPLETE_SYLLABLE' | 'COMPLETE_LETTER' | 'COMPARE_QUANTITIES' | 'ADDITION' | 'PATTERNS';
 export type SettingsTarget = 'home' | GameId;
 
 export type LogicDifficulty = 'easy' | 'medium' | 'hard';
@@ -22,6 +22,7 @@ export interface GameSettings {
   compareMode: 'objects' | 'numerals';
   additionSumRange: 5 | 10 | 20 | 100;
   additionRepresentation: 'objects' | 'numerals';
+  patternsDifficulty: LogicDifficulty;
 }
 
 // ---------------------------------------------------------------------------
@@ -147,7 +148,8 @@ export interface AudioPhrase {
 export type AudioPhraseKey =
   | 'find' | 'countItems' | 'orderSyllables'
   | 'retry' | 'neverMind' | 'itIs'
-  | 'whereIsMore' | 'howManyTogether' | 'whichLetterStarts';
+  | 'whereIsMore' | 'howManyTogether' | 'whichLetterStarts'
+  | 'completePattern';
 
 // ---------------------------------------------------------------------------
 // User-managed content — stored in LocalContentRepository, seeded from defaults

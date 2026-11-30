@@ -9,6 +9,7 @@ export const SETTING_IDS = [
   'compareMode',
   'additionSumRange',
   'additionRepresentation',
+  'patternsDifficulty',
 ] as const;
 
 export type SettingId = typeof SETTING_IDS[number];
