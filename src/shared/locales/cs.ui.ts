@@ -332,4 +332,20 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'Ľahká (3–4 r.)': 'Lehká (3–4 r.)',
   'Stredná (4–5 r.)': 'Střední (4–5 r.)',
   'Ťažká (6–7 r.)': 'Těžká (6–7 r.)',
+
+  // Logic shapes & colors
+  'modrá': 'modrá',
+  'žltá': 'žlutá',
+  'zelená': 'zelená',
+  'ružová': 'růžová',
+  'fialová': 'fialová',
+  'kruh': 'kruh',
+  'štvorec': 'čtverec',
+  'trojuholník': 'trojúhelník',
+  'hviezda': 'hvězda',
+  'kosoštvorec': 'kosočtverec',
+  'srdiečko': 'srdíčko',
+  'malý': 'malý',
+  'stredný': 'střední',
+  'veľký': 'velký',
 };
