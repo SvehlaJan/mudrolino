@@ -22,6 +22,7 @@ interface GameHarnessState extends E2EGlobalState {
   correctSum?: number | null;
   correctTileOrder?: string[];
   filledMissingCount?: number;
+  solutionDirs?: string[];
 }
 
 export async function getAudioEvents(page: Page): Promise<string[]> {
@@ -192,6 +193,17 @@ export async function completeCurrentRound(
           index === tileOrder.length - 1 ? completionPhase : 'awaiting-answer',
         );
       }
+      return;
+    }
+    case 'MAZE': {
+      const { solutionDirs } = await readCurrentGameState(page);
+      const dirs = requiredValue(solutionDirs, 'solutionDirs');
+      for (const dir of dirs) {
+        const button = page.locator(`[data-maze-dir=${JSON.stringify(dir)}]:visible`);
+        await expect(button, `expected visible maze direction ${dir}`).toHaveCount(1);
+        await button.click();
+      }
+      await waitForGamePhase(page, completionPhase);
       return;
     }
     default: {

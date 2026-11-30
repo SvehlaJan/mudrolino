@@ -105,6 +105,7 @@ export const AUDIO_PHRASES: Record<AudioPhraseKey, AudioPhrase> = {
   completePattern:   { text: 'Čo patrí na prázdne miesto?', audioKey: 'co-patri-na-prazdne-miesto' },
   oddOneOut:         { text: 'Ktorý obrázok sem nepatrí?',     audioKey: 'ktory-obrazok-sem-nepatri' },
   completeMatrix:    { text: 'Čo patrí do prázdneho okienka?', audioKey: 'co-patri-do-prazdneho-okienka' },
+  mazePrompt:        { text: 'Pomôž medvedíkovi nájsť cestu do cieľa!', audioKey: 'pomoz-medvedikovi-najst-cestu' },
 };
 
 export const PRAISE_ENTRIES: PraiseEntry[] = [

@@ -26,7 +26,8 @@ export type GameIconId =
   | 'complete-letter'
   | 'patterns'
   | 'odd-one-out'
-  | 'matrices';
+  | 'matrices'
+  | 'maze';
 export type TactilePreset = 'wood' | 'magnet' | 'felt' | 'picture' | 'counter' | 'tray' | 'balance';
 
 export interface GameCategory {
@@ -239,6 +240,19 @@ export const GAME_DEFINITIONS: GameDefinition[] = [
     icon: 'matrices',
     tactilePreset: 'wood',
     settings: ['matricesDifficulty'],
+    promptMode: 'visual-and-audio',
+    answerLayout: 'grid',
+  },
+  {
+    id: 'MAZE',
+    path: '/maze',
+    categoryId: 'logic',
+    order: 4,
+    titleKey: 'game.maze.title',
+    descriptionKey: 'game.maze.description',
+    icon: 'maze',
+    tactilePreset: 'wood',
+    settings: ['mazeDifficulty'],
     promptMode: 'visual-and-audio',
     answerLayout: 'grid',
   },

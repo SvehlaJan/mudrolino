@@ -440,4 +440,21 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'výhonok': 'výhonek',
   'kuriatko': 'kuřátko',
   'sliepka': 'slepice',
+
+  // Logic game: MAZE
+  'Hra s bludiskom': 'Hra s bludištěm',
+  'Pomôž medvedíkovi nájsť cestu do cieľa!': 'Pomoz medvídkovi najít cestu do cíle!',
+  'Bludisko': 'Bludiště',
+  'Medvedík': 'Medvídek',
+  'Cieľ': 'Cíl',
+  'Kľúč': 'Klíč',
+  'Otvorená brána': 'Otevřená brána',
+  'Zamknutá brána': 'Zamčená brána',
+  'Stena': 'Zeď',
+  'Chodba': 'Chodba',
+  'Šípky na pohyb': 'Šipky pro pohyb',
+  'Hore': 'Nahoru',
+  'Dole': 'Dolů',
+  'Doľava': 'Doleva',
+  'Doprava': 'Doprava',
 };

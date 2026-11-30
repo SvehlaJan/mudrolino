@@ -86,6 +86,9 @@ const SK_COPY = {
   'game.matrices.title': 'Čo patrí do okienka?',
   'game.matrices.description': 'Doplň chýbajúci dielik v tabuľke',
 
+  'game.maze.title': 'Bludisko',
+  'game.maze.description': 'Nájdi cestu do cieľa',
+
   'parent.share.title': 'Odporučiť priateľom',
   'parent.share.description': 'Pošlite odkaz na Mudrolíno ďalším rodičom.',
   'parent.share.message': 'Mudrolíno – hravé učenie písmen, slabík a čísel pre predškolákov.',
@@ -202,6 +205,9 @@ const CS_COPY: Record<UiCopyKey, string> = {
 
   'game.matrices.title': 'Co patří do okénka?',
   'game.matrices.description': 'Doplň chybějící dílek v tabulce',
+
+  'game.maze.title': 'Bludiště',
+  'game.maze.description': 'Najdi cestu do cíle',
 
   'parent.share.title': 'Doporučit přátelům',
   'parent.share.description': 'Pošlete odkaz na Mudrolíno dalším rodičům.',

@@ -43,7 +43,7 @@ async function expectClipOrder(page: Page, expected: RegExp[]): Promise<void> {
   }).toBe(true);
 }
 
-function categoryFor(gameId: GameId): 'letters' | 'syllables' | 'numbers' | 'words' | 'logic' {
+function categoryFor(gameId: GameId): 'letters' | 'syllables' | 'numbers' | 'words' | 'logic' | 'logic-spatial' {
   switch (gameId) {
     case 'ALPHABET':
     case 'FIRST_LETTER':
@@ -64,6 +64,8 @@ function categoryFor(gameId: GameId): 'letters' | 'syllables' | 'numbers' | 'wor
     case 'ODD_ONE_OUT':
     case 'MATRICES':
       return 'logic';
+    case 'MAZE':
+      return 'logic-spatial';
   }
 }
 
@@ -145,21 +147,23 @@ for (const game of RELEASE_GAME_CASES) {
     const category = categoryFor(game.id);
 
     await startReleaseGame(page, game);
-    await clearAudioEvents(page);
-    await chooseWrongAnswer(page, game.id);
-    if (category === 'logic') {
-      await expectClipOrder(page, [/^sk\/phrases\/skus-to-znova$/]);
-    } else {
-      const selection = new RegExp(`^sk/${category}/`);
-      await expectClipOrder(page, game.id === 'ASSEMBLY'
-        ? [selection, /^sk\/phrases\/skus-to-znova$/, /^sk\/words\//]
-        : [selection, /^sk\/phrases\/skus-to-znova$/]);
+    if (category !== 'logic-spatial') {
+      await clearAudioEvents(page);
+      await chooseWrongAnswer(page, game.id);
+      if (category === 'logic') {
+        await expectClipOrder(page, [/^sk\/phrases\/skus-to-znova$/]);
+      } else {
+        const selection = new RegExp(`^sk/${category}/`);
+        await expectClipOrder(page, game.id === 'ASSEMBLY'
+          ? [selection, /^sk\/phrases\/skus-to-znova$/, /^sk\/words\//]
+          : [selection, /^sk\/phrases\/skus-to-znova$/]);
+      }
+      await waitForGamePhase(page, 'awaiting-answer');
     }
-    await waitForGamePhase(page, 'awaiting-answer');
 
     await finishCorrectAnswer(page, game.id);
     await waitForGamePhase(page, 'answered-correctly');
-    if (category === 'logic') {
+    if (category === 'logic' || category === 'logic-spatial') {
       await expectClipOrder(page, [/^sk\/praise\//]);
     } else {
       const selection = new RegExp(`^sk/${category}/`);
