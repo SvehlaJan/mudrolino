@@ -18,8 +18,9 @@ test.describe('Catalog and home', () => {
     const main = page.getByRole('main');
     await expect(main.getByRole('heading', { name: 'Písmená a slová' })).toBeVisible();
     await expect(main.getByRole('heading', { name: 'Čísla a počítanie' })).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Logika a myslenie' })).toBeVisible();
     await expect(main.getByRole('link', { name: /Čítaj písmenká/ })).toHaveCount(1);
-    await expect(main.getByTestId('game-card')).toHaveCount(11);
+    await expect(main.getByTestId('game-card')).toHaveCount(14);
     expectNoConsoleErrors(errors);
     expectNoFailedRequests(failedRequests);
   });
@@ -36,6 +37,7 @@ test.describe('Catalog and home', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Písmená a slová' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Čísla a počítanie' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Logika a myslenie' })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 
@@ -62,6 +64,9 @@ const GAME_CASES = [
   { id: 'ASSEMBLY', path: '/assembly' },
   { id: 'COMPLETE_SYLLABLE', path: '/complete-syllable' },
   { id: 'COMPLETE_LETTER', path: '/complete-letter' },
+  { id: 'PATTERNS', path: '/patterns' },
+  { id: 'ODD_ONE_OUT', path: '/odd-one-out' },
+  { id: 'MATRICES', path: '/matrices' },
 ];
 
 test.describe('Game card to game screen contract', () => {

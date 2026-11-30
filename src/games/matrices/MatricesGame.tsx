@@ -17,10 +17,18 @@ import { buildMatrixRound, type MatrixCell, type MatrixRound } from './matricesL
 
 const INSTRUCTION = msg('Čo patrí do prázdneho okienka?');
 
-function renderMatrixCell(cell: MatrixCell) {
+function renderMatrixCell(cell: MatrixCell, variant: 'slot' | 'option' = 'slot') {
   if (cell.kind === 'emoji') {
     return (
-      <span className="text-[clamp(1.7rem,5vw,2.8rem)] leading-none" aria-hidden="true">
+      <span
+        className={cn(
+          'leading-none select-none',
+          variant === 'option'
+            ? 'text-[clamp(2.6rem,9.5vw,5rem)] [@media(max-height:480px)]:text-[clamp(1.75rem,6vh,2.5rem)]'
+            : 'text-[clamp(1.6rem,4.8vw,2.6rem)]',
+        )}
+        aria-hidden="true"
+      >
         {cell.emoji}
       </span>
     );
@@ -49,7 +57,7 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
           data-testid="matrix-grid"
           data-matrix-size={round.size}
           className={cn(
-            'grid gap-1.5 rounded-3xl border-2 border-border-subtle bg-white/85 p-2.5 shadow-sm sm:gap-2 sm:p-3',
+            'grid gap-1.5 rounded-3xl border-2 border-border-subtle bg-white/85 p-2.5 shadow-sm sm:gap-2 sm:p-3 [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:p-1.5',
             round.size === 2 ? 'grid-cols-2' : 'grid-cols-3',
           )}
         >
@@ -68,8 +76,8 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
                   className={cn(
                     'flex items-center justify-center rounded-2xl border-2 bg-white transition-all',
                     round.size === 2
-                      ? 'h-14 w-14 sm:h-18 sm:w-18 [@media(max-height:480px)]:h-12 [@media(max-height:480px)]:w-12'
-                      : 'h-11 w-11 sm:h-14 sm:w-14 [@media(max-height:480px)]:h-10 [@media(max-height:480px)]:w-10',
+                      ? 'h-14 w-14 sm:h-18 sm:w-18 [@media(max-height:480px)]:h-10 [@media(max-height:480px)]:w-10'
+                      : 'h-11 w-11 sm:h-14 sm:w-14 [@media(max-height:480px)]:h-8 [@media(max-height:480px)]:w-8',
                     isMissing && !isCorrectResolved
                       ? 'border-dashed border-focus bg-selected-surface/75'
                       : 'border-border-subtle',
@@ -107,7 +115,7 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
       getCorrectId={round => round.correctId}
       getOptionLabel={opt => (opt.kind === 'emoji' ? t(opt.label) : formatLogicTokenLabel(opt.token, t))}
       renderPromptVisual={renderPromptVisual}
-      renderOption={opt => renderMatrixCell(opt)}
+      renderOption={opt => renderMatrixCell(opt, 'option')}
       getPromptAudio={(_round, locale) => ({ clips: [getPhraseClip(locale, 'completeMatrix')] })}
       onExit={onExit}
     />

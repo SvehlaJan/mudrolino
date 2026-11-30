@@ -54,9 +54,9 @@ Bear Guide Phase A is accepted and published; [current assets and proof](docs/av
 
 ## Future games and worksheets
 
-- [ ] **Logic games expansion (10 games, ages 3–7)** — see [design spec](docs/superpowers/specs/2026-11-30-logic-games-design.md), [implementation plan](docs/superpowers/plans/2026-11-30-logic-games-implementation-plan.md), [ADR-0001](docs/adr/0001-unified-three-tier-difficulty.md), and [ADR-0002](docs/adr/0002-logic-game-audio-and-hint-contract.md):
-  - [ ] Wave 1 (shared foundation + `ChoicePuzzleGame`): `PATTERNS` (*Dokonči rad*), `ODD_ONE_OUT` (*Čo nepatrí?*), `MATRICES` (*Čo patrí do okienka?*).
-  - [ ] Wave 2 (`GridBoard` engine): `MAZE` (*Bludisko*), `MIRROR` (*Zrkadlo*), `CODE_PATH` (*Naviguj medvedíka*).
+- [~] **Logic games expansion (10 games, ages 3–7)** — see [design spec](docs/superpowers/specs/2026-11-30-logic-games-design.md), [implementation plan](docs/superpowers/plans/2026-11-30-logic-games-implementation-plan.md), [ADR-0001](docs/adr/0001-unified-three-tier-difficulty.md), and [ADR-0002](docs/adr/0002-logic-game-audio-and-hint-contract.md):
+  - [x] Wave 1 (shared foundation + `ChoicePuzzleGame`): `PATTERNS` (*Dokonči rad*), `ODD_ONE_OUT` (*Čo nepatrí?*), `MATRICES` (*Čo patrí do okienka?*).
+  - [~] Wave 2 (`GridBoard` engine): `MAZE` (*Bludisko*), `MIRROR` (*Zrkadlo*), `CODE_PATH` (*Naviguj medvedíka*).
   - [ ] Wave 3 (specialized mechanics): `ROTATION` (*Otoč diel*), `RULE_SWITCH` (*Zmeň pravidlo!*), `DETECTIVE` (*Detektív*), `SEQUENCE` (*Zoraď postupnosť*).
 - [ ] Extend worksheets with printable logic activities (patterns, matrices, mazes, mirror grids, sequences) after the digital logic games ship.
 - [ ] Consider subtraction/further arithmetic and persistent achievements, stickers or progression after usage feedback.

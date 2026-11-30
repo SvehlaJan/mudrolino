@@ -18,7 +18,7 @@ export interface ReleaseGameCase {
   id: GameId;
   path: string;
   title: string;
-  category: 'literacy' | 'numeracy';
+  category: 'literacy' | 'numeracy' | 'logic';
   answerPattern: 'grid' | 'sequence' | 'counting' | 'comparison' | 'addition';
 }
 
@@ -34,6 +34,9 @@ export const RELEASE_GAME_CASES: readonly ReleaseGameCase[] = [
   { id: 'COUNTING_ITEMS', path: '/counting', title: 'Spočítaj predmety', category: 'numeracy', answerPattern: 'counting' },
   { id: 'COMPARE_QUANTITIES', path: '/compare', title: 'Viac alebo Menej', category: 'numeracy', answerPattern: 'comparison' },
   { id: 'ADDITION', path: '/addition', title: 'Sčítaj', category: 'numeracy', answerPattern: 'addition' },
+  { id: 'PATTERNS', path: '/patterns', title: 'Dokonči rad', category: 'logic', answerPattern: 'grid' },
+  { id: 'ODD_ONE_OUT', path: '/odd-one-out', title: 'Čo nepatrí?', category: 'logic', answerPattern: 'grid' },
+  { id: 'MATRICES', path: '/matrices', title: 'Čo patrí do okienka?', category: 'logic', answerPattern: 'grid' },
 ] as const;
 
 export const PROTECTED_GAME_SETTINGS_PATHS = GAME_DEFINITIONS

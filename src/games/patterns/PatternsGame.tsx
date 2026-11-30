@@ -18,15 +18,23 @@ import { buildPatternRound, type PatternItem, type PatternRound } from './patter
 const INSTRUCTION = msg('Čo patrí na prázdne miesto?');
 const TRANSFER_HINT_LABEL = msg('Rovnaký vzor:');
 
-function renderPatternCellContent(item: PatternItem) {
+function renderPatternCellContent(item: PatternItem, variant: 'slot' | 'option' = 'slot') {
   if (item.kind === 'emoji') {
     return (
-      <span className="text-[clamp(1.6rem,4.8vw,2.6rem)] leading-none" aria-hidden="true">
+      <span
+        className={cn(
+          'leading-none select-none',
+          variant === 'option'
+            ? 'text-[clamp(2.6rem,9.5vw,5rem)] [@media(max-height:480px)]:text-[clamp(1.75rem,6vh,2.5rem)]'
+            : 'text-[clamp(1.5rem,4.5vw,2.4rem)]',
+        )}
+        aria-hidden="true"
+      >
         {item.emoji}
       </span>
     );
   }
-  return <LogicShapeToken token={item.token} className="h-[72%] w-[72%]" />;
+  return <LogicShapeToken token={item.token} className="h-[74%] w-[74%]" />;
 }
 
 function PatternRow({
@@ -138,7 +146,7 @@ export function PatternsGame({ settings, onExit }: GameRuntimeProps) {
       getCorrectId={round => round.correctId}
       getOptionLabel={opt => (opt.kind === 'emoji' ? t(opt.label) : formatLogicTokenLabel(opt.token, t))}
       renderPromptVisual={renderPromptVisual}
-      renderOption={opt => renderPatternCellContent(opt)}
+      renderOption={opt => renderPatternCellContent(opt, 'option')}
       getPromptAudio={(_round, locale) => ({ clips: [getPhraseClip(locale, 'completePattern')] })}
       onExit={onExit}
     />

@@ -23,6 +23,9 @@ const REQUIRED_GAMES = [
   'assembly',
   'complete-syllable',
   'complete-letter',
+  'patterns',
+  'odd-one-out',
+  'matrices',
 ];
 const registeredScenes: Record<string, unknown> = SCENES;
 for (const slug of REQUIRED_GAMES) {

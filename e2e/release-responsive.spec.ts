@@ -41,8 +41,8 @@ test('home keeps both game groups and all release cards reachable', async ({ pag
   await page.goto('/');
   await expect(page.getByRole('main')).toHaveCount(1);
   await expect(page.getByRole('heading', { level: 1, name: 'Mudrolíno' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(2);
-  await expect(page.locator('section[aria-labelledby^="category-heading-"]')).toHaveCount(2);
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(3);
+  await expect(page.locator('section[aria-labelledby^="category-heading-"]')).toHaveCount(3);
   await expectReachableOrVisible(page.getByTestId('game-card'));
   await expectNoHorizontalOverflow(page);
 });

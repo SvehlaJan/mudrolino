@@ -143,7 +143,10 @@ export async function completeCurrentRound(
     case 'WORDS':
     case 'FIRST_LETTER':
     case 'COMPLETE_SYLLABLE':
-    case 'COUNTING_ITEMS': {
+    case 'COUNTING_ITEMS':
+    case 'PATTERNS':
+    case 'ODD_ONE_OUT':
+    case 'MATRICES': {
       const { correctItemId } = await readCurrentGameState(page);
       await pressAnswerById(page, requiredValue(correctItemId, 'correctItemId'));
       return;

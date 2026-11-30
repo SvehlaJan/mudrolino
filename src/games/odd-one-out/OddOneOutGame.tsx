@@ -61,11 +61,14 @@ export function OddOneOutGame({ settings, onExit }: GameRuntimeProps) {
           )}
         >
           {item.kind === 'emoji' ? (
-            <span className="text-[clamp(2.2rem,7vw,4rem)] leading-none" aria-hidden="true">
+            <span
+              className="text-[clamp(2.75rem,10vw,5.25rem)] leading-none select-none [@media(max-height:480px)]:text-[clamp(1.85rem,6.5vh,2.75rem)]"
+              aria-hidden="true"
+            >
               {item.emoji}
             </span>
           ) : (
-            <LogicShapeToken token={item.token} className="h-[74%] w-[74%]" />
+            <LogicShapeToken token={item.token} className="h-[76%] w-[76%]" />
           )}
         </div>
       );
