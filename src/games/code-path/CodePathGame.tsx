@@ -336,7 +336,10 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
           />
         </div>
 
-        <div className="flex flex-col items-center gap-2 [@media(max-height:480px)]:gap-1.5">
+        <div
+          data-testid="game-answer-region"
+          className="flex flex-col items-center gap-2 [@media(max-height:480px)]:gap-1.5"
+        >
           <div
             data-testid="code-strip"
             aria-label={t('Príkazový riadok')}
@@ -421,7 +424,7 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
               disabled={!canAnswer || isRunning || commands.length === 0}
               data-testid="code-run"
               onPress={() => void runProgram()}
-              className="h-12 min-h-[48px] min-w-[88px] border-emerald-700 bg-emerald-500 px-4 text-base font-black text-white hover:bg-emerald-600"
+              className="h-12 min-h-[48px] min-w-[96px] gap-1.5 border-emerald-900 !bg-emerald-700 px-4 text-base font-black !text-white hover:!bg-emerald-800"
             >
               <span aria-hidden="true">▶</span>
               <span>{t('Štart')}</span>

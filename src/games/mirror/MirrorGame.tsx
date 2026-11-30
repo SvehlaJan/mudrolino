@@ -203,9 +203,9 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
 
   const cellSizeClass =
     difficulty === 'easy'
-      ? 'h-13 w-13 sm:h-16 sm:w-16 [@media(max-height:480px)]:h-12 [@media(max-height:480px)]:w-12'
+      ? 'h-13 w-13 min-h-[48px] min-w-[48px] sm:h-16 sm:w-16 [@media(max-height:480px)]:h-12 [@media(max-height:480px)]:w-12'
       : difficulty === 'medium'
-        ? 'h-12 w-12 sm:h-14 sm:w-14 [@media(max-height:480px)]:h-10 [@media(max-height:480px)]:w-10'
+        ? 'h-12 w-12 min-h-[48px] min-w-[48px] sm:h-14 sm:w-14 [@media(max-height:480px)]:h-10 [@media(max-height:480px)]:w-10'
         : 'h-11 w-11 sm:h-13 sm:w-13 [@media(max-height:480px)]:h-8 [@media(max-height:480px)]:w-8';
 
   const feedback: GameShellFeedback | null =
@@ -247,6 +247,10 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
         label={t('Zrkadlová mriežka')}
         className="[@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-4"
       >
+        <div
+          data-testid="game-answer-region"
+          className="flex flex-col items-center justify-center gap-2 [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-4"
+        >
         <GridBoard
           rows={puzzle.rows}
           cols={puzzle.cols}
@@ -339,6 +343,7 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
             })}
           </div>
         )}
+        </div>
       </PlayTray>
     </GameShell>
   );

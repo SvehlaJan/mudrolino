@@ -408,29 +408,31 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
           />
         </div>
 
-        <div
-          data-testid="maze-dpad"
-          className="grid grid-cols-3 gap-1.5 [@media(max-height:480px)]:gap-1"
-          aria-label={t('Šípky na pohyb')}
-        >
-          <div />
-          {(['up', 'left', 'down', 'right'] as const).map((dir, index) => (
-            <React.Fragment key={dir}>
-              {index === 1 && <div />}
-              <TactilePiece
-                as="button"
-                material="wood"
-                visualRole="answer"
-                label={dirLabels[dir]}
-                disabled={!canAnswer}
-                data-maze-dir={dir}
-                onPress={() => stepDirection(dir)}
-                className="h-12 w-12 min-h-[48px] min-w-[48px] text-xl font-black"
-              >
-                <span aria-hidden="true">{DIR_ARROW_SYMBOLS[dir]}</span>
-              </TactilePiece>
-            </React.Fragment>
-          ))}
+        <div data-testid="game-answer-region">
+          <div
+            data-testid="maze-dpad"
+            className="grid grid-cols-3 gap-1.5 [@media(max-height:480px)]:gap-1"
+            aria-label={t('Šípky na pohyb')}
+          >
+            <div />
+            {(['up', 'left', 'down', 'right'] as const).map((dir, index) => (
+              <React.Fragment key={dir}>
+                {index === 1 && <div />}
+                <TactilePiece
+                  as="button"
+                  material="wood"
+                  visualRole="answer"
+                  label={dirLabels[dir]}
+                  disabled={!canAnswer}
+                  data-maze-dir={dir}
+                  onPress={() => stepDirection(dir)}
+                  className="h-12 w-12 min-h-[48px] min-w-[48px] text-xl font-black"
+                >
+                  <span aria-hidden="true">{DIR_ARROW_SYMBOLS[dir]}</span>
+                </TactilePiece>
+              </React.Fragment>
+            ))}
+          </div>
         </div>
       </PlayTray>
     </GameShell>

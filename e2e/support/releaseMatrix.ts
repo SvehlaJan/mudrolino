@@ -20,23 +20,27 @@ export interface ReleaseGameCase {
   title: string;
   category: 'literacy' | 'numeracy' | 'logic';
   answerPattern: 'grid' | 'sequence' | 'counting' | 'comparison' | 'addition';
+  maxRounds: number;
 }
 
 export const RELEASE_GAME_CASES: readonly ReleaseGameCase[] = [
-  { id: 'ALPHABET', path: '/alphabet', title: 'Čítaj písmenká', category: 'literacy', answerPattern: 'grid' },
-  { id: 'SYLLABLES', path: '/syllables', title: 'Čítaj slabiky', category: 'literacy', answerPattern: 'grid' },
-  { id: 'NUMBERS', path: '/numbers', title: 'Čítaj čísla', category: 'numeracy', answerPattern: 'grid' },
-  { id: 'WORDS', path: '/words', title: 'Čítaj slová', category: 'literacy', answerPattern: 'grid' },
-  { id: 'FIRST_LETTER', path: '/first-letter', title: 'Prvé písmenko', category: 'literacy', answerPattern: 'grid' },
-  { id: 'ASSEMBLY', path: '/assembly', title: 'Skladaj slabiky', category: 'literacy', answerPattern: 'sequence' },
-  { id: 'COMPLETE_SYLLABLE', path: '/complete-syllable', title: 'Doplň slabiku', category: 'literacy', answerPattern: 'grid' },
-  { id: 'COMPLETE_LETTER', path: '/complete-letter', title: 'Doplň písmeno', category: 'literacy', answerPattern: 'sequence' },
-  { id: 'COUNTING_ITEMS', path: '/counting', title: 'Spočítaj predmety', category: 'numeracy', answerPattern: 'counting' },
-  { id: 'COMPARE_QUANTITIES', path: '/compare', title: 'Viac alebo Menej', category: 'numeracy', answerPattern: 'comparison' },
-  { id: 'ADDITION', path: '/addition', title: 'Sčítaj', category: 'numeracy', answerPattern: 'addition' },
-  { id: 'PATTERNS', path: '/patterns', title: 'Dokonči rad', category: 'logic', answerPattern: 'grid' },
-  { id: 'ODD_ONE_OUT', path: '/odd-one-out', title: 'Čo nepatrí?', category: 'logic', answerPattern: 'grid' },
-  { id: 'MATRICES', path: '/matrices', title: 'Čo patrí do okienka?', category: 'logic', answerPattern: 'grid' },
+  { id: 'ALPHABET', path: '/alphabet', title: 'Čítaj písmenká', category: 'literacy', answerPattern: 'grid', maxRounds: 5 },
+  { id: 'SYLLABLES', path: '/syllables', title: 'Čítaj slabiky', category: 'literacy', answerPattern: 'grid', maxRounds: 5 },
+  { id: 'NUMBERS', path: '/numbers', title: 'Čítaj čísla', category: 'numeracy', answerPattern: 'grid', maxRounds: 5 },
+  { id: 'WORDS', path: '/words', title: 'Čítaj slová', category: 'literacy', answerPattern: 'grid', maxRounds: 5 },
+  { id: 'FIRST_LETTER', path: '/first-letter', title: 'Prvé písmenko', category: 'literacy', answerPattern: 'grid', maxRounds: 5 },
+  { id: 'ASSEMBLY', path: '/assembly', title: 'Skladaj slabiky', category: 'literacy', answerPattern: 'sequence', maxRounds: 5 },
+  { id: 'COMPLETE_SYLLABLE', path: '/complete-syllable', title: 'Doplň slabiku', category: 'literacy', answerPattern: 'grid', maxRounds: 5 },
+  { id: 'COMPLETE_LETTER', path: '/complete-letter', title: 'Doplň písmeno', category: 'literacy', answerPattern: 'sequence', maxRounds: 5 },
+  { id: 'COUNTING_ITEMS', path: '/counting', title: 'Spočítaj predmety', category: 'numeracy', answerPattern: 'counting', maxRounds: 5 },
+  { id: 'COMPARE_QUANTITIES', path: '/compare', title: 'Viac alebo Menej', category: 'numeracy', answerPattern: 'comparison', maxRounds: 5 },
+  { id: 'ADDITION', path: '/addition', title: 'Sčítaj', category: 'numeracy', answerPattern: 'addition', maxRounds: 5 },
+  { id: 'PATTERNS', path: '/patterns', title: 'Dokonči rad', category: 'logic', answerPattern: 'grid', maxRounds: 5 },
+  { id: 'ODD_ONE_OUT', path: '/odd-one-out', title: 'Čo nepatrí?', category: 'logic', answerPattern: 'grid', maxRounds: 5 },
+  { id: 'MATRICES', path: '/matrices', title: 'Čo patrí do okienka?', category: 'logic', answerPattern: 'grid', maxRounds: 5 },
+  { id: 'MAZE', path: '/maze', title: 'Bludisko', category: 'logic', answerPattern: 'grid', maxRounds: 3 },
+  { id: 'MIRROR', path: '/mirror', title: 'Zrkadlo', category: 'logic', answerPattern: 'grid', maxRounds: 3 },
+  { id: 'CODE_PATH', path: '/code-path', title: 'Naviguj medvedíka', category: 'logic', answerPattern: 'grid', maxRounds: 3 },
 ] as const;
 
 export const PROTECTED_GAME_SETTINGS_PATHS = GAME_DEFINITIONS

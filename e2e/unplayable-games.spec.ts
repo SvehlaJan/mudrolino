@@ -56,6 +56,9 @@ const PLAYABLE_WITH_THIN_POOL = [
   { id: 'PATTERNS', path: '/patterns' },
   { id: 'ODD_ONE_OUT', path: '/odd-one-out' },
   { id: 'MATRICES', path: '/matrices' },
+  { id: 'MAZE', path: '/maze' },
+  { id: 'MIRROR', path: '/mirror' },
+  { id: 'CODE_PATH', path: '/code-path' },
 ];
 
 const card = (page: Page, gameId: string) => page.locator(`[data-game-id="${gameId}"]`);
@@ -84,7 +87,7 @@ test.describe('Unplayable Game cards', () => {
       await expect(card(page, id), id).not.toHaveAttribute('data-unplayable');
       await expect(card(page, id), id).not.toHaveAttribute('aria-disabled');
     }
-    await expect(page.getByTestId('game-card')).toHaveCount(14);
+    await expect(page.getByTestId('game-card')).toHaveCount(17);
 
     expectNoConsoleErrors(errors);
     expectNoFailedRequests(failedRequests);

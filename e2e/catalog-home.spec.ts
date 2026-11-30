@@ -20,7 +20,7 @@ test.describe('Catalog and home', () => {
     await expect(main.getByRole('heading', { name: 'Čísla a počítanie' })).toBeVisible();
     await expect(main.getByRole('heading', { name: 'Logika a myslenie' })).toBeVisible();
     await expect(main.getByRole('link', { name: /Čítaj písmenká/ })).toHaveCount(1);
-    await expect(main.getByTestId('game-card')).toHaveCount(14);
+    await expect(main.getByTestId('game-card')).toHaveCount(17);
     expectNoConsoleErrors(errors);
     expectNoFailedRequests(failedRequests);
   });
@@ -67,6 +67,9 @@ const GAME_CASES = [
   { id: 'PATTERNS', path: '/patterns' },
   { id: 'ODD_ONE_OUT', path: '/odd-one-out' },
   { id: 'MATRICES', path: '/matrices' },
+  { id: 'MAZE', path: '/maze' },
+  { id: 'MIRROR', path: '/mirror' },
+  { id: 'CODE_PATH', path: '/code-path' },
 ];
 
 test.describe('Game card to game screen contract', () => {

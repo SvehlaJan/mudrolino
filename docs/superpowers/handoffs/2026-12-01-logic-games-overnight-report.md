@@ -32,10 +32,32 @@
   - **Linux VPS baseline note:** During an earlier `--workers=3` integration run, pre-existing `e2e/literacy-layout.spec.ts:23` (`television emoji`) failed on Linux Noto Color Emoji metrics (`height 42.24px` vs `< 40` threshold calibrated for macOS Apple Color Emoji); pre-existing unrelated specs were left unmodified. Also `--workers=3` caused CPU timing contention in `find-it-games.spec.ts` / `tile-placement-motion.spec.ts` (100/102 passed at `--workers=1`).
 
 ## Wave 2 — `GridBoard` + Spatial/Algorithmic Games (`MAZE`, `MIRROR`, `CODE_PATH`)
-_In progress…_
+**Status: Complete**
+
+- **Commits:**
+  - `a67b4a9` — `feat(logic): add shared GridBoard and BFS grid utilities`
+  - `b532d50` — `feat(games): add MAZE (Bludisko) logic game`
+  - `69eae64` — `feat(games): add MIRROR (Zrkadlo) logic game`
+  - `666d6cc` — `feat(games): add CODE_PATH (Naviguj medvedíka) logic game`
+  - _(Task 11 Wave 2 closeout commit recorded via next commit on `feat/logic-games`)_
+- **Delivered:**
+  - `GridBoard` (`touch-none` pointer drag, straight-line corridor tracing, BFS path utilities, vertical `mirrorAxis`) + 3 spatial games (`MAZE` 5×5 / 7×7 / 9×9 key-before-gate, `MIRROR` 4×3 / 4×4 / 6×5 with counterpart highlight on wrong taps, `CODE_PATH` 3×3 / 4×4 / 5×5 with non-destructive `failedStepIndex` step debugging).
+  - Parameterized `ReleaseGameCase` with `maxRounds` (`3` for Wave 2, `5` for earlier 14 games), synced verifiers/inventory/screenshots to 17 games, created `e2e/logic-wave2.spec.ts`.
+- **Visual Check & Fixes (320px review screenshots):**
+  - Inspected `artifacts/ui/wave2-review/review/{home,maze-round,mirror-round,code-path-round}/{smallPhone,shortLandscape,tabletPortrait}.png` (0 errors, 0 failed requests).
+  - **Findings fixed & verified (`artifacts/ui/wave2-review-2/review/{mirror-round,code-path-round}/{smallPhone,shortLandscape}.png`):**
+    1. Added `data-testid="game-answer-region"` wrappers around Wave 2 tactile answer controls (`Maze` D-pad, `Mirror` grid + palette, `CodePath` strip + controls) with `min-h-[48px] min-w-[48px]`, fixing `release-responsive.spec.ts`.
+    2. Replaced missing Tailwind token `bg-accent-amber` with `bg-amber-400 ring-1 ring-amber-600/40` in `GridBoard` so the vertical mirror axis stands out brightly in `MirrorGame`.
+    3. Darkened `CodePathGame` `▶ Štart` button (`!bg-emerald-700 !text-white gap-1.5`) for crisp contrast over `TactilePiece` defaults.
+- **Wave 2 Gate Results:**
+  - `npm run lint` — 0 errors (1 known `ContentContext` warning).
+  - `npm run test:unit` — **102 test files passed (733 tests)** including 500-seed BFS/symmetry/simulation tests.
+  - `npm run verify:pure`, `npm run test:audio` (377 expected / 239 pending), `npm run build:e2e`, `npm run build`, `npm run verify:bundle` — all passed.
+  - Playwright integration (`--workers=2`, `logic-wave1`, `logic-wave2`, `catalog-home`, `unplayable-games`, `browser-feedback`) — **48 passed (0 failed)**.
+  - Playwright release journeys + audio-order for all 6 Waves 1–2 logic games (`--workers=1` avoiding 0ms TTS stub tick race seen on `PATTERNS` at `--workers=2`) — **12 passed (0 failed)**; `release-responsive.spec.ts` (`narrowPhone`, `smallPhone`, `shortLandscape`, `tabletPortrait` for `home` + all 6 Waves 1–2 logic games) — **32 passed (0 failed)**.
 
 ## Wave 3 — Specialized Logic Mechanics (`ROTATION`, `RULE_SWITCH`, `DETECTIVE`, `SEQUENCE`)
-_Pending…_
+_In progress…_
 
 ## Iterative Self-Test & Visual Polish
 _Pending…_

@@ -133,7 +133,7 @@ export function GridBoard({
         <div
           aria-hidden="true"
           data-testid="mirror-axis"
-          className="pointer-events-none absolute inset-y-1 left-1/2 z-10 w-1.5 -translate-x-1/2 rounded-full bg-accent-amber shadow-sm"
+          className="pointer-events-none absolute inset-y-1 left-1/2 z-10 w-1.5 -translate-x-1/2 rounded-full bg-amber-400 shadow-sm ring-1 ring-amber-600/40"
         />
       )}
 

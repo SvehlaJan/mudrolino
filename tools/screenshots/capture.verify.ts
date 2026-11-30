@@ -26,6 +26,9 @@ const REQUIRED_GAMES = [
   'patterns',
   'odd-one-out',
   'matrices',
+  'maze',
+  'mirror',
+  'code-path',
 ];
 const registeredScenes: Record<string, unknown> = SCENES;
 for (const slug of REQUIRED_GAMES) {

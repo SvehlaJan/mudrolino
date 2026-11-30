@@ -4,7 +4,7 @@ import { SETTING_IDS } from './settings/settingIds';
 
 const ids = GAME_DEFINITIONS.map(game => game.id);
 const paths = GAME_DEFINITIONS.map(game => game.path);
-if (ids.length !== 14 || new Set(ids).size !== 14) throw new Error('Expected 14 unique game IDs');
+if (ids.length !== 17 || new Set(ids).size !== 17) throw new Error('Expected 17 unique game IDs');
 if (new Set(paths).size !== paths.length) throw new Error('Game paths must be unique');
 if (ids.slice().sort().join() !== GAME_MODULE_IDS.slice().sort().join()) {
   throw new Error('Catalog/module registry mismatch');

@@ -84,14 +84,14 @@ async function expectRecoveredRound(page: Page, gameId: GameId): Promise<void> {
 }
 
 for (const game of RELEASE_GAME_CASES) {
-  test(`${game.id}: home to five-round completion and home`, async ({ page }) => {
+  test(`${game.id}: home to full-round completion and home`, async ({ page }) => {
     test.setTimeout(90_000);
     await stubSpeechSynthesis(page);
     await startFromHome(page, game);
 
-    for (let round = 0; round < 5; round += 1) {
-      await completeCurrentRound(page, game.id, round === 4 ? 'session-complete' : 'answered-correctly');
-      if (round < 4) {
+    for (let round = 0; round < game.maxRounds; round += 1) {
+      await completeCurrentRound(page, game.id, round === game.maxRounds - 1 ? 'session-complete' : 'answered-correctly');
+      if (round < game.maxRounds - 1) {
         await expect.poll(() => readGamePhase(page)).toBe('answered-correctly');
         await page.getByRole('button', { name: 'Pokračovať' }).click();
         await expect.poll(() => readGamePhase(page)).toBe('ready');

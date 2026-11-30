@@ -596,6 +596,9 @@ SCENES['words-round'] = (page, baseUrl) => enterFindItRound(page, baseUrl, '/wor
 SCENES['patterns-round'] = (page, baseUrl) => enterFindItRound(page, baseUrl, '/patterns');
 SCENES['odd-one-out-round'] = (page, baseUrl) => enterFindItRound(page, baseUrl, '/odd-one-out');
 SCENES['matrices-round'] = (page, baseUrl) => enterFindItRound(page, baseUrl, '/matrices');
+SCENES['maze-round'] = (page, baseUrl) => enterNumeracyRound(page, baseUrl, '/maze');
+SCENES['mirror-round'] = (page, baseUrl) => enterNumeracyRound(page, baseUrl, '/mirror');
+SCENES['code-path-round'] = (page, baseUrl) => enterNumeracyRound(page, baseUrl, '/code-path');
 
 // Aliases for convenient shorthand targeting (e.g. --scene=alphabet)
 const GAME_SLUGS = [
@@ -613,6 +616,9 @@ const GAME_SLUGS = [
   'patterns',
   'odd-one-out',
   'matrices',
+  'maze',
+  'mirror',
+  'code-path',
 ];
 for (const slug of GAME_SLUGS) {
   SCENES[slug] = SCENES[`${slug}-round`];

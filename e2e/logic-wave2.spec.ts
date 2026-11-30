@@ -1,0 +1,127 @@
+import { expect, test, type Page } from './support/fixtures';
+import { startGame } from './support/gameEntry';
+import { completeCurrentRound, stubSpeechSynthesis, waitForGamePhase } from './support/gameHarness';
+import { unlockParentGate } from './support/parentGate';
+
+interface Wave2E2EState {
+  playerPos?: { r: number; c: number };
+  keyPos?: { r: number; c: number } | null;
+  gatePos?: { r: number; c: number } | null;
+  hasKey?: boolean;
+  solutionDirs?: string[];
+  targetCells?: Array<{ r: number; c: number; color: string }>;
+  lastWrongCell?: { r: number; c: number } | null;
+  lastCounterpartCell?: { r: number; c: number } | null;
+  selectedColor?: string;
+  commands?: string[];
+  failedStepIndex?: number | null;
+  isRunning?: boolean;
+}
+
+async function readWave2State(page: Page): Promise<Wave2E2EState> {
+  return page.evaluate(() => (window as unknown as { __E2E__?: Wave2E2EState }).__E2E__ ?? {});
+}
+
+test.describe('Logic Wave 2 (MAZE, MIRROR, CODE_PATH)', () => {
+  test('MAZE supports D-pad & corridor dragging on easy and key-before-gate 9x9 on hard', async ({ page }) => {
+    await stubSpeechSynthesis(page);
+    await startGame(page, '/maze');
+    await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.getByTestId('grid-board')).toHaveAttribute('data-grid-rows', '5');
+
+    // Drag across the first optimal step from start cell to adjacent neighbor
+    const initial = await readWave2State(page);
+    const firstDir = initial.solutionDirs?.[0];
+    expect(firstDir).toBeTruthy();
+    const startBox = await page.locator('[data-grid-cell="0-0"]').boundingBox();
+    const nextCoord = firstDir === 'right' ? '0-1' : '1-0';
+    const nextBox = await page.locator(`[data-grid-cell="${nextCoord}"]`).boundingBox();
+    expect(startBox && nextBox).toBeTruthy();
+
+    await page.mouse.move(startBox!.x + startBox!.width / 2, startBox!.y + startBox!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(nextBox!.x + nextBox!.width / 2, nextBox!.y + nextBox!.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await readWave2State(page)).playerPos).not.toEqual({ r: 0, c: 0 });
+
+    // Switch MAZE to hard (9x9 + key/gate) via Parent settings
+    await page.goto('/settings/games/MAZE');
+    await unlockParentGate(page);
+    await page.getByRole('radio', { name: /Ťažká/ }).click();
+
+    await startGame(page, '/maze');
+    await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.getByTestId('grid-board')).toHaveAttribute('data-grid-rows', '9');
+    await expect(page.getByTestId('maze-key')).toHaveCount(1);
+    await expect(page.getByTestId('maze-gate')).toHaveCount(1);
+
+    await completeCurrentRound(page, 'MAZE', 'answered-correctly');
+    await expect.poll(async () => (await readWave2State(page)).hasKey).toBe(true);
+  });
+
+  test('MIRROR flashes wrong cell + left counterpart without failing, supports color picker, and completes round', async ({ page }) => {
+    await stubSpeechSynthesis(page);
+    await startGame(page, '/mirror');
+    await waitForGamePhase(page, 'awaiting-answer');
+
+    const easyState = await readWave2State(page);
+    const targets = easyState.targetCells ?? [];
+    expect(targets.length).toBeGreaterThanOrEqual(3);
+
+    // Find an empty cell on right half (cols 2..3, rows 0..2) to test wrong-tap counterpart highlight
+    const targetSet = new Set(targets.map(t => `${t.r}-${t.c}`));
+    let wrongCoord: { r: number; c: number } | null = null;
+    for (let r = 0; r < 3; r += 1) {
+      for (let c = 2; c < 4; c += 1) {
+        if (!targetSet.has(`${r}-${c}`)) {
+          wrongCoord = { r, c };
+          break;
+        }
+      }
+      if (wrongCoord) break;
+    }
+    if (wrongCoord) {
+      await page.locator(`[data-grid-cell="${wrongCoord.r}-${wrongCoord.c}"]`).click();
+      await expect.poll(async () => (await readWave2State(page)).lastWrongCell).toEqual(wrongCoord);
+      const afterWrong = await readWave2State(page);
+      expect(afterWrong.lastCounterpartCell?.r).toBe(wrongCoord.r);
+      await waitForGamePhase(page, 'awaiting-answer');
+    }
+
+    await completeCurrentRound(page, 'MIRROR', 'answered-correctly');
+    await page.getByRole('button', { name: 'Pokračovať' }).click();
+    await waitForGamePhase(page, 'ready');
+
+    // Switch MIRROR to medium (2 colors) in Parent settings
+    await page.goto('/settings/games/MIRROR');
+    await unlockParentGate(page);
+    await page.getByRole('radio', { name: /Stredná/ }).click();
+
+    await startGame(page, '/mirror');
+    await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.getByTestId('mirror-color-picker')).toBeVisible();
+    await expect(page.locator('[data-mirror-color]')).toHaveCount(2);
+  });
+
+  test('CODE_PATH highlights exact failedStepIndex on collision while keeping arrows intact, then solves', async ({ page }) => {
+    await stubSpeechSynthesis(page);
+    await startGame(page, '/code-path');
+    await waitForGamePhase(page, 'awaiting-answer');
+
+    // Step 0 moving 'up' from (0,0) collides immediately out of bounds while preserving arrows
+    await page.locator('[data-code-dir="up"]').click();
+    await page.locator('[data-code-dir="right"]').click();
+    await page.getByTestId('code-run').click();
+
+    await expect.poll(async () => (await readWave2State(page)).failedStepIndex).toBe(0);
+    await expect(page.locator('[data-command-index="0"][data-command-failed="true"]')).toHaveCount(1);
+    await expect.poll(async () => (await readWave2State(page)).isRunning).toBe(false);
+    // Bear resets to start AND command strip remains intact so child can edit
+    expect((await readWave2State(page)).playerPos).toEqual({ r: 0, c: 0 });
+    expect((await readWave2State(page)).commands).toEqual(['up', 'right']);
+
+    // Clear and run optimal BFS solution
+    await page.getByTestId('code-clear').click();
+    await completeCurrentRound(page, 'CODE_PATH', 'answered-correctly');
+  });
+});
