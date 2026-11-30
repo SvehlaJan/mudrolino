@@ -106,86 +106,60 @@ failure, then sweep the saved revision through native and actual runtime poses.
   `export_nla_strips=False`, `export_bake_animation=False`. Standalone generated
   motion GLBs need cleanup; use `tools/blender/export_clean_avatar_clip.py` and
   `docs/3d-avatar-knowledge-base.md` for that branch.
-- For multi-clip mascot authoring (`bear-v2` `celebration-v7` with 18 character actions:
-  `celebrate`, `wave`, `clap`, `jump`, `finale`, `idle`, `idle_breathe`, `search`, `think`,
-  `listen`, `encourage`, `shrug`, `flex`, `bow`, `march`, `wiggle`, `peekaboo`,
-  `stretch`), pack all actions onto the single-mesh (`Bear_fixed_outfit`) `.blend` and `.glb`
-  (set `action.use_fake_user = True`, stash each action on a muted NLA track, and
-  export with `export_animation_mode='ACTIONS'`). In `celebration-v7`, apply deterministic
-  UV-seam/boundary-aware `DECIMATE` (`COLLAPSE`) on `Bear_fixed_outfit` before animation
-  floor-sampling (`build_generated_bear_celebration.py`, pruning sub-`1e-3` bone weights and
-  re-normalizing the 4 raw float32 weights per vertex within `1e-5`), then run
-  `tools/avatar/optimize_generated_bear.mjs` for WebP texture resize, `NORMAL`/`TANGENT`/`TEXCOORD_*`
-  quantization (never quantizing `WEIGHTS_0`), and deterministic static-track pruning (stripping
-  constant `.scale`, non-`Hips` `.translation`, and constant identity `.quaternion` tracks on
-  un-animated bones to land `<= 900 KB` gzip with `<= 30 µm` 120Hz parity). For periodic breathing
-  loops (`idle`, `idle_breathe`), author `2π`-periodic harmonic motion around the relaxed neutral
-  base so `pose(0) === pose(1)` with matching velocity (`endpointError <= 1e-5` without freezing at
-  the stiff A-pose on loop boundaries).
-- Keep mascot runtime GLBs pure single-mesh (`Bear_fixed_outfit`) assets and attach procedural
-  bone-parented 3D nodes in `src/avatar/companionAccessories.ts` (mirrored after `export_model()`
-  for studio review renders in `tools/blender/catalog/bear_accessories.py`, and guarded on scenes
-  containing `Bear_fixed_outfit` so human catalog models stay unaffected):
-  - Clip-gated props: `searchGlass` (`RightHand`), `thinkBulb` (`Head`), `flexMask` (`Head`),
-    `bowHat` (`RightHand`), `marchFlag` (`RightHand`), `wiggleLeftMaraca` (`LeftHand`),
-    `wiggleRightMaraca` (`RightHand`).
-  - `Head` facial nodes: `leftEyelid`, `rightEyelid`, `leftBrow`, `rightBrow` (procedural blinking
-    and per-clip brow micro-expressions, since `AvatarModel.tsx`'s `sanitizeAnimationClips`
-    retains only `.quaternion` and `Hips.position` tracks).
-  - In `bear_accessories.py`, Blender `parent_type = 'BONE'` places the child origin at the bone
-    tail `(0, bone.length, 0)` in bone-local cm; offset `obj.location = (0.0, -bone_len, 0.0)` so
-    `(0, 0, 0)` matches Three.js `bone.add()` at the bone head, and verify every prop stays inside
-    the `cameraDistance = 5.6` frustum (`NDC` within `[-0.95, +0.95]`).
-  - Runtime playback flows through `CompanionStageContext.tsx` -> lazy `AvatarScene.tsx`
-    (`PersistentCompanionStage`) -> `AvatarModel.tsx` (with standalone `AvatarPresenter.tsx`
-    fallback), consumed by `LearningCompanion.tsx`, `PromptCompanion.tsx`, and
-    `HomeCompanion.tsx`. Stop prior mixer actions cleanly before starting a new clip so bone
-    transforms never bleed across clips, share accessory `BufferGeometry`/`MeshStandardMaterial`
-    singletons across mounts, and pause the R3F frameloop (`setFrameloop('never')`) once `'once'`
-    or `'still'` clips finish.
-- On wide-head, chubby-torso mascots (`bear-v2`, facing `-Y`, left arm `+X`, up `+Z`,
+- **Multi-clip mascot authoring** (see `docs/avatar-workflow.md` for the active
+  revision and clip inventory): pack all actions onto the single-mesh
+  (`Bear_fixed_outfit`) `.blend`/`.glb` (`action.use_fake_user = True`, muted
+  NLA tracks, `export_animation_mode='ACTIONS'`). Apply deterministic
+  UV-seam/boundary-aware `DECIMATE` (`COLLAPSE`) before animation floor-sampling
+  (pruning sub-`1e-3` weights and re-normalizing the 4 float32 weights per
+  vertex within `1e-5`), then run `tools/avatar/optimize_generated_bear.mjs`
+  (WebP textures, `NORMAL`/`TANGENT`/`TEXCOORD_*` quantization — never
+  `WEIGHTS_0` — and static-track pruning to land `<= 900 KB` gzip with
+  `<= 30 µm` 120 Hz parity). Author continuous loops (`idle`, `idle_breathe`) as
+  `2π`-periodic harmonic motion so `pose(0) === pose(1)` with matching velocity.
+- **Never rely on BVH/parity math alone for silhouettes**: clearance and parity
+  still pass when poses look stiff or wide. Before asking for user review, audit
+  kinematics (`tools/avatar/audit_bear_animation_quality.mjs`, target `0`
+  warnings) and inspect rendered `<= 320px` contact sheets
+  (`tools/avatar/render_bear_contact_sheets.mjs`).
+- **Procedural bone-parented accessories & facial nodes**: keep mascot GLBs
+  pure single-mesh assets and attach procedural 3D props/facial nodes at runtime
+  in `src/avatar/companionAccessories.ts` (mirrored after `export_model()` in
+  `tools/blender/catalog/bear_accessories.py`, guarded on `Bear_fixed_outfit` so
+  human catalog models stay unaffected). In Blender, `parent_type = 'BONE'`
+  places children at the bone tail `(0, bone.length, 0)`; offset
+  `obj.location = (0.0, -bone_len, 0.0)` so `(0, 0, 0)` matches Three.js
+  `bone.add()` at the bone head, verify props stay inside `[-0.95, +0.95]` NDC
+  at `cameraDistance = 5.6`, share geometry/material singletons, and stop prior
+  mixer actions cleanly so bone transforms never bleed across clips.
+- **Wide-head, chubby-torso mascot rig laws** (`-Y` forward, `+X` left, `+Z` up,
   `sign = +1` Left / `-1` Right):
-  - **Audit both `{'arm', 'torso-leg'}` AND `{'arm', 'head'}`** in BVH triangle
-    intersection checks. Treating `Head`/`neck` as `'other'` misses paw/forearm
-    clipping into wide cheeks, muzzle and ears during waves, claps, flexes and stretches.
-  - **3-axis limb rotation law & `82.5°` upper-arm ear ceiling**: For lateral arm/forearm
-    bones, world `Y` `(0, 1, 0)` is frontal raise/lower (`sign * 16°` lowers from the
-    wide A-pose bind to the relaxed side silhouette — **`+16°` is the inward ceiling**,
-    so always use `sign * (16 - lift)` with `lift >= 0` to lift outward/upward and never
-    `> 16°`). **Upper-arm ear-clearance ceiling**: lifting `Arm` above **`82.5°`**
-    (`16 - lift < -66.5°`) drives the upper-arm mesh into the bear's wide lower ear
-    (`arm-head` contact) regardless of forearm angle; for overhead reaches (`stretch`,
-    `jump`, `finale`), cap `Arm` lift at `<= 81°` and get extra paw height by extending
-    `ForeArm` (`+28°..+34°`) and lifting `Shoulder` (`+14°..+19°`), or swing the arm
-    forward in front of the muzzle (`world Z >= 50°`) before bending the elbow (`peekaboo`).
-    World `Z` `(0, 0, 1)` with `-sign * forward_deg` swings arms/forearms **forward
-    in front of the chest**; world `X` `(1, 0, 0)` rolls the arm shaft (turning palms
-    inward), whereas on vertical bones (`Spine`, `Head`, `UpLeg`, `Leg`) `(1, 0, 0)`
-    pitches forward/backward.
-  - **Plateau envelope (`plateau_envelope`) for held reaction poses**: Pure sine bells
-    (`0.5 * (1 - cos(2*pi*u))`) only touch the target silhouette for a single frame at
-    `u = 0.5`. For readable held reactions (`think`, `listen`, `shrug`, `flex`, `bow`,
-    `peekaboo`, `stretch`), use a plateau envelope (ramp-in `0.08–0.28`, sustained hold
-    `0.28–0.78` with subtle secondary micro-motion, smooth return `0.78–0.94`).
-  - **Posed-space vs. rest-space world rotations (`rotate_world`)**: `world_rotation`
-    and `add_world_rotation` convert `world_axis` via `bone.bone.matrix_local` (the
-    *unposed rest matrix*). Once a parent bone (`Shoulder` or `Arm`) rotates, child
-    bones (`ForeArm`, `Hand`) no longer align with their rest matrix, so rest-space
-    axis conversion skews elbow flex and hand orientation. Always use
-    `rotate_world(arm, bone_name, world_axis, degrees)` (which uses
-    `pb.matrix.to_3x3().normalized().inverted() @ Vector(world_axis)` in current
-    posed space and calls `bpy.context.view_layer.update()`) in strict parent-to-child
-    order (`Hips` → `Spine02` → `Spine01` → `Spine` → `Shoulder` → `Arm` →
-    `ForeArm` → `Hand`), and include `LeftShoulder`/`RightShoulder` whenever lifting
-    the bear's paws above head height (at bind pose `LeftArm`/`RightArm` point ~45°
-    below horizontal).
-- When rebuilding an active companion revision while a dev server may be running,
-  build into `/tmp/<revision>-build` and atomically swap + write `web-v1/runtime-contract.json`
-  so `/__avatar_fixture/bear-v1.glb` never returns `409 Conflict`. Before running
-  `publish_bear_companion.mjs`, render the fallback still with explicit
-  `--width 352 --height 400 --camera-distance 5.6` (`render_bear_still.py` defaults to
-  `320×368`) and ensure `BLOB_READ_WRITE_TOKEN` points to a Vercel Blob store created
-  with `"access": "public"`.
+  - Audit both `{'arm', 'torso-leg'}` AND `{'arm', 'head'}` in BVH checks so
+    paws/forearms never clip wide cheeks, muzzle, or ears.
+  - **Relaxed arms need forearm drop too**: lowering `Arm` alone via world `Y`
+    leaves a wide A-pose silhouette; pair upper-arm lowering with downward
+    `ForeArm` rotation (e.g., `apply_relaxed_arm()` in
+    `build_generated_bear_celebration.py`). Cap overhead `Arm` lift at `<= 81°`
+    (`82.5°` clips the lower ear), getting extra reach from `ForeArm` +
+    `Shoulder` or swinging forward (`-sign * forward_deg` on world `Z`) first.
+    World `X` `(1, 0, 0)` rolls lateral arm shafts and pitches vertical bones.
+  - Use a sustained **plateau envelope** (`plateau_envelope`) for held reaction
+    poses rather than single-frame sine peaks.
+  - Always apply multi-bone rotations in **current posed space** via
+    `rotate_world(arm, bone_name, world_axis, degrees)` (converting `world_axis`
+    through `pb.matrix.to_3x3().normalized().inverted()` + `view_layer.update()`)
+    in strict parent-to-child order (`Hips` → `Spine*` → `Shoulder` → `Arm` →
+    `ForeArm` → `Hand`), never rest-space `bone.bone.matrix_local`.
+- **Preview refresh & Blob publication**: when rebuilding an active revision
+  while a dev server runs, build into `/tmp/<revision>-build`, atomically swap
+  with `web-v1/runtime-contract.json`, and run `npm run assets:manifest` before
+  restarting local preview or publishing (otherwise `/__avatar_fixture/bear-v1.glb`
+  returns `409 Conflict`). Before `publish_bear_companion.mjs`, render the still
+  with explicit `--width 352 --height 400 --camera-distance 5.6` (script
+  defaults to `320×368`), stage the 6 canonical proof JSONs directly under the
+  candidate root (`technical.checks` must reference those top-level paths, never
+  `revisions/...` or `artifacts/...`), and ensure `BLOB_READ_WRITE_TOKEN` points
+  to a public Vercel Blob store.
 - The garment exporter disables texture coordinates. Use the separate H02
   UV-preserving profile and canonical face fixture for textured heads. Reimport
   proof must match UVs with their rest-position/corner identity, including seams;
