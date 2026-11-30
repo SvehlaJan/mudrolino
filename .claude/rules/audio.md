@@ -27,8 +27,15 @@ Run `npm run test:audio` after touching any of these — it catches both missing
 files and orphaned ones. The tooling lives in `tools/audio/` (never under
 `public/`, which ships and is precached): `pending-recordings.json`, the check,
 `npm run audio:sessions` to plan short recording takes from the pending list,
-`process_recording.py --session` to split a take into those clips, and
-`npm run audio:sync-pending` to drop recorded clips from the pending list.
+`npm run audio:process` (`process_batch.py`) or `process_recording.py --session`
+to split/master/review recorded takes, and `npm run audio:sync-pending` to
+drop recorded clips from the pending list.
+
+## Recording & batch processing invariants
+
+- Keep `AudioPhraseKey` (`src/shared/types.ts` + `sk.ts`/`cs.ts`) limited to keys actually played by games so unused phrases do not bloat precache or `pending-recordings.json`.
+- Master short clips (letters, syllables, words) with **whole-take** integrated loudness (`-16.0 LUFS` constant linear gain + peak limiter), never per-clip R128 normalization, which pumps background noise across `< 0.5 s` takes.
+- Never install takes whose silence-split count differs from the `.tsv` session (`npm run audio:process -- --apply` only copies `READY` takes); review `tools/audio/_new/review.html` first.
 
 ## Resolution order
 

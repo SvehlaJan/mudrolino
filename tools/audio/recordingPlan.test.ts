@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getLocaleContent } from '../../src/shared/contentRegistry';
-import { describePending, labelFor, planTakes, toSessionFile } from './recordingPlan';
+import { describePending, hintFor, labelFor, planTakes, toSessionFile } from './recordingPlan';
 
 describe('labelFor', () => {
   it('reads what each category plays', () => {
@@ -14,15 +14,28 @@ describe('labelFor', () => {
   });
 });
 
+describe('hintFor', () => {
+  it('provides source-word hints for syllables and example words for letters', () => {
+    const sk = getLocaleContent('sk');
+    const cs = getLocaleContent('cs');
+    expect(hintFor(sk, 'syllables', 'lie')).toBe('z: Lietadlo');
+    expect(hintFor(cs, 'syllables', 'bič')).toBe('z: Babička');
+    expect(hintFor(cs, 'letters', 'r-caron')).toBe('Řeka 🏞️');
+    expect(hintFor(cs, 'words', 'babicka')).toBe('ba-bič-ka 👵');
+    expect(hintFor(cs, 'phrases', 'najdi')).toBeNull();
+  });
+});
+
 describe('describePending', () => {
-  it('keeps paths the content still plays and reports the rest', () => {
+  it('keeps paths the content still plays, attaches hints when available, and reports the rest', () => {
     const { clips, unknown } = describePending(
-      ['sk/words/raketa.mp3', 'cs/praise/vyborne.mp3', 'sk/words/gone.mp3', 'not-a-path'],
+      ['sk/words/raketa.mp3', 'cs/syllables/bič.mp3', 'cs/praise/vyborne.mp3', 'sk/words/gone.mp3', 'not-a-path'],
       getLocaleContent,
     );
-    expect(clips.map(clip => [clip.path, clip.label])).toEqual([
-      ['sk/words/raketa.mp3', 'Raketa'],
-      ['cs/praise/vyborne.mp3', 'Výborně!'],
+    expect(clips.map(clip => [clip.path, clip.label, clip.hint ?? null])).toEqual([
+      ['sk/words/raketa.mp3', 'Raketa', 'ra-ke-ta 🚀'],
+      ['cs/syllables/bič.mp3', 'BIČ', 'z: Babička'],
+      ['cs/praise/vyborne.mp3', 'Výborně!', null],
     ]);
     expect(unknown).toEqual(['sk/words/gone.mp3', 'not-a-path']);
   });
@@ -50,8 +63,10 @@ describe('planTakes', () => {
     expect(takes[2].title).toBe('Slabiky (1/2)');
   });
 
-  it('writes the path and the text to read on each line', () => {
-    const [take] = planTakes('cs', [clip('words', 1)]);
-    expect(toSessionFile(take)).toBe('cs/words/1.mp3\twords 1\n');
+  it('writes the path and label without a trailing tab when no hint exists, and appends hint when present', () => {
+    const [withoutHint] = planTakes('cs', [clip('words', 1)]);
+    expect(toSessionFile(withoutHint)).toBe('cs/words/1.mp3\twords 1\n');
+    const [withHint] = planTakes('cs', [{ ...clip('syllables', 1), hint: 'z: Babička' }]);
+    expect(toSessionFile(withHint)).toBe('cs/syllables/1.mp3\tsyllables 1\tz: Babička\n');
   });
 });

@@ -50,7 +50,9 @@ def load_session(path):
             line = line.rstrip("\n")
             if not line:
                 continue
-            clip_path, _, label = line.partition("\t")
+            parts = line.split("\t")
+            clip_path = parts[0]
+            label = parts[1] if len(parts) > 1 and parts[1] else clip_path
             if not re.fullmatch(r"[a-z]{2,3}/[a-z-]+/[^/]+\.mp3", clip_path):
                 sys.exit(f"Error: unexpected clip path in session file: {clip_path!r}")
             items.append({"path": clip_path, "label": label or clip_path})

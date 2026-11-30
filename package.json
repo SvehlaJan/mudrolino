@@ -30,6 +30,7 @@
     "test:unit:watch": "vitest",
     "test:audio:strict": "tsx tools/audio/check_audio.ts --strict",
     "audio:sessions": "tsx tools/audio/recording_sessions.ts",
+    "audio:process": "python3 tools/audio/process_batch.py",
     "audio:sync-pending": "tsx tools/audio/sync_pending.ts",
     "verify:edit": "tsx tools/verification/run.ts",
     "verify:integration": "tsx tools/verification/run.ts --profile=integration",

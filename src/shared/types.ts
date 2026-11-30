@@ -58,7 +58,7 @@ export interface NumberItem {
 
 /** A single audio clip with its own TTS fallback if the file is missing. */
 export interface AudioClip {
-  /** Path relative to /audio/, without .mp3 — e.g. "phrases/najdi-pismeno", "letters/a" */
+  /** Path relative to /audio/, without .mp3 — e.g. "phrases/najdi", "letters/a" */
   path: string;
   /** Spoken by TTS if this specific file fails to load or play. */
   fallbackText: string;
@@ -139,16 +139,14 @@ export interface PraiseEntry {
 }
 
 export interface AudioPhrase {
-  text: string;     // "Nájdi písmenko"
-  audioKey: string; // "najdi-pismeno" → phrases/najdi-pismeno.mp3
+  text: string;     // "Nájdi"
+  audioKey: string; // "najdi" → phrases/najdi.mp3
 }
 
 export type AudioPhraseKey =
-  | 'find' | 'thisIs' | 'number' | 'letter' | 'syllable' | 'word'
-  | 'findLetter' | 'thisIsLetter' | 'thisIsSyllable' | 'thisIsWord'
-  | 'countItems' | 'whatIsWrittenHere' | 'orderSyllables'
-  | 'retry' | 'neverMind' | 'itIs' | 'yesThereAre' | 'noThereAre' | 'correctAnswerIs' | 'whereIsMore'
-  | 'howManyTogether' | 'whichLetterStarts';
+  | 'find' | 'countItems' | 'orderSyllables'
+  | 'retry' | 'neverMind' | 'itIs'
+  | 'whereIsMore' | 'howManyTogether' | 'whichLetterStarts';
 
 // ---------------------------------------------------------------------------
 // User-managed content — stored in LocalContentRepository, seeded from defaults

@@ -8,6 +8,8 @@ export interface PendingClip {
   category: string;
   key: string;
   label: string;
+  /** Optional pronunciation or context hint for the recording script (never spoken aloud). */
+  hint?: string;
 }
 
 export interface RecordingTake {
@@ -45,6 +47,26 @@ export function labelFor(content: LocaleContent, category: string, key: string):
   }
 }
 
+/** Optional silent context hint for the speaker (e.g. source word for a syllable). */
+export function hintFor(content: LocaleContent, category: string, key: string): string | null {
+  switch (category) {
+    case 'letters': {
+      const letter = content.letterItems.find(item => item.audioKey === key);
+      return letter?.label ? `${letter.label} ${letter.emoji}` : null;
+    }
+    case 'syllables': {
+      const syllable = content.syllableItems.find(item => item.audioKey === key);
+      if (!syllable || syllable.sourceWords.length === 0) return null;
+      return `z: ${syllable.sourceWords.slice(0, 2).map(w => w.word).join(', ')}`;
+    }
+    case 'words': {
+      const word = content.wordItems.find(item => item.audioKey === key);
+      return word ? `${word.syllables} ${word.emoji}` : null;
+    }
+    default: return null;
+  }
+}
+
 /** Resolves pending paths to readable clips; paths the content no longer plays are returned separately. */
 export function describePending(
   paths: string[],
@@ -54,12 +76,21 @@ export function describePending(
   const unknown: string[] = [];
   for (const path of paths) {
     const match = /^([a-z]{2,3})\/([a-z-]+)\/(.+)\.mp3$/.exec(path);
-    const label = match ? labelFor(contentFor(match[1]), match[2], match[3]) : null;
-    if (!match || label === null) {
+    const content = match ? contentFor(match[1]) : null;
+    const label = match && content ? labelFor(content, match[2], match[3]) : null;
+    if (!match || !content || label === null) {
       unknown.push(path);
       continue;
     }
-    clips.push({ path, locale: match[1], category: match[2], key: match[3], label });
+    const hint = hintFor(content, match[2], match[3]);
+    clips.push({
+      path,
+      locale: match[1],
+      category: match[2],
+      key: match[3],
+      label,
+      ...(hint ? { hint } : {}),
+    });
   }
   return { clips, unknown };
 }
@@ -89,7 +120,9 @@ export function planTakes(locale: string, clips: PendingClip[], maxPerTake = 25)
   return takes;
 }
 
-/** Tab-separated `path<TAB>label` lines, the format process_recording.py reads. */
+/** Tab-separated `path<TAB>label[<TAB>hint]` lines read by session audio processors. */
 export function toSessionFile(take: RecordingTake): string {
-  return take.clips.map(clip => `${clip.path}\t${clip.label}`).join('\n') + '\n';
+  return take.clips
+    .map(clip => `${clip.path}\t${clip.label}${clip.hint ? `\t${clip.hint}` : ''}`)
+    .join('\n') + '\n';
 }
