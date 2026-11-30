@@ -325,4 +325,11 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'Doplň slabiku, ktorá chýba.': 'Doplň slabiku, která chybí.',
   'Zakrúžkuj písmená, ktoré chýbajú.': 'Zakroužkuj písmena, která chybí.',
   'Doplň písmená, ktoré chýbajú.': 'Doplň písmena, která chybí.',
+
+  // Logic games — unified Difficulty settings
+  'Obtiažnosť': 'Obtížnost',
+  'Vyberte úroveň náročnosti pre dieťa.': 'Vyberte úroveň náročnosti pro dítě.',
+  'Ľahká (3–4 r.)': 'Lehká (3–4 r.)',
+  'Stredná (4–5 r.)': 'Střední (4–5 r.)',
+  'Ťažká (6–7 r.)': 'Těžká (6–7 r.)',
 };

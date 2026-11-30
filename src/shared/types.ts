@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 export type GameId = 'ALPHABET' | 'SYLLABLES' | 'NUMBERS' | 'COUNTING_ITEMS' | 'WORDS' | 'FIRST_LETTER' | 'ASSEMBLY' | 'COMPLETE_SYLLABLE' | 'COMPLETE_LETTER' | 'COMPARE_QUANTITIES' | 'ADDITION';
 export type SettingsTarget = 'home' | GameId;
 
+export type LogicDifficulty = 'easy' | 'medium' | 'hard';
 export type CompleteLetterMissingCount = 1 | 2 | 'adaptive';
 
 export interface GameSettings {

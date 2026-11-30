@@ -15,12 +15,11 @@ import {
   GameShell,
   PlayTray,
   TactilePiece,
+  getAnswerPieceState,
   useGameSession,
   useGameSessionAudio,
   type GameShellCompletion,
   type GameShellFeedback,
-  type GameState,
-  type TactilePieceState,
 } from '../game';
 import { pickPraise } from '../praise';
 import { getSuccessOverlayAudioSpec } from './successOverlayAudio';
@@ -35,18 +34,6 @@ interface FindItGameProps<T> {
 interface RoundState<T> {
   targetItem: T | null;
   gridItems: T[];
-}
-
-/**
- * Only the tapped answer ever gets a non-idle state — every other tile stays 'idle' and
- * relies on AnswerGroup's own disabled cloning to look locked while input is resolving.
- */
-function getAnswerPieceState(state: GameState, answerId: string): TactilePieceState | undefined {
-  if (state.selectedAnswerId !== answerId) return undefined;
-  if (state.phase === 'resolving-answer') return 'pressed';
-  if (state.phase === 'answered-correctly') return 'settled';
-  if (state.phase === 'answered-incorrectly') return 'retry';
-  return undefined;
 }
 
 function buildGrid<T>(descriptor: GameDescriptor<T>, target: T | undefined): RoundState<T> {

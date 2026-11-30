@@ -26,12 +26,11 @@ import {
   PlayTray,
   TactilePiece,
   WordRail,
+  getAnswerPieceState,
   useGameSession,
   useGameSessionAudio,
   type GameShellCompletion,
   type GameShellFeedback,
-  type GameState,
-  type TactilePieceState,
 } from '../../shared/game';
 import {
   buildEligibleCompleteLetterWords,
@@ -132,18 +131,6 @@ function pickPlayableRound(
 function buildRoundState(picked: PlayableRound | null): RoundState {
   if (!picked) return EMPTY_ROUND_STATE;
   return { round: picked.round, choices: picked.choices, filledCount: 0 };
-}
-
-/**
- * Only the tapped answer ever gets a non-idle state — every other magnet stays 'idle' and
- * relies on AnswerGroup's own disabled cloning to look locked while input is resolving.
- */
-function getAnswerPieceState(state: GameState, answerId: string): TactilePieceState | undefined {
-  if (state.selectedAnswerId !== answerId) return undefined;
-  if (state.phase === 'resolving-answer') return 'pressed';
-  if (state.phase === 'answered-correctly') return 'settled';
-  if (state.phase === 'answered-incorrectly') return 'retry';
-  return undefined;
 }
 
 function getInsetLabel(slot: CompleteLetterSlot, t: Translate): string {

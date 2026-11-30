@@ -22,12 +22,11 @@ import {
   PictureCard,
   PlayTray,
   TactilePiece,
+  getAnswerPieceState,
   useGameSession,
   useGameSessionAudio,
   type GameShellCompletion,
   type GameShellFeedback,
-  type GameState,
-  type TactilePieceState,
 } from '../../shared/game';
 import {
   buildFirstLetterItems,
@@ -89,18 +88,6 @@ interface RoundState {
 function buildRound(target: FirstLetterItem | undefined, activeLetters: Letter[]): RoundState {
   if (!target) return { targetItem: null, choices: [] };
   return { targetItem: target, choices: buildLetterChoices(target, activeLetters, FIRST_LETTER_CHOICE_COUNT) };
-}
-
-/**
- * Only the tapped answer ever gets a non-idle state — every other magnet stays 'idle' and
- * relies on AnswerGroup's own disabled cloning to look locked while input is resolving.
- */
-function getAnswerPieceState(state: GameState, answerId: string): TactilePieceState | undefined {
-  if (state.selectedAnswerId !== answerId) return undefined;
-  if (state.phase === 'resolving-answer') return 'pressed';
-  if (state.phase === 'answered-correctly') return 'settled';
-  if (state.phase === 'answered-incorrectly') return 'retry';
-  return undefined;
 }
 
 interface FirstLetterPlayfieldProps {

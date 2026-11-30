@@ -1,5 +1,5 @@
 import { GAME_DEFINITIONS_BY_ID } from '../gameCatalog';
-import type { GameSettings, SettingsTarget } from '../types';
+import type { GameSettings, LogicDifficulty, SettingsTarget } from '../types';
 import { SETTING_IDS, type SettingId } from './settingIds';
 import { msg } from '../i18n';
 
@@ -90,6 +90,28 @@ const withValidation = (
   isValid: (value: unknown) => value is SettingValue,
   apply: (settings: GameSettings, value: SettingValue) => SettingApplyResult,
 ) => (settings: GameSettings, value: SettingValue): SettingApplyResult => isValid(value) ? apply(settings, value) : rejected(settings);
+
+const DIFFICULTY_VALUES: readonly LogicDifficulty[] = ['easy', 'medium', 'hard'];
+const DIFFICULTY_LABELS: Record<LogicDifficulty, string> = {
+  easy: msg('Ľahká (3–4 r.)'),
+  medium: msg('Stredná (4–5 r.)'),
+  hard: msg('Ťažká (6–7 r.)'),
+};
+
+export function createDifficultySetting(id: SettingId): SettingDefinition {
+  const isDifficulty = (value: unknown): value is LogicDifficulty => isOneOf(value, DIFFICULTY_VALUES);
+  return {
+    id,
+    label: msg('Obtiažnosť'),
+    description: msg('Vyberte úroveň náročnosti pre dieťa.'),
+    kind: 'radio',
+    options: DIFFICULTY_VALUES.map(value => ({ value, label: DIFFICULTY_LABELS[value] })),
+    read: settings => (settings as unknown as Record<SettingId, LogicDifficulty>)[id],
+    apply: plainApply(id, isDifficulty),
+    summarize: settings => DIFFICULTY_LABELS[(settings as unknown as Record<SettingId, LogicDifficulty>)[id]],
+    isValid: isDifficulty,
+  };
+}
 
 const settingsRegistry: SettingDefinition[] = [
   {

@@ -29,12 +29,11 @@ import {
   PlayTray,
   TactilePiece,
   WordRail,
+  getAnswerPieceState,
   useGameSession,
   useGameSessionAudio,
   type GameShellCompletion,
   type GameShellFeedback,
-  type GameState,
-  type TactilePieceState,
 } from '../../shared/game';
 import {
   AssemblyBoard,
@@ -97,15 +96,6 @@ function getWrongSequenceAudio(locale: string, word: Word, selectedSyllable: str
 
 function renderTileLabel(text: string): string {
   return text.toUpperCase();
-}
-
-/** Mirrors CompleteLetterGame/CompleteSyllableGame's own per-answer piece-state convention. */
-function getTilePieceState(state: GameState, tileId: string): TactilePieceState | undefined {
-  if (state.selectedAnswerId !== tileId) return undefined;
-  if (state.phase === 'resolving-answer') return 'pressed';
-  if (state.phase === 'answered-correctly') return 'settled';
-  if (state.phase === 'answered-incorrectly') return 'retry';
-  return undefined;
 }
 
 function findNextTrayFocusId(trayTilesAfter: AssemblyTile[], placedTrayIndex: number): string | null {
@@ -634,7 +624,7 @@ function AssemblyPlayfield({ eligibleWords, onExit }: AssemblyPlayfieldProps) {
                               className="h-full w-full min-h-0 min-w-0 touch-none select-none cursor-grab rounded-[13px] border-0 p-0 shadow-none active:shadow-none"
                               label={t('Umiestnená slabika {syllable}, klepnutím vrátiš do zásobníka', { syllable: tile.text })}
                               data-tile-id={tile.id}
-                              state={getTilePieceState(state, tile.id)}
+                              state={getAnswerPieceState(state, tile.id)}
                               disabled={!canAnswer || isMoving}
                               tabIndex={tile.id === resolvedRailActiveId ? 0 : -1}
                               onFocus={() => setRailActiveTileId(tile.id)}
@@ -695,7 +685,7 @@ function AssemblyPlayfield({ eligibleWords, onExit }: AssemblyPlayfieldProps) {
                   label={t('Slabika {syllable}', { syllable: tile.text })}
                   data-tile-id={tile.id}
                   data-tray-index={trayIndex}
-                  state={getTilePieceState(state, tile.id)}
+                  state={getAnswerPieceState(state, tile.id)}
                   disabled={isMoving}
                   onPress={() => void placeTile(tile)}
                   style={{

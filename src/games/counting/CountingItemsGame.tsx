@@ -22,12 +22,11 @@ import {
   PlayTray,
   QuantityTray,
   TactilePiece,
+  getAnswerPieceState,
   useGameSession,
   useGameSessionAudio,
   type GameShellCompletion,
   type GameShellFeedback,
-  type GameState,
-  type TactilePieceState,
 } from '../../shared/game';
 import { generateGridItems } from './countingGridLogic';
 import { playPopSound } from './countingSfx';
@@ -38,14 +37,6 @@ interface CountingRound {
   target: NumberItem | null;
   emoji: string;
   options: NumberItem[];
-}
-
-function getAnswerPieceState(state: GameState, answerId: string): TactilePieceState | undefined {
-  if (state.selectedAnswerId !== answerId) return undefined;
-  if (state.phase === 'resolving-answer') return 'pressed';
-  if (state.phase === 'answered-correctly') return 'settled';
-  if (state.phase === 'answered-incorrectly') return 'retry';
-  return undefined;
 }
 
 function createRound(target: NumberItem | undefined, allNumbers: NumberItem[]): CountingRound {

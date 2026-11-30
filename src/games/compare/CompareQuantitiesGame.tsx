@@ -19,11 +19,11 @@ import {
   GamePrompt,
   GameShell,
   QuantityTray,
+  getAnswerPieceState,
   useGameSession,
   useGameSessionAudio,
   type GameShellCompletion,
   type GameShellFeedback,
-  type GameState,
 } from '../../shared/game';
 import {
   createComparisonRound,
@@ -45,14 +45,6 @@ function getComparisonAudioClip(locale: string, larger: number, smaller: number)
     ? `${larger}-je-vice-nez-${smaller}`
     : `${larger}-je-viac-ako-${smaller}`;
   return { path: `${locale}/compare/${audioKey}`, fallbackText };
-}
-
-function getPieceState(state: GameState, side: ComparisonSide) {
-  if (state.selectedAnswerId !== side) return undefined;
-  if (state.phase === 'resolving-answer') return 'pressed' as const;
-  if (state.phase === 'answered-correctly') return 'settled' as const;
-  if (state.phase === 'answered-incorrectly') return 'retry' as const;
-  return undefined;
 }
 
 interface ComparePlayfieldProps {
@@ -218,8 +210,8 @@ function ComparePlayfield({ availableItems, mode, onExit }: ComparePlayfieldProp
           rightLabel={rightLabel}
           onChoose={side => void chooseSide(side)}
           disabled={!canAnswer}
-          leftState={getPieceState(state, 'left')}
-          rightState={getPieceState(state, 'right')}
+          leftState={getAnswerPieceState(state, 'left')}
+          rightState={getAnswerPieceState(state, 'right')}
           left={<QuantityTray count={round.left.value} emoji={round.emoji} mode={mode} arrangement="scattered" label={leftLabel} className="h-full min-h-0 w-full" />}
           right={<QuantityTray count={round.right.value} emoji={round.emoji} mode={mode} arrangement="scattered" label={rightLabel} className="h-full min-h-0 w-full" />}
         />

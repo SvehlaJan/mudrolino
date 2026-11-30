@@ -41,6 +41,7 @@ const SK_COPY = {
 
   'category.literacy': 'Písmená a slová',
   'category.numeracy': 'Čísla a počítanie',
+  'category.logic': 'Logika a myslenie',
 
   'game.alphabet.title': 'Čítaj písmenká',
   'game.alphabet.description': 'Spoznávaj písmenká hravou formou',
@@ -148,6 +149,7 @@ const CS_COPY: Record<UiCopyKey, string> = {
 
   'category.literacy': 'Písmena a slova',
   'category.numeracy': 'Čísla a počítání',
+  'category.logic': 'Logika a myšlení',
 
   'game.alphabet.title': 'Čti písmenka',
   'game.alphabet.description': 'Poznávej písmenka hravou formou',

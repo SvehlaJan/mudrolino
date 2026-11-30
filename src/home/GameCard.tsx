@@ -5,7 +5,7 @@
 
 import React, { useId } from 'react';
 import { Link } from 'react-router-dom';
-import { GAME_DEFINITIONS, type GameDefinition, type GameIconId } from '../shared/gameCatalog';
+import { GAME_DEFINITIONS, type GameCategoryId, type GameDefinition, type GameIconId } from '../shared/gameCatalog';
 import { getUiCopy } from '../shared/uiCopy';
 import { preloadGameModule } from '../shared/gameModuleRegistry';
 import { armSessionEntry } from '../shared/sessionEntry';
@@ -46,6 +46,12 @@ export interface GameCardProps {
   className?: string;
 }
 
+const CATEGORY_BADGE_CLASSES: Record<GameCategoryId, string> = {
+  literacy: 'bg-selected-surface text-focus',
+  numeracy: 'bg-success-surface text-[#1f4e3d]',
+  logic: 'bg-amber-100 text-amber-950',
+};
+
 /** Warms the game's chunk. A failed download surfaces later, when the route renders it. */
 function warmGameModule(gameId: GameDefinition['id']) {
   preloadGameModule(gameId).catch(() => undefined);
@@ -69,7 +75,7 @@ export function GameCard({
         'w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shrink-0 transition-transform',
         unplayableReason
           ? 'bg-border-subtle/50 text-text-muted'
-          : cn('group-hover:scale-105', game.categoryId === 'literacy' ? 'bg-selected-surface text-focus' : 'bg-success-surface text-[#1f4e3d]'),
+          : cn('group-hover:scale-105', CATEGORY_BADGE_CLASSES[game.categoryId]),
       )}
       aria-hidden="true"
     >

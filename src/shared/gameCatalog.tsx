@@ -11,7 +11,7 @@ import { SettingId } from './settings/settingIds';
 // Catalog types (Phase 3: semantic capability registry, no Tailwind fragments)
 // ---------------------------------------------------------------------------
 
-export type GameCategoryId = 'literacy' | 'numeracy';
+export type GameCategoryId = 'literacy' | 'numeracy' | 'logic';
 export type GameIconId =
   | 'letters'
   | 'syllables'
@@ -49,6 +49,7 @@ export interface GameDefinition {
 export const GAME_CATEGORIES: GameCategory[] = [
   { id: 'literacy', titleKey: 'category.literacy', order: 1 },
   { id: 'numeracy', titleKey: 'category.numeracy', order: 2 },
+  { id: 'logic', titleKey: 'category.logic', order: 3 },
 ];
 
 // Array order matches the pre-redesign GAME_DEFINITIONS order exactly, so the

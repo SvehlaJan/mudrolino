@@ -12,7 +12,7 @@ import { additionRangeForcesNumerals } from '../../shared/settings/settingsRegis
 import { getUiCopy } from '../../shared/uiCopy';
 import { useT } from '../../shared/hooks/useT';
 import { msg } from '../../shared/i18n';
-import { AnswerGroup, GamePrompt, GameShell, PlayTray, QuantityTray, TactilePiece, useGameSession, useGameSessionAudio, type GameShellCompletion, type GameShellFeedback, type GameState, type TactilePieceState } from '../../shared/game';
+import { AnswerGroup, GamePrompt, GameShell, PlayTray, QuantityTray, TactilePiece, getAnswerPieceState, useGameSession, useGameSessionAudio, type GameShellCompletion, type GameShellFeedback } from '../../shared/game';
 import { buildAnswerOptions, createAdditionProblem, pairKey } from './additionLogic';
 
 const MAX_ROUNDS = 5;
@@ -39,14 +39,6 @@ function getSuccessSpec(locale: string, round: AdditionRound): SuccessSpec {
 
 function getFailureSpec(locale: string, round: AdditionRound): FailureSpec {
   return { echoLine: formatAddition(locale, round.a.value, round.b.value, round.sum.value), audioSpec: { clips: [getPhraseClip(locale, 'neverMind'), getAdditionAudioClip(locale, round.a.value, round.b.value, round.sum.value)] } };
-}
-
-function getAnswerPieceState(state: GameState, answerId: string): TactilePieceState | undefined {
-  if (state.selectedAnswerId !== answerId) return undefined;
-  if (state.phase === 'resolving-answer') return 'pressed';
-  if (state.phase === 'answered-correctly') return 'settled';
-  if (state.phase === 'answered-incorrectly') return 'retry';
-  return undefined;
 }
 
 function createRound(sumRange: 5 | 10 | 20 | 100, lastPairKeyRef: React.MutableRefObject<string | null>): AdditionRound {
