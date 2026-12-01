@@ -76,7 +76,7 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
           sourceEl,
           targetEl,
           reducedMotion: false,
-          durationMs: 360,
+          durationMs: 580,
           arcLiftPx: 18,
           signal: controller.signal,
         });
@@ -85,7 +85,7 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
       }
 
       setLandedRound(round);
-      const waited = await waitCueDelay(240, false, controller.signal);
+      const waited = await waitCueDelay(420, false, controller.signal);
       return waited && !controller.signal.aborted;
     },
     [shouldReduceMotion],
@@ -116,9 +116,9 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
               const displayCell = isMissing && isFilled && correctCell ? correctCell : cell;
               const sweepDelayMs =
                 !isFilled && inTargetCol && !isMissing
-                  ? r * 110
+                  ? r * 160
                   : !isFilled && inTargetRow && !isMissing
-                    ? c * 110
+                    ? c * 160
                     : undefined;
 
               return (

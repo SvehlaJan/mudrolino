@@ -278,7 +278,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
           setWrongSlots([]);
           setBoard(res.board);
           setWaveRoundId(round.id);
-          const waited = await waitCueDelay(420, shouldReduceMotion, controller.signal);
+          const waited = await waitCueDelay(680, shouldReduceMotion, controller.signal);
           if (!waited || controller.signal.aborted) return;
 
           playChimeSound();
@@ -299,7 +299,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
             const wrongMask = nextBoard.slots.map((_, idx) => !(res.board.lockedSlots[idx] ?? false));
             setPreviewLockedSlots(res.board.lockedSlots);
             setWrongSlots(wrongMask);
-            const waited = await waitCueDelay(420, false, controller.signal);
+            const waited = await waitCueDelay(680, false, controller.signal);
             if (!waited || controller.signal.aborted) return;
           }
           setPreviewLockedSlots([]);
@@ -426,7 +426,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                 data-slot-wrong={isWrongSlot ? 'true' : undefined}
                 style={
                   isWaving
-                    ? ({ '--cue-delay': `${idx * 95}ms` } as React.CSSProperties)
+                    ? ({ '--cue-delay': `${idx * 135}ms` } as React.CSSProperties)
                     : undefined
                 }
                 onClick={item && !visuallyLocked && !isWrongSlot ? () => handleReturnSlot(idx) : undefined}

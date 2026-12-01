@@ -100,7 +100,7 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
         const controller = new AbortController();
         cueAbortRef.current = controller;
         setMerging(true);
-        const waited = await waitCueDelay(400, shouldReduceMotion, controller.signal);
+        const waited = await waitCueDelay(650, shouldReduceMotion, controller.signal);
         if (!waited || controller.signal.aborted) return;
 
         const praise = pickPraise(praiseEntries);
@@ -131,7 +131,7 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
           data-addition-merging={merging ? 'true' : 'false'}
           aria-label={equationLabel}
           className={cn(
-            'flex h-[min(29vh,168px)] min-h-[92px] shrink-0 items-stretch justify-center gap-2 overflow-hidden rounded-[28px] border bg-bg-light/35 p-2 transition-colors duration-300 [@media(max-height:480px)]:min-h-[76px] [@media(max-height:480px)]:p-1',
+            'flex h-[min(29vh,168px)] min-h-[92px] shrink-0 items-stretch justify-center gap-2 overflow-hidden rounded-[28px] border bg-bg-light/35 p-2 transition-colors duration-500 [@media(max-height:480px)]:min-h-[76px] [@media(max-height:480px)]:p-1',
             merging ? 'border-emerald-400 bg-emerald-50/75' : 'border-shadow/15',
           )}
         >
@@ -141,7 +141,7 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
             mode={effectiveRepresentation}
             label={t('Prvý sčítanec: {count} predmetov', { count: round.a.value })}
             className={cn(
-              'min-w-0 flex-1 rounded-2xl bg-white/60 transition-transform duration-300 ease-out',
+              'min-w-0 flex-1 rounded-2xl bg-white/60 transition-transform duration-500 ease-out',
               merging && 'motion-safe:translate-x-2.5 sm:motion-safe:translate-x-4',
             )}
           />
@@ -149,7 +149,7 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
             data-testid="addition-plus"
             aria-hidden="true"
             className={cn(
-              'grid shrink-0 place-items-center font-spline text-3xl font-black transition-all duration-300 sm:text-5xl',
+              'grid shrink-0 place-items-center font-spline text-3xl font-black transition-all duration-500 sm:text-5xl',
               merging ? 'scale-125 text-emerald-600' : 'text-text-main/60',
             )}
           >
@@ -161,7 +161,7 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
             mode={effectiveRepresentation}
             label={t('Druhý sčítanec: {count} predmetov', { count: round.b.value })}
             className={cn(
-              'min-w-0 flex-1 rounded-2xl bg-white/60 transition-transform duration-300 ease-out',
+              'min-w-0 flex-1 rounded-2xl bg-white/60 transition-transform duration-500 ease-out',
               merging && 'motion-safe:-translate-x-2.5 sm:motion-safe:-translate-x-4',
             )}
           />

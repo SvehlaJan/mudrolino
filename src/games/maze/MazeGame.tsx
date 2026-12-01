@@ -216,7 +216,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
       contentNode: keyNode,
       badgeSizePx: 32,
       reducedMotion: false,
-      durationMs: 440,
+      durationMs: 700,
       arcLiftPx: 24,
       signal: controller.signal,
     });
@@ -466,7 +466,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
               if (hintIdx !== undefined) {
                 return (
                   <span
-                    style={{ '--cue-delay': `${hintIdx * 110}ms` } as React.CSSProperties}
+                    style={{ '--cue-delay': `${hintIdx * 160}ms` } as React.CSSProperties}
                     className="h-2.5 w-2.5 rounded-full bg-focus/80 motion-safe:animate-cue-wave"
                     aria-hidden="true"
                   />

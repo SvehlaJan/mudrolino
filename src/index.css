@@ -197,7 +197,7 @@ body {
 }
 
 .animate-cue-wave {
-  animation: cue-wave 0.42s ease-out;
+  animation: cue-wave 0.62s ease-out;
   animation-delay: var(--cue-delay, 0ms);
   animation-fill-mode: both;
 }
@@ -209,7 +209,7 @@ body {
 }
 
 .animate-cue-flip {
-  animation: cue-flip 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: cue-flip 0.72s cubic-bezier(0.22, 1, 0.36, 1);
   animation-fill-mode: both;
 }
 
@@ -220,7 +220,7 @@ body {
 }
 
 .animate-cue-pop {
-  animation: cue-pop 0.32s ease-out;
+  animation: cue-pop 0.48s ease-out;
   animation-fill-mode: both;
 }
 

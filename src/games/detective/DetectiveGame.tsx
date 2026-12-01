@@ -55,7 +55,7 @@ export function DetectiveGame({ settings, onExit }: GameRuntimeProps) {
 
       setFoundRoundId(round.id);
       if (shouldReduceMotion) return true;
-      const waited = await waitCueDelay(300, false, controller.signal);
+      const waited = await waitCueDelay(520, false, controller.signal);
       return waited && !controller.signal.aborted;
     },
     [shouldReduceMotion],

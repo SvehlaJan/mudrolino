@@ -174,7 +174,7 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
 
     setCelebratingComplete(true);
     playChimeSound();
-    const waited = await waitCueDelay(420, shouldReduceMotion, controller.signal);
+    const waited = await waitCueDelay(650, shouldReduceMotion, controller.signal);
     if (!waited || controller.signal.aborted) return;
 
     const praise = pickPraise(praiseEntries);
@@ -232,7 +232,7 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
             contentNode: bead,
             badgeSizePx: 20,
             reducedMotion: false,
-            durationMs: 420,
+            durationMs: 680,
             arcLiftPx: 26,
             signal: controller.signal,
           });
@@ -241,7 +241,7 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
         if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
         flashTimerRef.current = window.setTimeout(() => {
           setPlayState(prev => ({ ...prev, wrongCell: null, counterpartCell: null }));
-        }, 900);
+        }, 1150);
         return;
       }
 

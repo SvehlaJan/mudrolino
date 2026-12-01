@@ -45,7 +45,7 @@ export function OddOneOutGame({ settings, onExit }: GameRuntimeProps) {
 
       setCelebrateRound(round);
       if (shouldReduceMotion) return true;
-      const waited = await waitCueDelay(380, false, controller.signal);
+      const waited = await waitCueDelay(620, false, controller.signal);
       return waited && !controller.signal.aborted;
     },
     [shouldReduceMotion],

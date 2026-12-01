@@ -89,7 +89,7 @@ export function flyVisualClone({
   contentNode,
   badgeSizePx,
   reducedMotion,
-  durationMs = 380,
+  durationMs = 580,
   arcLiftPx = 18,
   signal,
 }: FlyVisualCloneOptions): Promise<boolean> {

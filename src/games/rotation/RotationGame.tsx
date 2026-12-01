@@ -16,8 +16,8 @@ import { cn } from '../../shared/ui';
 import { buildRotationRound, type RotationOption, type RotationRound } from './rotationLogic';
 
 const INSTRUCTION = msg('Ktorý diel zapadne do otvoru?');
-const FIT_FLIGHT_MS = 620;
-const FIT_HOLD_MS = 240;
+const FIT_FLIGHT_MS = 900;
+const FIT_HOLD_MS = 380;
 
 interface FlyingPieceState {
   roundId: string;

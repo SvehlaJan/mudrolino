@@ -76,9 +76,9 @@ function PatternRow({
         const isTwin = showTwinPulse && idx === twinIndex;
         const displayItem = isMissing && isFilled && correctItem ? correctItem : item;
         const cueDelayMs = waveActive
-          ? idx * 75
+          ? idx * 110
           : inCoreUnit && !isMissing
-            ? idx * 90
+            ? idx * 130
             : undefined;
 
         return (
@@ -161,7 +161,7 @@ export function PatternsGame({ settings, onExit }: GameRuntimeProps) {
           sourceEl,
           targetEl,
           reducedMotion: false,
-          durationMs: 360,
+          durationMs: 580,
           arcLiftPx: 20,
           signal: controller.signal,
         });
@@ -171,7 +171,7 @@ export function PatternsGame({ settings, onExit }: GameRuntimeProps) {
 
       setLandedRound(round);
       setWaveRound(round);
-      const waited = await waitCueDelay(340, false, controller.signal);
+      const waited = await waitCueDelay(620, false, controller.signal);
       return waited && !controller.signal.aborted;
     },
     [shouldReduceMotion],

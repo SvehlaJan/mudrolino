@@ -156,7 +156,7 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
                 sourceEl,
                 targetEl,
                 reducedMotion: false,
-                durationMs: 360,
+                durationMs: 580,
                 arcLiftPx: 14,
                 signal: controller.signal,
               });
@@ -166,7 +166,7 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
           }
 
           setMatchedSide(side);
-          const waited = await waitCueDelay(180, shouldReduceMotion, controller.signal);
+          const waited = await waitCueDelay(360, shouldReduceMotion, controller.signal);
           if (!waited || controller.signal.aborted) return;
 
           playChimeSound();

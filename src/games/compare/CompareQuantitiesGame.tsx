@@ -154,7 +154,7 @@ function ComparePlayfield({ availableItems, mode, onExit }: ComparePlayfieldProp
         const controller = new AbortController();
         cueAbortRef.current = controller;
         setTiltedSide(side);
-        const waited = await waitCueDelay(400, shouldReduceMotion, controller.signal);
+        const waited = await waitCueDelay(650, shouldReduceMotion, controller.signal);
         if (!waited || controller.signal.aborted) return;
 
         const praise = pickPraise(praiseEntries);
@@ -246,20 +246,20 @@ function ComparePlayfield({ availableItems, mode, onExit }: ComparePlayfieldProp
             leftState={getAnswerPieceState(state, 'left')}
             rightState={getAnswerPieceState(state, 'right')}
             className={cn(
-              'w-full transition-transform duration-300 ease-out',
+              'w-full transition-transform duration-500 ease-out',
               tiltedSide === 'left' && 'motion-safe:-rotate-2',
               tiltedSide === 'right' && 'motion-safe:rotate-2',
             )}
             leftButtonProps={{
               className: cn(
-                'transition-all duration-300',
+                'transition-all duration-500',
                 tiltedSide === 'left' && 'border-emerald-500 bg-emerald-50 motion-safe:translate-y-1.5 motion-safe:scale-[1.02]',
                 tiltedSide === 'right' && 'opacity-80 motion-safe:-translate-y-1.5',
               ),
             }}
             rightButtonProps={{
               className: cn(
-                'transition-all duration-300',
+                'transition-all duration-500',
                 tiltedSide === 'right' && 'border-emerald-500 bg-emerald-50 motion-safe:translate-y-1.5 motion-safe:scale-[1.02]',
                 tiltedSide === 'left' && 'opacity-80 motion-safe:-translate-y-1.5',
               ),
