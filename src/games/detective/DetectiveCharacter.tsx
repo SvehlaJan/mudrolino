@@ -35,10 +35,10 @@ export function DetectiveCharacter({
 
       {suspect.species === 'bunny' && (
         <g>
-          <ellipse cx="36" cy="20" rx="8.5" ry="20" transform="rotate(-8 36 20)" fill={color.fill} stroke={color.stroke} strokeWidth="3.5" />
-          <ellipse cx="64" cy="20" rx="8.5" ry="20" transform="rotate(8 64 20)" fill={color.fill} stroke={color.stroke} strokeWidth="3.5" />
-          <ellipse cx="36" cy="21" rx="4" ry="13" transform="rotate(-8 36 21)" fill={color.tint} />
-          <ellipse cx="64" cy="21" rx="4" ry="13" transform="rotate(8 64 21)" fill={color.tint} />
+          <ellipse cx="36" cy="26" rx="8" ry="17" transform="rotate(-8 36 26)" fill={color.fill} stroke={color.stroke} strokeWidth="3.5" />
+          <ellipse cx="64" cy="26" rx="8" ry="17" transform="rotate(8 64 26)" fill={color.fill} stroke={color.stroke} strokeWidth="3.5" />
+          <ellipse cx="36" cy="27" rx="3.8" ry="11" transform="rotate(-8 36 27)" fill={color.tint} />
+          <ellipse cx="64" cy="27" rx="3.8" ry="11" transform="rotate(8 64 27)" fill={color.tint} />
         </g>
       )}
 

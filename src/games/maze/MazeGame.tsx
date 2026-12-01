@@ -299,21 +299,28 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
     [canAnswer, completeMaze, hasKey, playerPos, puzzle, stepDirection, triggerBump, triggerKeyUnlockFlight],
   );
 
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      const map: Record<string, GridDir | undefined> = {
-        ArrowUp: 'up',
-        ArrowDown: 'down',
-        ArrowLeft: 'left',
-        ArrowRight: 'right',
-      };
-      const dir = map[event.key];
+  useEffect(() => {
+    if (!canAnswer || state.paused) return;
+    const keyToDir: Record<string, GridDir | undefined> = {
+      ArrowUp: 'up',
+      ArrowDown: 'down',
+      ArrowLeft: 'left',
+      ArrowRight: 'right',
+    };
+    const onWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      const dir = keyToDir[event.key];
       if (!dir) return;
       event.preventDefault();
       stepDirection(dir);
-    },
-    [stepDirection],
-  );
+    };
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => window.removeEventListener('keydown', onWindowKeyDown);
+  }, [canAnswer, state.paused, stepDirection]);
 
   const feedback: GameShellFeedback | null =
     state.feedback === 'success'
@@ -379,7 +386,6 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
             cols={puzzle.cols}
             label={t('Bludisko')}
             tabIndex={0}
-            onKeyDown={handleKeyDown}
             onCellTap={handleGridMoveTo}
             onCellDragEnter={handleGridMoveTo}
             className={cn(

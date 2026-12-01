@@ -99,7 +99,7 @@ const SK_COPY = {
   'game.rotation.description': 'Nájdi správne otočený tvar',
 
   'game.rule-switch.title': 'Zmeň pravidlo!',
-  'game.rule-switch.description': 'Trieď kartičky podľa nového pravidla',
+  'game.rule-switch.description': 'Vyber rovnakú farbu alebo tvar podľa pravidla',
 
   'game.detective.title': 'Detektív',
   'game.detective.description': 'Nájdi toho, kto spĺňa všetky indície',
@@ -237,7 +237,7 @@ const CS_COPY: Record<UiCopyKey, string> = {
   'game.rotation.description': 'Najdi správně otočený tvar',
 
   'game.rule-switch.title': 'Změň pravidlo!',
-  'game.rule-switch.description': 'Třiď kartičky podle nového pravidla',
+  'game.rule-switch.description': 'Vyber stejnou barvu nebo tvar podle pravidla',
 
   'game.detective.title': 'Detektiv',
   'game.detective.description': 'Najdi toho, kdo splňuje všechny stopy',

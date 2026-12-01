@@ -86,7 +86,7 @@ test.describe('Visual-aid pedagogical animations', () => {
     await expect(page.locator('[data-mirror-celebrate="true"]')).toHaveCount(1);
     await expect(page.locator('[data-visual-cue-flight]')).toHaveCount(0);
 
-    // RULE_SWITCH: stimulus flies into chosen card and marks matched
+    // RULE_SWITCH: chosen card flies up into stimulus and marks matched
     await startGame(page, '/rule-switch');
     await waitForGamePhase(page, 'awaiting-answer');
     await completeCurrentRound(page, 'RULE_SWITCH', 'answered-correctly');
@@ -121,6 +121,7 @@ test.describe('Visual-aid pedagogical animations', () => {
     await expect.poll(async () => (await readCueState(page)).lockedSlots).toEqual([true, false, false]);
     await waitForGamePhase(page, 'awaiting-answer');
     await completeCurrentRound(page, 'SEQUENCE', 'answered-correctly');
+    await expect(page.locator('[data-visual-cue-flight]')).toHaveCount(0);
 
     // MAZE (hard): key pickup unlocks gate and leaves no leaked flights
     await page.goto('/settings/games/MAZE');

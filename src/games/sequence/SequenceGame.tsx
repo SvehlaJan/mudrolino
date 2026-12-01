@@ -23,7 +23,7 @@ import type { GameRuntimeProps } from '../../shared/gameRuntime';
 import { useT } from '../../shared/hooks/useT';
 import { msg } from '../../shared/i18n';
 import { createSessionSeedOffset } from '../../shared/game/logic/gridUtils';
-import { waitCueDelay } from '../../shared/game/logic/visualCueMotion';
+import { flyVisualClone, waitCueDelay } from '../../shared/game/logic/visualCueMotion';
 import { setE2EState } from '../../shared/services/e2eState';
 import { playBumpSound, playChimeSound, playPopSound, playTapSound } from '../../shared/services/gameSfx';
 import type { LogicDifficulty, PraiseEntry } from '../../shared/types';
@@ -172,6 +172,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   const shouldReduceMotion = Boolean(useReducedMotion());
   const roundIndexRef = useRef(1);
   const evaluatingRef = useRef(false);
+  const movingRef = useRef(false);
   const cueAbortRef = useRef<AbortController | null>(null);
 
   const [sessionSeed, setSessionSeed] = useState(createSessionSeedOffset);
@@ -188,6 +189,8 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
 
   const [round, setRound] = useState<SequenceRound>(() => buildSequenceRound(difficulty, 0, sessionSeed));
   const [board, setBoard] = useState<SequenceBoardState>(() => createSequenceBoard(round));
+  const [flyingTileId, setFlyingTileId] = useState<string | null>(null);
+  const [returningSlotIdx, setReturningSlotIdx] = useState<number | null>(null);
   const [previewLockedSlots, setPreviewLockedSlots] = useState<boolean[]>([]);
   const [wrongSlots, setWrongSlots] = useState<boolean[]>([]);
   const [waveRoundId, setWaveRoundId] = useState<string | null>(null);
@@ -199,9 +202,12 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   const startNextRound = useCallback(() => {
     cueAbortRef.current?.abort();
     evaluatingRef.current = false;
+    movingRef.current = false;
     const idx = roundIndexRef.current;
     roundIndexRef.current += 1;
     const nextRound = buildSequenceRound(difficulty, idx, sessionSeedRef.current ?? sessionSeed);
+    setFlyingTileId(null);
+    setReturningSlotIdx(null);
     setPreviewLockedSlots([]);
     setWrongSlots([]);
     setWaveRoundId(null);
@@ -213,11 +219,14 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   const startNewSession = useCallback(() => {
     cueAbortRef.current?.abort();
     evaluatingRef.current = false;
+    movingRef.current = false;
     roundIndexRef.current = 1;
     const nextSeed = createSessionSeedOffset();
     sessionSeedRef.current = nextSeed;
     setSessionSeed(nextSeed);
     const nextRound = buildSequenceRound(difficulty, 0, nextSeed);
+    setFlyingTileId(null);
+    setReturningSlotIdx(null);
     setPreviewLockedSlots([]);
     setWrongSlots([]);
     setWaveRoundId(null);
@@ -319,29 +328,90 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   );
 
   const handlePlaceTile = useCallback(
-    (tileId: string, slotIndex?: number) => {
-      if (!canAnswer || evaluatingRef.current) return;
+    async (tileId: string, slotIndex?: number, fromDrag = false) => {
+      if (!canAnswer || evaluatingRef.current || movingRef.current) return;
       const next = placeSequenceTile(board, tileId, slotIndex);
       if (next === board) return;
+      const targetIdx = slotIndex ?? board.slots.findIndex(s => s === null);
       playPopSound();
+
+      if (!fromDrag && !shouldReduceMotion && typeof document !== 'undefined' && targetIdx >= 0) {
+        const sourceEl = document.querySelector<HTMLElement>(
+          `[data-testid="play-tray"] [data-tile-id=${JSON.stringify(tileId)}]`,
+        );
+        const targetEl = document.querySelector<HTMLElement>(`[data-sequence-slot="${targetIdx}"]`);
+        if (sourceEl && targetEl) {
+          movingRef.current = true;
+          cueAbortRef.current?.abort();
+          const controller = new AbortController();
+          cueAbortRef.current = controller;
+          setFlyingTileId(tileId);
+          try {
+            const completed = await flyVisualClone({
+              sourceEl,
+              targetEl,
+              reducedMotion: false,
+              durationMs: 460,
+              arcLiftPx: 20,
+              signal: controller.signal,
+            });
+            if (!completed || controller.signal.aborted) return;
+          } finally {
+            setFlyingTileId(null);
+            movingRef.current = false;
+          }
+        }
+      }
+
       void commitBoardUpdate(next);
     },
-    [board, canAnswer, commitBoardUpdate],
+    [board, canAnswer, commitBoardUpdate, shouldReduceMotion],
   );
 
   const handleReturnSlot = useCallback(
-    (slotIndex: number) => {
-      if (!canAnswer || evaluatingRef.current) return;
+    async (slotIndex: number) => {
+      if (!canAnswer || evaluatingRef.current || movingRef.current) return;
       const next = returnSequenceSlot(board, slotIndex);
       if (next === board) return;
       playTapSound();
+
+      if (!shouldReduceMotion && typeof document !== 'undefined') {
+        const sourceEl = document.querySelector<HTMLElement>(`[data-sequence-slot="${slotIndex}"]`);
+        const targetEl =
+          document.querySelector<HTMLElement>('[data-testid="play-tray"] [data-testid="game-answer-region"]') ??
+          document.querySelector<HTMLElement>('[data-testid="play-tray"]');
+        if (sourceEl && targetEl) {
+          movingRef.current = true;
+          cueAbortRef.current?.abort();
+          const controller = new AbortController();
+          cueAbortRef.current = controller;
+          setReturningSlotIdx(slotIndex);
+          try {
+            const completed = await flyVisualClone({
+              sourceEl,
+              targetEl,
+              reducedMotion: false,
+              durationMs: 420,
+              arcLiftPx: 14,
+              signal: controller.signal,
+            });
+            if (!completed || controller.signal.aborted) return;
+          } finally {
+            setReturningSlotIdx(null);
+            movingRef.current = false;
+          }
+        }
+      }
+
       setBoard(next);
     },
-    [board, canAnswer],
+    [board, canAnswer, shouldReduceMotion],
   );
 
+  const isTileMoving = flyingTileId !== null || returningSlotIdx !== null;
+
   const { handlers: dragHandlers } = useTileDrag({
-    enabled: canAnswer,
+    enabled: canAnswer && !isTileMoving,
     roundKey: round.id,
     targetSelector: '[data-sequence-slot]',
     onDrop: (tileId, targetEl, clone) => {
@@ -352,7 +422,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
         return false;
       }
       clone.remove();
-      handlePlaceTile(tileId, idx);
+      void handlePlaceTile(tileId, idx, true);
       return true;
     },
   });
@@ -429,7 +499,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                     ? ({ '--cue-delay': `${idx * 135}ms` } as React.CSSProperties)
                     : undefined
                 }
-                onClick={item && !visuallyLocked && !isWrongSlot ? () => handleReturnSlot(idx) : undefined}
+                onClick={item && !visuallyLocked && !isWrongSlot && !isTileMoving ? () => void handleReturnSlot(idx) : undefined}
                 className={cn(
                   item && !visuallyLocked && !isWrongSlot && 'cursor-pointer hover:bg-selected-surface/50',
                   visuallyLocked && !isWaving && 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-400/70 motion-safe:animate-cue-pop',
@@ -437,7 +507,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                   isWaving && 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-400/70 motion-safe:animate-cue-wave',
                 )}
               >
-                {item ? <SequenceItemVisual item={item} compact /> : undefined}
+                {item && returningSlotIdx !== idx ? <SequenceItemVisual item={item} compact /> : undefined}
               </InsetSlot>
             );
           })}
@@ -448,7 +518,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
             label={getUiCopy(locale, 'game.answerGroup')}
             orientation="horizontal"
             choiceLayout="tiles"
-            disabled={!canAnswer}
+            disabled={!canAnswer || isTileMoving}
           >
             {board.trayIds.map(tileId => {
               const item = itemsById.get(tileId);
@@ -465,8 +535,11 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                       : t(item.label)
                   }
                   data-tile-id={item.id}
-                  className="touch-none select-none cursor-grab"
-                  onPress={() => handlePlaceTile(item.id)}
+                  className={cn(
+                    'touch-none select-none cursor-grab transition-opacity duration-75',
+                    flyingTileId === item.id && 'opacity-0',
+                  )}
+                  onPress={() => void handlePlaceTile(item.id)}
                 >
                   <SequenceItemVisual item={item} />
                 </TactilePiece>

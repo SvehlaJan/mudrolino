@@ -12,19 +12,17 @@ import { LOGIC_COLORS } from '../../shared/game/logic/logicPalette';
 import { waitCueDelay } from '../../shared/game/logic/visualCueMotion';
 import type { GameRuntimeProps } from '../../shared/gameRuntime';
 import { useT } from '../../shared/hooks/useT';
-import { msg } from '../../shared/i18n';
 import { cn } from '../../shared/ui';
 import { DetectiveCharacter } from './DetectiveCharacter';
 import {
   buildDetectiveRound,
   describeSuspectParts,
+  formatDetectiveInstruction,
   matchesAllDetectiveClues,
   matchesDetectiveClue,
   type DetectiveRound,
   type DetectiveSuspect,
 } from './detectiveLogic';
-
-const INSTRUCTION = msg('Nájdi toho, kto sa skryl!');
 
 export function DetectiveGame({ settings, onExit }: GameRuntimeProps) {
   const t = useT();
@@ -150,7 +148,7 @@ export function DetectiveGame({ settings, onExit }: GameRuntimeProps) {
       difficulty={settings.detectiveDifficulty}
       maxRounds={5}
       material="picture"
-      instruction={t(INSTRUCTION)}
+      instruction={round => formatDetectiveInstruction(round.clues, t)}
       buildRound={buildRound}
       getOptions={round => round.suspects}
       getOptionId={s => s.id}

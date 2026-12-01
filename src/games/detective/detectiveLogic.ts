@@ -29,6 +29,7 @@ export interface DetectiveClue {
   emoji: string;
   swatchColor?: SuspectColor;
   label: string;
+  clause: string;
   audioKey: AudioPhraseKey;
 }
 
@@ -93,6 +94,21 @@ export function matchesAllDetectiveClues(suspect: DetectiveSuspect, clues: reado
   return clues.every(clue => matchesDetectiveClue(suspect, clue));
 }
 
+const INSTRUCTION_TEMPLATE = msg('Nájdi toho, kto {clue}!');
+const CONJUNCTION_AND = msg('a');
+
+export function formatDetectiveInstruction(
+  clues: readonly DetectiveClue[],
+  translate: (key: string, params?: Record<string, string | number>) => string,
+): string {
+  const parts = clues.map(clue => translate(clue.clause));
+  const joined =
+    parts.length <= 1
+      ? (parts[0] ?? '')
+      : `${parts.slice(0, -1).join(', ')} ${translate(CONJUNCTION_AND)} ${parts[parts.length - 1]}`;
+  return translate(INSTRUCTION_TEMPLATE, { clue: joined });
+}
+
 function makeClue(trait: DetectiveClueTrait, value: string | boolean, negated: boolean): DetectiveClue {
   if (trait === 'hat') {
     return {
@@ -102,6 +118,7 @@ function makeClue(trait: DetectiveClueTrait, value: string | boolean, negated: b
       negated,
       emoji: '🎩',
       label: negated ? msg('Nemá klobúk') : msg('Má klobúk'),
+      clause: negated ? msg('nemá klobúk') : msg('má klobúk'),
       audioKey: negated ? 'clueNoHat' : 'clueHasHat',
     };
   }
@@ -113,16 +130,30 @@ function makeClue(trait: DetectiveClueTrait, value: string | boolean, negated: b
       negated,
       emoji: '👓',
       label: negated ? msg('Nemá okuliare') : msg('Má okuliare'),
+      clause: negated ? msg('nemá okuliare') : msg('má okuliare'),
       audioKey: negated ? 'clueNoGlasses' : 'clueHasGlasses',
     };
   }
   if (trait === 'species') {
     const sp = value as SuspectSpecies;
-    const map: Record<SuspectSpecies, { emoji: string; pos: string; neg: string; posKey: AudioPhraseKey; negKey: AudioPhraseKey }> = {
+    const map: Record<
+      SuspectSpecies,
+      {
+        emoji: string;
+        pos: string;
+        neg: string;
+        posClause: string;
+        negClause: string;
+        posKey: AudioPhraseKey;
+        negKey: AudioPhraseKey;
+      }
+    > = {
       bear: {
         emoji: '🐻',
         pos: msg('Je to medvedík'),
         neg: msg('Nie je to medvedík'),
+        posClause: msg('je medvedík'),
+        negClause: msg('nie je medvedík'),
         posKey: 'clueIsBear',
         negKey: 'clueNotBear',
       },
@@ -130,6 +161,8 @@ function makeClue(trait: DetectiveClueTrait, value: string | boolean, negated: b
         emoji: '🐰',
         pos: msg('Je to zajačik'),
         neg: msg('Nie je to zajačik'),
+        posClause: msg('je zajačik'),
+        negClause: msg('nie je zajačik'),
         posKey: 'clueIsBunny',
         negKey: 'clueNotBunny',
       },
@@ -137,6 +170,8 @@ function makeClue(trait: DetectiveClueTrait, value: string | boolean, negated: b
         emoji: '🐱',
         pos: msg('Je to mačička'),
         neg: msg('Nie je to mačička'),
+        posClause: msg('je mačička'),
+        negClause: msg('nie je mačička'),
         posKey: 'clueIsCat',
         negKey: 'clueNotCat',
       },
@@ -149,33 +184,52 @@ function makeClue(trait: DetectiveClueTrait, value: string | boolean, negated: b
       negated,
       emoji: cfg.emoji,
       label: negated ? cfg.neg : cfg.pos,
+      clause: negated ? cfg.negClause : cfg.posClause,
       audioKey: negated ? cfg.negKey : cfg.posKey,
     };
   }
 
   const col = value as SuspectColor;
-  const colMap: Record<SuspectColor, { pos: string; neg: string; posKey: AudioPhraseKey; negKey: AudioPhraseKey }> = {
+  const colMap: Record<
+    SuspectColor,
+    {
+      pos: string;
+      neg: string;
+      posClause: string;
+      negClause: string;
+      posKey: AudioPhraseKey;
+      negKey: AudioPhraseKey;
+    }
+  > = {
     blue: {
       pos: msg('Je modrý'),
       neg: msg('Nie je modrý'),
+      posClause: msg('je modrý'),
+      negClause: msg('nie je modrý'),
       posKey: 'clueColorBlue',
       negKey: 'clueNotColorBlue',
     },
     amber: {
       pos: msg('Je žltý'),
       neg: msg('Nie je žltý'),
+      posClause: msg('je žltý'),
+      negClause: msg('nie je žltý'),
       posKey: 'clueColorAmber',
       negKey: 'clueNotColorAmber',
     },
     teal: {
       pos: msg('Je zelený'),
       neg: msg('Nie je zelený'),
+      posClause: msg('je zelený'),
+      negClause: msg('nie je zelený'),
       posKey: 'clueColorTeal',
       negKey: 'clueNotColorTeal',
     },
     berry: {
       pos: msg('Je ružový'),
       neg: msg('Nie je ružový'),
+      posClause: msg('je ružový'),
+      negClause: msg('nie je ružový'),
       posKey: 'clueColorBerry',
       negKey: 'clueNotColorBerry',
     },
@@ -189,6 +243,7 @@ function makeClue(trait: DetectiveClueTrait, value: string | boolean, negated: b
     emoji: '🎨',
     swatchColor: col,
     label: negated ? cfg.neg : cfg.pos,
+    clause: negated ? cfg.negClause : cfg.posClause,
     audioKey: negated ? cfg.negKey : cfg.posKey,
   };
 }

@@ -78,9 +78,15 @@ test.describe('Logic Wave 3 (ROTATION, RULE_SWITCH, DETECTIVE, SEQUENCE)', () =>
       return rulesSeen;
     }
 
-    // Default Easy: 1 switch mid-session (round index 3)
+    // Default Easy: 1 switch mid-session (round index 3), natural wording & square buttons
     await startGame(page, '/rule-switch');
     await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.getByTestId('game-visible-instruction')).toHaveText(/^Vyber rovnak(ú farbu|ý tvar)!$/);
+    for (const side of ['left', 'right'] as const) {
+      const box = await page.locator(`[data-answer-side="${side}"]:visible`).boundingBox();
+      expect(box).toBeTruthy();
+      expect(Math.abs(box!.width - box!.height)).toBeLessThanOrEqual(4);
+    }
     const easyRules = await playRuleSwitchSession();
     expect(easyRules.map(r => r.switched)).toEqual([false, false, false, true, false, false]);
     expect(easyRules[2]!.rule).toBe(easyRules[0]!.rule);
@@ -101,11 +107,12 @@ test.describe('Logic Wave 3 (ROTATION, RULE_SWITCH, DETECTIVE, SEQUENCE)', () =>
     await expect(page.getByRole('button', { name: 'Hrať znova' })).toBeVisible();
   });
 
-  test('DETECTIVE renders visual clue chips and scales to 6 suspects on hard', async ({ page }) => {
+  test('DETECTIVE renders visual clue chips, dynamic prompt, and scales to 6 suspects on hard', async ({ page }) => {
     await stubSpeechSynthesis(page);
     await startGame(page, '/detective');
     await waitForGamePhase(page, 'awaiting-answer');
     await expect(page.getByTestId('detective-clues')).toBeVisible();
+    await expect(page.getByTestId('game-visible-instruction')).toHaveText(/^Nájdi toho, kto .+!$/);
 
     await page.goto('/settings/games/DETECTIVE');
     await unlockParentGate(page);
@@ -113,6 +120,7 @@ test.describe('Logic Wave 3 (ROTATION, RULE_SWITCH, DETECTIVE, SEQUENCE)', () =>
 
     await startGame(page, '/detective');
     await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.getByTestId('game-visible-instruction')).toHaveText(/^Nájdi toho, kto .+ a .+!$/);
     expect((await readWave3State(page)).optionIds).toHaveLength(6);
     expect(await page.locator('[data-clue-index]').count()).toBeGreaterThanOrEqual(2);
     await completeCurrentRound(page, 'DETECTIVE', 'answered-correctly');

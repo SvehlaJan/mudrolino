@@ -183,8 +183,8 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
     if (!canAnswer || isRunning || commands.length === 0) return;
     const token = ++runTokenRef.current;
     const sim = simulateCodePath(puzzle, commands);
-    const stepMs = shouldReduceMotion ? 30 : 340;
-    const pauseMs = shouldReduceMotion ? 160 : 850;
+    const stepMs = shouldReduceMotion ? 30 : 560;
+    const pauseMs = shouldReduceMotion ? 160 : 1150;
 
     setPlayState(prev => ({
       ...prev,

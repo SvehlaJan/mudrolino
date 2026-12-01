@@ -16,11 +16,10 @@ export interface GamePromptProps {
   visual?: React.ReactNode;
   companion?: React.ReactNode;
   replaying?: boolean;
-  nudgeReplay?: boolean;
   onReplay(): void;
 }
 
-export function GamePrompt({ instruction, visual, companion, replaying = false, nudgeReplay = false, onReplay }: GamePromptProps) {
+export function GamePrompt({ instruction, visual, companion, replaying = false, onReplay }: GamePromptProps) {
   const prefersReducedMotion = useReducedMotion();
   const locale = useContentLocale();
 
@@ -48,8 +47,6 @@ export function GamePrompt({ instruction, visual, companion, replaying = false, 
               onClick={onReplay}
               className={cn(
                 Boolean(companion) && '[@media(max-width:380px)]:px-3 [@media(max-width:380px)]:text-sm',
-                'group-data-[idle-nudge=true]:ring-4 group-data-[idle-nudge=true]:ring-amber-400/70 motion-safe:group-data-[idle-nudge=true]:animate-pulse',
-                nudgeReplay && 'ring-4 ring-amber-400/70 motion-safe:animate-pulse',
               )}
             >
               {getUiCopy(locale, 'game.replayPrompt')}

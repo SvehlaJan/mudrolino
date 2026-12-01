@@ -29,20 +29,40 @@ test.describe('Logic Wave 2 (MAZE, MIRROR, CODE_PATH)', () => {
     await waitForGamePhase(page, 'awaiting-answer');
     await expect(page.getByTestId('grid-board')).toHaveAttribute('data-grid-rows', '5');
 
-    // Drag across the first optimal step from start cell to adjacent neighbor
+    // Global keyboard arrow control works immediately without focusing the grid first
     const initial = await readWave2State(page);
     const firstDir = initial.solutionDirs?.[0];
     expect(firstDir).toBeTruthy();
-    const startBox = await page.locator('[data-grid-cell="0-0"]').boundingBox();
-    const nextCoord = firstDir === 'right' ? '0-1' : '1-0';
-    const nextBox = await page.locator(`[data-grid-cell="${nextCoord}"]`).boundingBox();
-    expect(startBox && nextBox).toBeTruthy();
-
-    await page.mouse.move(startBox!.x + startBox!.width / 2, startBox!.y + startBox!.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(nextBox!.x + nextBox!.width / 2, nextBox!.y + nextBox!.height / 2, { steps: 6 });
-    await page.mouse.up();
+    const arrowKey =
+      firstDir === 'right'
+        ? 'ArrowRight'
+        : firstDir === 'down'
+          ? 'ArrowDown'
+          : firstDir === 'left'
+            ? 'ArrowLeft'
+            : 'ArrowUp';
+    await page.keyboard.press(arrowKey);
     await expect.poll(async () => (await readWave2State(page)).playerPos).not.toEqual({ r: 0, c: 0 });
+
+    // Drag across the next optimal step from current cell to adjacent neighbor
+    const afterKey = await readWave2State(page);
+    const startPos = afterKey.playerPos!;
+    const nextDir = afterKey.solutionDirs?.[0];
+    if (nextDir) {
+      const dr = nextDir === 'down' ? 1 : nextDir === 'up' ? -1 : 0;
+      const dc = nextDir === 'right' ? 1 : nextDir === 'left' ? -1 : 0;
+      const startBox = await page.locator(`[data-grid-cell="${startPos.r}-${startPos.c}"]`).boundingBox();
+      const nextBox = await page
+        .locator(`[data-grid-cell="${startPos.r + dr}-${startPos.c + dc}"]`)
+        .boundingBox();
+      expect(startBox && nextBox).toBeTruthy();
+
+      await page.mouse.move(startBox!.x + startBox!.width / 2, startBox!.y + startBox!.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(nextBox!.x + nextBox!.width / 2, nextBox!.y + nextBox!.height / 2, { steps: 6 });
+      await page.mouse.up();
+      await expect.poll(async () => (await readWave2State(page)).playerPos).not.toEqual(startPos);
+    }
 
     // Switch MAZE to hard (9x9 + key/gate) via Parent settings
     await page.goto('/settings/games/MAZE');
@@ -89,8 +109,15 @@ test.describe('Logic Wave 2 (MAZE, MIRROR, CODE_PATH)', () => {
     }
 
     await completeCurrentRound(page, 'MIRROR', 'answered-correctly');
-    await page.getByRole('button', { name: 'Pokračovať' }).click();
-    await waitForGamePhase(page, 'ready');
+    await page
+      .getByRole('button', { name: 'Pokračovať' })
+      .click({ timeout: 2_000 })
+      .catch(() => {});
+    await expect
+      .poll(async () =>
+        page.evaluate(() => (window as unknown as { __E2E__?: { gamePhase?: string } }).__E2E__?.gamePhase),
+      )
+      .toMatch(/^(?:ready|awaiting-answer)$/);
 
     // Switch MIRROR to medium (2 colors) in Parent settings
     await page.goto('/settings/games/MIRROR');

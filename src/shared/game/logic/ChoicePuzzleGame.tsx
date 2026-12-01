@@ -30,7 +30,7 @@ export interface ChoicePuzzleGameProps<TRound, TOption> {
   difficulty: LogicDifficulty;
   maxRounds?: number;
   material?: TactileMaterial;
-  instruction: string;
+  instruction: string | ((round: TRound) => string);
   answerGroupLabel?: string;
   buildRound(roundIndex: number, difficulty: LogicDifficulty, seedOffset: number): TRound;
   getOptions(round: TRound): readonly TOption[];
@@ -293,6 +293,7 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
   };
 
   const isCorrectResolved = state.phase === 'answered-correctly' || state.feedback === 'success';
+  const resolvedInstruction = typeof instruction === 'function' ? instruction(round) : instruction;
 
   return (
     <GameShell
@@ -302,7 +303,7 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
       onRetryError={playAgain}
       prompt={
         <GamePrompt
-          instruction={instruction}
+          instruction={resolvedInstruction}
           visual={renderPromptVisual(round, hint, isCorrectResolved)}
           replaying={replaying}
           onReplay={handleReplay}
