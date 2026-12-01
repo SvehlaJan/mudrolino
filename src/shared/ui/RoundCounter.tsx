@@ -34,8 +34,8 @@ export function RoundCounter({
       role={progressAriaLabel ? 'progressbar' : undefined}
       data-layout={layout}
       className={cn(
-        'rounded-full bg-white font-bold text-text-main shadow-block',
-        short ? 'px-3 py-1 text-sm' : 'px-5 py-2 text-base sm:text-lg',
+        'shrink-0 whitespace-nowrap rounded-full bg-white font-bold text-text-main shadow-block',
+        short ? 'px-3 py-1 text-sm' : 'px-3.5 py-2 text-base sm:px-5 sm:text-lg',
       )}
       aria-label={progressAriaLabel ?? roundText}
       aria-valuenow={progressAriaLabel ? currentRound : undefined}

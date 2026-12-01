@@ -143,14 +143,85 @@ test.describe('Parent dashboard and game settings', () => {
     expectNoFailedRequests(failedRequests);
   });
 
-  test('a catalogued game without settings remains safe', async ({ page }) => {
+  test('a catalogued game without difficulty settings displays its developmental guide and research links', async ({ page }) => {
     const errors = trackConsoleErrors(page);
     const failedRequests = trackFailedRequests(page);
 
     await page.goto('/settings/games/WORDS');
     await unlockParentGate(page);
-    await expect(page).toHaveURL(/\/settings$/);
-    await expect(page.getByRole('heading', { name: 'Rodičovská zóna' })).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\/games\/WORDS$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Čítaj slová' })).toBeVisible();
+    const guide = page.getByTestId('game-guide-section');
+    await expect(guide).toBeVisible();
+    await expect(guide.getByRole('heading', { name: 'O hre a ako rozvíja dieťa' })).toBeVisible();
+    const pubLinks = guide.locator('a[target="_blank"][rel="noopener noreferrer"]');
+    expect(await pubLinks.count()).toBeGreaterThanOrEqual(1);
+    const firstHref = await pubLinks.first().getAttribute('href');
+    expect(firstHref).toMatch(/^https:\/\//);
+
+    expectNoConsoleErrors(errors);
+    expectNoFailedRequests(failedRequests);
+  });
+
+  test('games overview lists all 21 games with methodology & verified publications, and game detail places settings before guide', async ({ page }) => {
+    const errors = trackConsoleErrors(page);
+    const failedRequests = trackFailedRequests(page);
+
+    await page.goto('/settings/games');
+    await unlockParentGate(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'Nastavenia hier' })).toBeVisible();
+    // All 21 games are listed across the 3 categories (including WORDS, ASSEMBLY, COMPLETE_SYLLABLE)
+    await expect(page.locator('nav[aria-label="Nastavenia hier"] a')).toHaveCount(21);
+    await expect(page.getByRole('link', { name: /Čítaj slová/ })).toBeVisible();
+
+    const methodology = page.getByTestId('parent-methodology-details');
+    await expect(methodology).toBeVisible();
+    await methodology.locator('summary').click();
+    expect(await methodology.locator('a[target="_blank"]').count()).toBeGreaterThanOrEqual(20);
+
+    // Open a game with settings: settings controls appear BEFORE the game info guide section
+    await page.getByRole('link', { name: /Dokonči rad/ }).click();
+    await expect(page).toHaveURL(/\/settings\/games\/PATTERNS$/);
+    const firstRadio = page.getByRole('radio').first();
+    const guideSection = page.getByTestId('game-guide-section');
+    await expect(firstRadio).toBeVisible();
+    await expect(guideSection).toBeVisible();
+    const radioBox = await firstRadio.boundingBox();
+    const guideBox = await guideSection.boundingBox();
+    expect(radioBox && guideBox).toBeTruthy();
+    expect(radioBox!.y).toBeLessThan(guideBox!.y);
+
+    expectNoConsoleErrors(errors);
+    expectNoFailedRequests(failedRequests);
+  });
+
+  test('in-game settings button is protected by ParentsGate and returns cleanly to the game', async ({ page }) => {
+    const errors = trackConsoleErrors(page);
+    const failedRequests = trackFailedRequests(page);
+
+    await page.goto('/');
+    await page.locator('[data-testid="game-card"][href="/patterns"]').click();
+    await page.waitForURL(url => url.pathname === '/patterns');
+    await expect(page.getByTestId('game-visible-instruction')).toBeVisible();
+
+    // Tapping settings inside a game opens ParentsGate; cancelling returns straight to the game
+    await page.getByTestId('game-parent-settings-button').click();
+    await expect(page.getByRole('heading', { name: 'Pre rodičov' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/\/patterns$/);
+    await expect(page.getByTestId('game-visible-instruction')).toBeVisible();
+
+    // Unlocking ParentsGate opens the unified game card (settings + guide); Back locks parent zone and returns to the game
+    await page.getByTestId('game-parent-settings-button').click();
+    await unlockParentGate(page);
+    await expect(page).toHaveURL(/\/settings\/games\/PATTERNS$/);
+    await expect(page.getByTestId('game-guide-section')).toBeVisible();
+    await page.getByRole('button', { name: 'Späť' }).click();
+    await expect(page).toHaveURL(/\/patterns$/);
+
+    // Parent gate must be locked again when tapping the button a second time
+    await page.getByTestId('game-parent-settings-button').click();
+    await expect(page.getByRole('heading', { name: 'Pre rodičov' })).toBeVisible();
 
     expectNoConsoleErrors(errors);
     expectNoFailedRequests(failedRequests);

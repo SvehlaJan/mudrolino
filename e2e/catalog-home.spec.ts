@@ -93,14 +93,14 @@ test.describe('Game card to game screen contract', () => {
     });
   }
 
-  test('the game screen offers no settings shortcut', async ({ page }) => {
+  test('every game screen offers a parent-gated settings & guide button', async ({ page }) => {
     test.setTimeout(90_000);
     const errors = trackConsoleErrors(page);
     const failedRequests = trackFailedRequests(page);
     for (const game of GAME_CASES) {
       await startGame(page, game.path);
       await expect(page.getByTestId('game-visible-instruction')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Nastavenia' })).toHaveCount(0);
+      await expect(page.getByTestId('game-parent-settings-button')).toBeVisible();
     }
     expectNoConsoleErrors(errors);
     expectNoFailedRequests(failedRequests);

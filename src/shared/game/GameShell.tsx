@@ -4,7 +4,9 @@
  */
 
 import React from 'react';
+import { Settings } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
+import { useInRouterContext, useNavigate } from 'react-router-dom';
 import { getCompanionConfig } from '../../avatar/companionConfig';
 import { useCompanionMode } from '../../avatar/companionStage';
 import {
@@ -23,7 +25,9 @@ import type { PraiseEntry, GameId } from '../types';
 import { GAME_DEFINITIONS } from '../gameCatalog';
 import { getUiCopy } from '../uiCopy';
 import { useContentLocale } from '../contexts/ContentContext';
-import { AppScreen, BackButton, Button, OverlayFrame, PageHeader, RoundCounter, cn } from '../ui';
+import { useT } from '../hooks/useT';
+import { armInGameParentReturn } from '../sessionEntry';
+import { AppScreen, BackButton, Button, IconButton, OverlayFrame, PageHeader, RoundCounter, cn } from '../ui';
 import type { GameState } from './gameState';
 
 const COMPANION_FEEDBACK_LAYOUT = 'flex flex-col items-center [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-6 max-sm:[@media(max-height:480px)]:gap-3';
@@ -73,6 +77,23 @@ function RetryAnnouncement({ title, detail }: { title: string; detail?: string }
   );
 }
 
+function InGameParentSettingsButton({ gameId, returnPath }: { gameId: GameId; returnPath: string }) {
+  const navigate = useNavigate();
+  const t = useT();
+  return (
+    <IconButton
+      label={t('Nastavenia a informácie o hre')}
+      data-testid="game-parent-settings-button"
+      onClick={() => {
+        armInGameParentReturn(gameId, returnPath);
+        navigate(`/settings/games/${gameId}`);
+      }}
+    >
+      <Settings size={22} className="sm:h-6 sm:w-6" aria-hidden="true" />
+    </IconButton>
+  );
+}
+
 export function GameShell({
   gameId,
   state,
@@ -85,6 +106,7 @@ export function GameShell({
   children,
 }: GameShellProps) {
   const locale = useContentLocale();
+  const inRouter = useInRouterContext();
   const [companionConfig] = React.useState(getCompanionConfig);
   const companionMode = useCompanionMode();
   const effectiveCompanionConfig = companionMode === 'off' ? null : companionConfig;
@@ -233,6 +255,9 @@ export function GameShell({
               total={state.maxRounds}
               ariaLabel={getUiCopy(locale, 'game.progress')}
             />
+            {inRouter && definition && (
+              <InGameParentSettingsButton gameId={gameId} returnPath={definition.path} />
+            )}
           </div>
         }
       />

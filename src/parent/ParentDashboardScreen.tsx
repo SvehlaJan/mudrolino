@@ -26,7 +26,7 @@ const DESTINATIONS: DashboardDestination[] = [
   {
     to: '/settings/games',
     title: msg('Nastavenia hier'),
-    description: msg('Rozsahy, obtiažnosť a zobrazenie pre jednotlivé hry.'),
+    description: msg('Obtiažnosť, rozvoj detí a vedecké zdroje k jednotlivým hrám.'),
     icon: <Gamepad2 size={24} className="sm:h-7 sm:w-7" />,
   },
   {

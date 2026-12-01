@@ -37,12 +37,17 @@ export function PageHeader({
 
   if (align === 'center') {
     return (
-      <header className={cn('grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2', className)}>
+      <header
+        className={cn(
+          'grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]',
+          className,
+        )}
+      >
         <div className="col-start-1 row-start-1 justify-self-start">{leading}</div>
-        <div className="col-span-3 row-start-2 min-w-0 text-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
+        <div className="col-span-2 row-start-2 min-w-0 text-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
           {titleContent}
         </div>
-        <div className="col-start-3 row-start-1 flex items-center gap-2 justify-self-end">{actions}</div>
+        <div className="col-start-2 row-start-1 flex items-center gap-2 justify-self-end sm:col-start-3">{actions}</div>
       </header>
     );
   }

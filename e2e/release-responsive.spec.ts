@@ -61,13 +61,15 @@ for (const game of RELEASE_GAME_CASES) {
     await expect(replay).toBeVisible();
     await expect(progress).toBeVisible();
     await expect(back).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Nastavenia' })).toHaveCount(0);
+    const inGameParentSettings = page.getByTestId('game-parent-settings-button');
+    await expect(inGameParentSettings).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await expectDocumentFitsViewport(page);
     await expectWithinViewport(page, page.getByTestId('game-visible-instruction'));
     await expectControlsInViewport(page, answers);
     await expectControlsInViewport(page, critical);
     await expectWithinViewport(page, back);
+    await expectWithinViewport(page, inGameParentSettings);
     await expectWithinViewport(page, replay);
     await expectWithinViewport(page, progress);
     await expectNoPairwiseOverlap(answers);
