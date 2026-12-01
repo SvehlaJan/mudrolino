@@ -11,9 +11,8 @@ import { useContent } from '../../shared/contexts/ContentContext';
 import { pickPraise } from '../../shared/praise';
 import { GamePrompt } from '../../shared/game/GamePrompt';
 import { GameShell, type GameShellCompletion, type GameShellFeedback } from '../../shared/game/GameShell';
-import { GridBoard } from '../../shared/game/logic/GridBoard';
+import { GridBoard, GridDirectionArrow } from '../../shared/game/logic/GridBoard';
 import {
-  DIR_ARROW_SYMBOLS,
   GRID_DIRS,
   samePos,
   type GridDir,
@@ -358,7 +357,7 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                     data-command-dir={dir}
                     data-command-failed={isFailed ? 'true' : undefined}
                     className={cn(
-                      'flex h-8 w-8 items-center justify-center rounded-xl border-2 text-base font-black transition-all [@media(max-height:480px)]:h-7 [@media(max-height:480px)]:w-7',
+                      'flex h-8 w-8 items-center justify-center rounded-xl border-2 transition-all [@media(max-height:480px)]:h-7 [@media(max-height:480px)]:w-7',
                       isFailed
                         ? 'border-red-500 bg-red-100 text-red-700 ring-2 ring-red-400 motion-safe:animate-pulse'
                         : isActive
@@ -366,7 +365,7 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                           : 'border-border-subtle bg-canvas text-text-main',
                     )}
                   >
-                    <span aria-hidden="true">{DIR_ARROW_SYMBOLS[dir]}</span>
+                    <GridDirectionArrow dir={dir} className="h-4 w-4" />
                   </div>
                 );
               })
@@ -384,9 +383,9 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                 disabled={!canAnswer || isRunning || commands.length >= MAX_COMMANDS}
                 data-code-dir={dir}
                 onPress={() => appendDir(dir)}
-                className="h-12 w-12 min-h-[48px] min-w-[48px] text-xl font-black"
+                className="h-12 w-12 min-h-[48px] min-w-[48px]"
               >
-                <span aria-hidden="true">{DIR_ARROW_SYMBOLS[dir]}</span>
+                <GridDirectionArrow dir={dir} className="h-6 w-6" />
               </TactilePiece>
             ))}
           </div>
@@ -424,7 +423,12 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
               disabled={!canAnswer || isRunning || commands.length === 0}
               data-testid="code-run"
               onPress={() => void runProgram()}
-              className="h-12 min-h-[48px] min-w-[96px] gap-1.5 border-emerald-900 !bg-emerald-700 px-4 text-base font-black !text-white hover:!bg-emerald-800"
+              className={cn(
+                'h-12 min-h-[48px] min-w-[96px] gap-1.5 px-4 text-base font-black',
+                commands.length > 0 && canAnswer && !isRunning
+                  ? '!border-emerald-900 !bg-emerald-700 !text-white hover:!bg-emerald-800'
+                  : '!border-stone-300 !bg-stone-200 !text-stone-700',
+              )}
             >
               <span aria-hidden="true">▶</span>
               <span>{t('Štart')}</span>

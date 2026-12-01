@@ -11,8 +11,8 @@ import {
 const catalogIds = GAME_DEFINITIONS.map(game => game.id).sort();
 const releaseIds = RELEASE_GAME_CASES.map(game => game.id).sort();
 if (catalogIds.join('|') !== releaseIds.join('|')) throw new Error('release game matrix diverges from catalog');
-if (RELEASE_GAME_CASES.length !== 17) throw new Error('release matrix must contain 17 games');
-if (new Set(RELEASE_GAME_CASES.map(game => game.path)).size !== 17) throw new Error('game paths must be unique');
+if (RELEASE_GAME_CASES.length !== 21) throw new Error('release matrix must contain 21 games');
+if (new Set(RELEASE_GAME_CASES.map(game => game.path)).size !== 21) throw new Error('game paths must be unique');
 for (const release of RELEASE_GAME_CASES) {
   const catalog = GAME_DEFINITIONS.find(game => game.id === release.id);
   if (!catalog || catalog.path !== release.path) throw new Error(`catalog path mismatch: ${release.id}`);

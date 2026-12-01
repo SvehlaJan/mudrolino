@@ -10,9 +10,8 @@ import { useContent } from '../../shared/contexts/ContentContext';
 import { pickPraise } from '../../shared/praise';
 import { GamePrompt } from '../../shared/game/GamePrompt';
 import { GameShell, type GameShellCompletion, type GameShellFeedback } from '../../shared/game/GameShell';
-import { GridBoard } from '../../shared/game/logic/GridBoard';
+import { GridBoard, GridDirectionArrow } from '../../shared/game/logic/GridBoard';
 import {
-  DIR_ARROW_SYMBOLS,
   deltaToDir,
   samePos,
   type GridDir,
@@ -426,9 +425,9 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
                   disabled={!canAnswer}
                   data-maze-dir={dir}
                   onPress={() => stepDirection(dir)}
-                  className="h-12 w-12 min-h-[48px] min-w-[48px] text-xl font-black"
+                  className="h-12 w-12 min-h-[48px] min-w-[48px]"
                 >
-                  <span aria-hidden="true">{DIR_ARROW_SYMBOLS[dir]}</span>
+                  <GridDirectionArrow dir={dir} className="h-6 w-6" />
                 </TactilePiece>
               </React.Fragment>
             ))}

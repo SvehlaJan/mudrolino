@@ -1,0 +1,125 @@
+import { expect, test, type Page } from './support/fixtures';
+import { startGame } from './support/gameEntry';
+import { completeCurrentRound, pressAnswerById, stubSpeechSynthesis, waitForGamePhase } from './support/gameHarness';
+import { unlockParentGate } from './support/parentGate';
+
+interface Wave3E2EState {
+  correctItemId?: string | null;
+  optionIds?: string[];
+  hintLevel?: number;
+  missCount?: number;
+  activeRule?: 'color' | 'shape';
+  isSwitchRound?: boolean;
+  correctTileOrder?: string[];
+  lockedSlots?: boolean[];
+  trayIds?: string[];
+}
+
+async function readWave3State(page: Page): Promise<Wave3E2EState> {
+  return page.evaluate(() => (window as unknown as { __E2E__?: Wave3E2EState }).__E2E__ ?? {});
+}
+
+test.describe('Logic Wave 3 (ROTATION, RULE_SWITCH, DETECTIVE, SEQUENCE)', () => {
+  test('ROTATION enforces 3rd-miss rotation hint escalation and resolves cleanly', async ({ page }) => {
+    await stubSpeechSynthesis(page);
+    await startGame(page, '/rotation');
+    await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.getByTestId('rotation-cutout')).toBeVisible();
+
+    await page.goto('/settings/games/ROTATION');
+    await unlockParentGate(page);
+    await page.getByRole('radio', { name: /Stredná/ }).click();
+
+    await startGame(page, '/rotation');
+    await waitForGamePhase(page, 'awaiting-answer');
+    const state = await readWave3State(page);
+    const wrongs = (state.optionIds ?? []).filter(id => id !== state.correctItemId);
+    expect(wrongs.length).toBeGreaterThanOrEqual(3);
+
+    // Misses 1-2: retry only, no hint arrow
+    await pressAnswerById(page, wrongs[0]!);
+    await waitForGamePhase(page, 'awaiting-answer');
+    expect((await readWave3State(page)).hintLevel).toBe(0);
+    await expect(page.getByTestId('rotation-hint-arrow')).toHaveCount(0);
+
+    await pressAnswerById(page, wrongs[1]!);
+    await waitForGamePhase(page, 'awaiting-answer');
+    expect((await readWave3State(page)).hintLevel).toBe(0);
+
+    // Miss 3: triggers rotation arrow hint (hintLevel >= 1)
+    await pressAnswerById(page, wrongs[2]!);
+    await waitForGamePhase(page, 'awaiting-answer');
+    expect((await readWave3State(page)).hintLevel).toBeGreaterThanOrEqual(1);
+    await expect(page.getByTestId('rotation-hint-arrow')).toBeVisible();
+
+    await completeCurrentRound(page, 'ROTATION', 'answered-correctly');
+  });
+
+  test('RULE_SWITCH switches active sorting rule mid-session on medium across 6 rounds', async ({ page }) => {
+    test.setTimeout(60_000);
+    await stubSpeechSynthesis(page);
+    await page.goto('/settings/games/RULE_SWITCH');
+    await unlockParentGate(page);
+    await page.getByRole('radio', { name: /Stredná/ }).click();
+
+    await startGame(page, '/rule-switch');
+    await waitForGamePhase(page, 'awaiting-answer');
+
+    const rulesSeen: Array<{ rule: string; switched: boolean }> = [];
+    for (let round = 0; round < 6; round += 1) {
+      const s = await readWave3State(page);
+      rulesSeen.push({ rule: s.activeRule!, switched: Boolean(s.isSwitchRound) });
+      await completeCurrentRound(page, 'RULE_SWITCH', round === 5 ? 'session-complete' : 'answered-correctly');
+      if (round < 5) {
+        await page.getByRole('button', { name: 'Pokračovať' }).click();
+        await waitForGamePhase(page, 'awaiting-answer');
+      }
+    }
+
+    expect(rulesSeen[0]!.switched).toBe(false);
+    expect(rulesSeen[2]!.rule).toBe(rulesSeen[0]!.rule);
+    expect(rulesSeen[3]!.switched).toBe(true);
+    expect(rulesSeen[3]!.rule).not.toBe(rulesSeen[0]!.rule);
+    await expect(page.getByRole('button', { name: 'Hrať znova' })).toBeVisible();
+  });
+
+  test('DETECTIVE renders visual clue chips and scales to 6 suspects on hard', async ({ page }) => {
+    await stubSpeechSynthesis(page);
+    await startGame(page, '/detective');
+    await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.getByTestId('detective-clues')).toBeVisible();
+
+    await page.goto('/settings/games/DETECTIVE');
+    await unlockParentGate(page);
+    await page.getByRole('radio', { name: /Ťažká/ }).click();
+
+    await startGame(page, '/detective');
+    await waitForGamePhase(page, 'awaiting-answer');
+    expect((await readWave3State(page)).optionIds).toHaveLength(6);
+    expect(await page.locator('[data-clue-index]').count()).toBeGreaterThanOrEqual(2);
+    await completeCurrentRound(page, 'DETECTIVE', 'answered-correctly');
+  });
+
+  test('SEQUENCE locks correctly placed slots on partial wrong submission and returns only misplaced tiles', async ({ page }) => {
+    await stubSpeechSynthesis(page);
+    await startGame(page, '/sequence');
+    await waitForGamePhase(page, 'awaiting-answer');
+
+    const initial = await readWave3State(page);
+    const [a, b, c] = initial.correctTileOrder as [string, string, string];
+    expect(initial.correctTileOrder).toHaveLength(3);
+
+    // Put slot 0 correct (a), swap slots 1 and 2 (c then b)
+    await page.getByTestId('play-tray').locator(`[data-tile-id=${JSON.stringify(a)}]`).click();
+    await page.getByTestId('play-tray').locator(`[data-tile-id=${JSON.stringify(c)}]`).click();
+    await page.getByTestId('play-tray').locator(`[data-tile-id=${JSON.stringify(b)}]`).click();
+
+    await expect.poll(async () => (await readWave3State(page)).lockedSlots).toEqual([true, false, false]);
+    expect((await readWave3State(page)).trayIds?.slice().sort()).toEqual([b, c].sort());
+    await expect(page.locator('[data-sequence-slot="0"][data-slot-locked="true"]')).toHaveCount(1);
+    await waitForGamePhase(page, 'awaiting-answer');
+
+    // Finish the round by clicking remaining tiles in correct left-to-right order
+    await completeCurrentRound(page, 'SEQUENCE', 'answered-correctly');
+  });
+});

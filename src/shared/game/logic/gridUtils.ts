@@ -19,13 +19,6 @@ export const DIR_DELTAS: Record<GridDir, { dr: number; dc: number }> = {
   right: { dr: 0, dc: 1 },
 };
 
-export const DIR_ARROW_SYMBOLS: Record<GridDir, string> = {
-  up: '↑',
-  down: '↓',
-  left: '←',
-  right: '→',
-};
-
 export function createSeededRng(seed: number): () => number {
   let state = seed >>> 0;
   return () => {

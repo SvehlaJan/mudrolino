@@ -80,7 +80,7 @@ assert(globPatterns.some((pattern) => pattern.includes('js')), 'workbox precache
 assert(globPatterns.includes('audio/**/*.{mp3,ogg,wav}'), 'workbox precaches built-in audio');
 assert(globPatterns.includes('fonts/**/*.woff2'), 'workbox precaches local fonts');
 assert(globPatterns.includes('pwa/**/*.svg'), 'workbox precaches the SVG icon');
-assert(GAME_DEFINITIONS.length === 17, 'offline route inventory covers all seventeen games');
+assert(GAME_DEFINITIONS.length === 21, 'offline route inventory covers all twenty-one games');
 assert(new Set(GAME_DEFINITIONS.map((game) => game.path)).size === GAME_DEFINITIONS.length, 'offline game routes are unique');
 
 const globIgnores = pwaPluginOptions.workbox?.globIgnores ?? [];

@@ -2,7 +2,7 @@
 
 Updated 2026-11-30. Update current tasks and the Decisions Log when scope changes. `[ ]` is pending, `[~]` is in progress, and `[x]` is complete. The [complete earlier roadmap](docs/history/roadmap-through-2026-11-11.md) retains all completed phases, intermediate candidates and historical decisions; its unchecked status can be superseded by this file.
 
-Mudrolíno is a local-first Slovak/Czech educational PWA with eleven games, parent-recorded content, backups, printable worksheets and an optional published bear companion. Accounts, wardrobe customization and monetization remain future work. The [documentation map](docs/README.md) routes current guidance and evidence.
+Mudrolíno is a local-first Slovak/Czech educational PWA with twenty-one games, parent-recorded content, backups, printable worksheets and an optional published bear companion. Accounts, wardrobe customization and monetization remain future work. The [documentation map](docs/README.md) routes current guidance and evidence.
 
 ## Current priorities
 
@@ -54,10 +54,10 @@ Bear Guide Phase A is accepted and published; [current assets and proof](docs/av
 
 ## Future games and worksheets
 
-- [~] **Logic games expansion (10 games, ages 3–7)** — see [design spec](docs/superpowers/specs/2026-11-30-logic-games-design.md), [implementation plan](docs/superpowers/plans/2026-11-30-logic-games-implementation-plan.md), [ADR-0001](docs/adr/0001-unified-three-tier-difficulty.md), and [ADR-0002](docs/adr/0002-logic-game-audio-and-hint-contract.md):
+- [x] **Logic games expansion (10 games, ages 3–7)** — see [design spec](docs/superpowers/specs/2026-11-30-logic-games-design.md), [implementation plan](docs/superpowers/plans/2026-11-30-logic-games-implementation-plan.md), [ADR-0001](docs/adr/0001-unified-three-tier-difficulty.md), and [ADR-0002](docs/adr/0002-logic-game-audio-and-hint-contract.md):
   - [x] Wave 1 (shared foundation + `ChoicePuzzleGame`): `PATTERNS` (*Dokonči rad*), `ODD_ONE_OUT` (*Čo nepatrí?*), `MATRICES` (*Čo patrí do okienka?*).
   - [x] Wave 2 (`GridBoard` engine): `MAZE` (*Bludisko*), `MIRROR` (*Zrkadlo*), `CODE_PATH` (*Naviguj medvedíka*).
-  - [~] Wave 3 (specialized mechanics): `ROTATION` (*Otoč diel*), `RULE_SWITCH` (*Zmeň pravidlo!*), `DETECTIVE` (*Detektív*), `SEQUENCE` (*Zoraď postupnosť*).
+  - [x] Wave 3 (specialized mechanics): `ROTATION` (*Otoč diel*), `RULE_SWITCH` (*Zmeň pravidlo!*), `DETECTIVE` (*Detektív*), `SEQUENCE` (*Zoraď postupnosť*).
 - [ ] Extend worksheets with printable logic activities (patterns, matrices, mazes, mirror grids, sequences) after the digital logic games ship.
 - [ ] Consider subtraction/further arithmetic and persistent achievements, stickers or progression after usage feedback.
 - [ ] Extend worksheets with word-picture matching, syllable cut-and-glue, find-and-circle letter/syllable/number grids, parent-called bingo and line-art colouring. Six-game A4/PDF worksheets already ship.
@@ -74,7 +74,8 @@ Bear Guide Phase A is accepted and published; [current assets and proof](docs/av
 - [x] Execute the approved cleanup and local archive migration: 678 unit tests, 581 integration browser cases, 2 development cases, 24 archive contracts and 8 production/offline cases passed. The immutable snapshot and retained 3D inventory were verified; archive-free unit/build/production checks passed too.
 - [ ] Simplify the existing 11 literacy/numeracy games' `Game settings` toward the unified three-tier `Difficulty` model ([ADR-0001](docs/adr/0001-unified-three-tier-difficulty.md)) to keep `Parent area` short once logic games land.
 - [ ] Consolidate repeated session/praise/feedback boilerplate across the older bespoke games (`CountingItems`, `Addition`, `FirstLetter`, `CompleteLetter`, `CompleteSyllable`, `CompareQuantities`) when next touched.
-- [ ] Evaluate `Home screen` mobile scannability and category navigation once all 21 `Game card`s are live.
+- [ ] Evaluate `Home screen` mobile scannability, category jump pills, and category navigation once all 21 `Game card`s are live.
+- [ ] Add optional continuous swipe-to-paint on `MirrorGame` (`onCellDragEnter`) and record spoken human voice clips for all 289 entries in `pending-recordings.json` (`npm run audio:sessions`).
 - [ ] Audit image/emoji optimization and extend preloading when content growth justifies it. Keep physical-device performance review separate from bundle-size checks.
 
 ## Decisions Log

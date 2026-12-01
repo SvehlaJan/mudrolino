@@ -49,7 +49,7 @@ export function DetectiveGame({ settings, onExit }: GameRuntimeProps) {
               data-clue-index={index}
               data-clue-negated={clue.negated ? 'true' : 'false'}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-2xl border-2 px-2.5 py-1 text-xs font-black shadow-sm sm:px-3 sm:py-1.5 sm:text-sm [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-0.5',
+                'inline-flex items-center gap-1.5 rounded-2xl border-2 px-3 py-1 text-sm font-black shadow-sm sm:gap-2 sm:px-3.5 sm:py-1.5 sm:text-base [@media(max-height:480px)]:px-2.5 [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-xs',
                 clue.negated
                   ? 'border-rose-300 bg-rose-50 text-rose-950'
                   : 'border-focus/40 bg-white text-text-main',
@@ -63,7 +63,7 @@ export function DetectiveGame({ settings, onExit }: GameRuntimeProps) {
               )}
               {clue.swatchColor ? (
                 <span
-                  className="inline-block h-4 w-4 rounded-full border-2 shadow-inner"
+                  className="inline-block h-4 w-4 rounded-full border-2 shadow-inner sm:h-5 sm:w-5"
                   style={{
                     backgroundColor: LOGIC_COLORS[clue.swatchColor].fill,
                     borderColor: LOGIC_COLORS[clue.swatchColor].stroke,

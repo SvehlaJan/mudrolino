@@ -29,6 +29,10 @@ const REQUIRED_GAMES = [
   'maze',
   'mirror',
   'code-path',
+  'rotation',
+  'rule-switch',
+  'detective',
+  'sequence',
 ];
 const registeredScenes: Record<string, unknown> = SCENES;
 for (const slug of REQUIRED_GAMES) {

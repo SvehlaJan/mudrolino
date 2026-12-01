@@ -20,7 +20,7 @@ test.describe('Catalog and home', () => {
     await expect(main.getByRole('heading', { name: 'Čísla a počítanie' })).toBeVisible();
     await expect(main.getByRole('heading', { name: 'Logika a myslenie' })).toBeVisible();
     await expect(main.getByRole('link', { name: /Čítaj písmenká/ })).toHaveCount(1);
-    await expect(main.getByTestId('game-card')).toHaveCount(17);
+    await expect(main.getByTestId('game-card')).toHaveCount(21);
     expectNoConsoleErrors(errors);
     expectNoFailedRequests(failedRequests);
   });
@@ -70,6 +70,10 @@ const GAME_CASES = [
   { id: 'MAZE', path: '/maze' },
   { id: 'MIRROR', path: '/mirror' },
   { id: 'CODE_PATH', path: '/code-path' },
+  { id: 'ROTATION', path: '/rotation' },
+  { id: 'RULE_SWITCH', path: '/rule-switch' },
+  { id: 'DETECTIVE', path: '/detective' },
+  { id: 'SEQUENCE', path: '/sequence' },
 ];
 
 test.describe('Game card to game screen contract', () => {
@@ -90,6 +94,7 @@ test.describe('Game card to game screen contract', () => {
   }
 
   test('the game screen offers no settings shortcut', async ({ page }) => {
+    test.setTimeout(90_000);
     const errors = trackConsoleErrors(page);
     const failedRequests = trackFailedRequests(page);
     for (const game of GAME_CASES) {

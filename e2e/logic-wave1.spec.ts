@@ -122,7 +122,7 @@ test.describe('Logic Wave 1 (PATTERNS, ODD_ONE_OUT, MATRICES)', () => {
       if (round < 4) {
         await expect.poll(() => readGamePhase(page)).toBe('answered-correctly');
         await page.getByRole('button', { name: 'Pokračovať' }).click();
-        await expect.poll(() => readGamePhase(page)).toBe('ready');
+        await waitForGamePhase(page, 'awaiting-answer');
       }
     }
     await expect.poll(() => readGamePhase(page)).toBe('session-complete');

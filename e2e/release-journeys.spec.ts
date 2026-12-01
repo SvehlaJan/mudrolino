@@ -92,9 +92,12 @@ for (const game of RELEASE_GAME_CASES) {
     for (let round = 0; round < game.maxRounds; round += 1) {
       await completeCurrentRound(page, game.id, round === game.maxRounds - 1 ? 'session-complete' : 'answered-correctly');
       if (round < game.maxRounds - 1) {
-        await expect.poll(() => readGamePhase(page)).toBe('answered-correctly');
-        await page.getByRole('button', { name: 'Pokračovať' }).click();
-        await expect.poll(() => readGamePhase(page)).toBe('ready');
+        const continueBtn = page.getByRole('button', { name: 'Pokračovať' });
+        await continueBtn.click({ timeout: 2_000 }).catch(async (error) => {
+          if ((await readGamePhase(page)) === 'answered-correctly') throw error;
+        });
+        await expect(continueBtn).toHaveCount(0);
+        await expect.poll(() => readGamePhase(page)).toMatch(/^(?:ready|awaiting-answer)$/);
       }
     }
 

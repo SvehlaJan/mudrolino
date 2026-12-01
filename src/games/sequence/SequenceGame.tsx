@@ -58,10 +58,10 @@ function SequenceItemVisual({ item, compact = false }: { item: SequenceItem; com
   }
 
   const ser = item.seriation!;
-  const ratio = 0.34 + ((ser.level - 1) / Math.max(1, ser.total - 1)) * 0.66;
+  const ratio = (ser.level - 1) / Math.max(1, ser.total - 1);
   const svgSizeClass = compact
-    ? 'h-10 w-10 sm:h-12 sm:w-12 [@media(max-height:480px)]:h-7 [@media(max-height:480px)]:w-7 select-none'
-    : 'h-12 w-12 sm:h-16 sm:w-16 [@media(max-height:480px)]:h-9 [@media(max-height:480px)]:w-9 select-none';
+    ? 'h-10 w-10 sm:h-12 sm:w-12 [@media(max-height:480px)]:h-8 [@media(max-height:480px)]:w-8 select-none'
+    : 'h-14 w-14 sm:h-20 sm:w-20 [@media(max-height:480px)]:h-11 [@media(max-height:480px)]:w-11 select-none';
 
   if (ser.family === 'dots') {
     return (
@@ -406,6 +406,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                       : t(item.label)
                   }
                   data-tile-id={item.id}
+                  className="touch-none select-none cursor-grab"
                   onPress={() => handlePlaceTile(item.id)}
                 >
                   <SequenceItemVisual item={item} />

@@ -5,7 +5,43 @@
 
 import React, { useCallback, useRef } from 'react';
 import { cn } from '../../ui';
-import type { GridPos } from './gridUtils';
+import type { GridDir, GridPos } from './gridUtils';
+
+const DIR_ROTATION_DEG: Record<GridDir, number> = {
+  up: 0,
+  right: 90,
+  down: 180,
+  left: 270,
+};
+
+/**
+ * Crisp rounded SVG direction arrow shared across Maze and CodePath pads/strips.
+ */
+export function GridDirectionArrow({
+  dir,
+  className = 'h-6 w-6',
+}: {
+  dir: GridDir;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <g transform={`rotate(${DIR_ROTATION_DEG[dir]} 12 12)`}>
+        <path d="M12 19V5" />
+        <path d="M6.5 10.5L12 5l5.5 5.5" />
+      </g>
+    </svg>
+  );
+}
 
 export interface GridBoardProps {
   rows: number;

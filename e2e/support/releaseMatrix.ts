@@ -41,6 +41,10 @@ export const RELEASE_GAME_CASES: readonly ReleaseGameCase[] = [
   { id: 'MAZE', path: '/maze', title: 'Bludisko', category: 'logic', answerPattern: 'grid', maxRounds: 3 },
   { id: 'MIRROR', path: '/mirror', title: 'Zrkadlo', category: 'logic', answerPattern: 'grid', maxRounds: 3 },
   { id: 'CODE_PATH', path: '/code-path', title: 'Naviguj medvedíka', category: 'logic', answerPattern: 'grid', maxRounds: 3 },
+  { id: 'ROTATION', path: '/rotation', title: 'Otoč diel', category: 'logic', answerPattern: 'grid', maxRounds: 5 },
+  { id: 'RULE_SWITCH', path: '/rule-switch', title: 'Zmeň pravidlo!', category: 'logic', answerPattern: 'comparison', maxRounds: 6 },
+  { id: 'DETECTIVE', path: '/detective', title: 'Detektív', category: 'logic', answerPattern: 'grid', maxRounds: 5 },
+  { id: 'SEQUENCE', path: '/sequence', title: 'Zoraď postupnosť', category: 'logic', answerPattern: 'sequence', maxRounds: 3 },
 ] as const;
 
 export const PROTECTED_GAME_SETTINGS_PATHS = GAME_DEFINITIONS

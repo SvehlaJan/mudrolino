@@ -38,7 +38,7 @@ test('reviewed home cards show only icons and descriptive names', async ({ page 
     await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
   }
   await expect(page.getByTestId('game-card').locator('p')).toHaveCount(0);
-  await expect(page.getByTestId('game-card').locator('svg')).toHaveCount(17);
+  await expect(page.getByTestId('game-card').locator('svg')).toHaveCount(21);
 });
 
 test('settled pieces keep accessible feedback without banners', async ({ page }) => {
