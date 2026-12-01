@@ -28,8 +28,11 @@ export function DetectiveGame({ settings, onExit }: GameRuntimeProps) {
   const t = useT();
 
   const buildRound = useCallback(
-    (roundIndex: number, difficulty: GameRuntimeProps['settings']['detectiveDifficulty']) =>
-      buildDetectiveRound(difficulty, roundIndex),
+    (
+      roundIndex: number,
+      difficulty: GameRuntimeProps['settings']['detectiveDifficulty'],
+      seedOffset: number,
+    ) => buildDetectiveRound(difficulty, roundIndex, seedOffset),
     [],
   );
 

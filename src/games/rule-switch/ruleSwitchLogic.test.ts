@@ -7,29 +7,39 @@ import { describe, expect, it } from 'vitest';
 import { RULE_SWITCH_TOTAL_ROUNDS, buildRuleSwitchSessionRounds } from './ruleSwitchLogic';
 
 describe('ruleSwitchLogic (500-seed DCCS rule schedule & incongruence invariants)', () => {
-  it('enforces 6 rounds, 100% incongruent stimuli, and exact tier switch schedules across 500 seeds', () => {
+  it('enforces 6 rounds, 100% incongruent stimuli, balanced starting rules, and 1/2/3 switches per tier across 500 seeds', () => {
+    const initialRulesSeen = new Set<'color' | 'shape'>();
     for (let seed = 0; seed < 500; seed += 1) {
       const easy = buildRuleSwitchSessionRounds('easy', seed + 1);
       const medium = buildRuleSwitchSessionRounds('medium', seed + 101);
       const hard = buildRuleSwitchSessionRounds('hard', seed + 1001);
+      initialRulesSeen.add(easy[0]!.activeRule);
 
       expect(easy).toHaveLength(RULE_SWITCH_TOTAL_ROUNDS);
       expect(medium).toHaveLength(RULE_SWITCH_TOTAL_ROUNDS);
       expect(hard).toHaveLength(RULE_SWITCH_TOTAL_ROUNDS);
 
-      expect(easy.filter(r => r.isSwitchRound)).toHaveLength(0);
-      expect(medium.map(r => r.isSwitchRound)).toEqual([false, false, false, true, false, false]);
-      expect(hard.map(r => r.isSwitchRound)).toEqual([false, false, true, false, true, false]);
+      // Switch flags strictly match 1 (easy), 2 (medium), and 3 (hard) transitions
+      expect(easy.map(r => r.isSwitchRound)).toEqual([false, false, false, true, false, false]);
+      expect(medium.map(r => r.isSwitchRound)).toEqual([false, false, true, false, true, false]);
+      expect(hard.map(r => r.isSwitchRound)).toEqual([false, false, true, true, false, true]);
 
-      // Medium flips exactly once at round 3 (3+3)
-      expect(medium[0]!.activeRule).toBe(medium[2]!.activeRule);
-      expect(medium[3]!.activeRule).not.toBe(medium[2]!.activeRule);
-      expect(medium[3]!.activeRule).toBe(medium[5]!.activeRule);
+      // Easy flips once at round 3 (3+3)
+      expect(easy[0]!.activeRule).toBe(easy[2]!.activeRule);
+      expect(easy[3]!.activeRule).not.toBe(easy[2]!.activeRule);
+      expect(easy[3]!.activeRule).toBe(easy[5]!.activeRule);
 
-      // Hard flips twice at rounds 2 and 4 (2+2+2)
+      // Medium flips twice at rounds 2 and 4 (2+2+2)
+      expect(medium[0]!.activeRule).toBe(medium[1]!.activeRule);
+      expect(medium[2]!.activeRule).not.toBe(medium[1]!.activeRule);
+      expect(medium[4]!.activeRule).not.toBe(medium[3]!.activeRule);
+
+      // Hard flips three times at rounds 2, 3, and 5 (A, A, B, A, A, B)
       expect(hard[0]!.activeRule).toBe(hard[1]!.activeRule);
       expect(hard[2]!.activeRule).not.toBe(hard[1]!.activeRule);
-      expect(hard[4]!.activeRule).not.toBe(hard[3]!.activeRule);
+      expect(hard[3]!.activeRule).not.toBe(hard[2]!.activeRule);
+      expect(hard[4]!.activeRule).toBe(hard[3]!.activeRule);
+      expect(hard[5]!.activeRule).not.toBe(hard[4]!.activeRule);
 
       for (const round of [...easy, ...medium, ...hard]) {
         // Trays must differ on BOTH color and shape
@@ -58,5 +68,6 @@ describe('ruleSwitchLogic (500-seed DCCS rule schedule & incongruence invariants
         expect(round.correctSide).toBe(expectedSide);
       }
     }
+    expect(initialRulesSeen).toEqual(new Set(['color', 'shape']));
   });
 });

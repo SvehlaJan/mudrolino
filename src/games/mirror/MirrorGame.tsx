@@ -12,7 +12,7 @@ import { GamePrompt } from '../../shared/game/GamePrompt';
 import { GameShell, type GameShellCompletion, type GameShellFeedback } from '../../shared/game/GameShell';
 import { GridBoard } from '../../shared/game/logic/GridBoard';
 import { LOGIC_COLORS, type LogicColorId } from '../../shared/game/logic/logicPalette';
-import { samePos, type GridPos } from '../../shared/game/logic/gridUtils';
+import { createSessionSeedOffset, samePos, type GridPos } from '../../shared/game/logic/gridUtils';
 import { PlayTray } from '../../shared/game/materials/PlayTray';
 import { TactilePiece } from '../../shared/game/materials/TactilePiece';
 import { useGameSession } from '../../shared/game/useGameSession';
@@ -38,6 +38,7 @@ const MAX_ROUNDS = 3;
 const INSTRUCTION = msg('Doplň obrázok ako v zrkadle!');
 
 interface MirrorPlayState {
+  seedOffset: number;
   puzzle: MirrorPuzzle;
   rightHalf: MirrorCell[][];
   selectedColor: LogicColorId;
@@ -45,9 +46,10 @@ interface MirrorPlayState {
   counterpartCell: GridPos | null;
 }
 
-function createMirrorPlayState(difficulty: LogicDifficulty, roundIndex: number): MirrorPlayState {
-  const puzzle = buildMirrorPuzzle(difficulty, roundIndex);
+function createMirrorPlayState(difficulty: LogicDifficulty, roundIndex: number, seedOffset: number): MirrorPlayState {
+  const puzzle = buildMirrorPuzzle(difficulty, roundIndex, seedOffset);
   return {
+    seedOffset,
     puzzle,
     rightHalf: createEmptyRightHalf(puzzle),
     selectedColor: puzzle.palette[0]!,
@@ -67,7 +69,9 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
   const flashTimerRef = useRef<number | null>(null);
   const completingRef = useRef(false);
 
-  const [playState, setPlayState] = useState<MirrorPlayState>(() => createMirrorPlayState(difficulty, 0));
+  const [playState, setPlayState] = useState<MirrorPlayState>(() =>
+    createMirrorPlayState(difficulty, 0, createSessionSeedOffset()),
+  );
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
 
@@ -76,7 +80,7 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
     const idx = roundIndexRef.current;
     roundIndexRef.current += 1;
     setRoundPraise(null);
-    setPlayState(createMirrorPlayState(difficulty, idx));
+    setPlayState(prev => createMirrorPlayState(difficulty, idx, prev.seedOffset));
   }, [difficulty]);
 
   const startNewSession = useCallback(() => {
@@ -84,7 +88,7 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
     roundIndexRef.current = 1;
     setRoundPraise(null);
     setCompletionPraise(pickPraise(praiseEntries));
-    setPlayState(createMirrorPlayState(difficulty, 0));
+    setPlayState(createMirrorPlayState(difficulty, 0, createSessionSeedOffset()));
   }, [difficulty, praiseEntries]);
 
   const session = useGameSession({

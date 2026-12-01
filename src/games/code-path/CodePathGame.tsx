@@ -14,6 +14,7 @@ import { GameShell, type GameShellCompletion, type GameShellFeedback } from '../
 import { GridBoard, GridDirectionArrow } from '../../shared/game/logic/GridBoard';
 import {
   GRID_DIRS,
+  createSessionSeedOffset,
   samePos,
   type GridDir,
   type GridPos,
@@ -37,6 +38,7 @@ const MAX_COMMANDS = 10;
 const INSTRUCTION = msg('Poskladaj šípky, kam má medvedík ísť!');
 
 interface CodePathPlayState {
+  seedOffset: number;
   puzzle: CodePathPuzzle;
   commands: GridDir[];
   bearPos: GridPos;
@@ -46,9 +48,10 @@ interface CodePathPlayState {
   bumped: boolean;
 }
 
-function createCodePathState(difficulty: LogicDifficulty, roundIndex: number): CodePathPlayState {
-  const puzzle = buildCodePathPuzzle(difficulty, roundIndex);
+function createCodePathState(difficulty: LogicDifficulty, roundIndex: number, seedOffset: number): CodePathPlayState {
+  const puzzle = buildCodePathPuzzle(difficulty, roundIndex, seedOffset);
   return {
+    seedOffset,
     puzzle,
     commands: [],
     bearPos: puzzle.start,
@@ -70,7 +73,9 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   const roundIndexRef = useRef(1);
   const runTokenRef = useRef(0);
 
-  const [playState, setPlayState] = useState<CodePathPlayState>(() => createCodePathState(difficulty, 0));
+  const [playState, setPlayState] = useState<CodePathPlayState>(() =>
+    createCodePathState(difficulty, 0, createSessionSeedOffset()),
+  );
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
 
@@ -85,7 +90,7 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
     const idx = roundIndexRef.current;
     roundIndexRef.current += 1;
     setRoundPraise(null);
-    setPlayState(createCodePathState(difficulty, idx));
+    setPlayState(prev => createCodePathState(difficulty, idx, prev.seedOffset));
   }, [cancelPlayback, difficulty]);
 
   const startNewSession = useCallback(() => {
@@ -93,7 +98,7 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
     roundIndexRef.current = 1;
     setRoundPraise(null);
     setCompletionPraise(pickPraise(praiseEntries));
-    setPlayState(createCodePathState(difficulty, 0));
+    setPlayState(createCodePathState(difficulty, 0, createSessionSeedOffset()));
   }, [cancelPlayback, difficulty, praiseEntries]);
 
   const session = useGameSession({
@@ -342,10 +347,12 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
           <div
             data-testid="code-strip"
             aria-label={t('Príkazový riadok')}
-            className="flex min-h-10 flex-wrap items-center justify-center gap-1 rounded-2xl border border-border-subtle bg-white/90 px-2 py-1 shadow-sm"
+            className="flex min-h-14 w-full min-w-[216px] max-w-[272px] flex-wrap items-center justify-center gap-1.5 rounded-2xl border-2 border-focus/50 bg-selected-surface/75 px-3 py-2 shadow-inner sm:min-h-16 sm:max-w-sm [@media(max-height:480px)]:min-h-11 [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-1.5"
           >
             {commands.length === 0 ? (
-              <span className="px-2 text-xs font-bold text-text-muted">{t('Pridaj šípky')}</span>
+              <span className="px-2 text-sm font-black text-focus/80 [@media(max-height:480px)]:text-xs">
+                {t('Pridaj šípky')}
+              </span>
             ) : (
               commands.map((dir, index) => {
                 const isActive = activeStepIndex === index;
@@ -357,15 +364,18 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                     data-command-dir={dir}
                     data-command-failed={isFailed ? 'true' : undefined}
                     className={cn(
-                      'flex h-8 w-8 items-center justify-center rounded-xl border-2 transition-all [@media(max-height:480px)]:h-7 [@media(max-height:480px)]:w-7',
+                      'flex h-10 w-10 items-center justify-center rounded-xl border-2 transition-all sm:h-11 sm:w-11 [@media(max-height:480px)]:h-8 [@media(max-height:480px)]:w-8',
                       isFailed
-                        ? 'border-red-500 bg-red-100 text-red-700 ring-2 ring-red-400 motion-safe:animate-pulse'
+                        ? 'border-red-600 bg-red-600 text-white ring-2 ring-red-300 motion-safe:animate-pulse'
                         : isActive
-                          ? 'border-focus bg-selected-surface text-focus scale-105'
-                          : 'border-border-subtle bg-canvas text-text-main',
+                          ? 'scale-110 border-emerald-700 bg-emerald-600 text-white shadow-md ring-2 ring-emerald-300'
+                          : 'border-focus bg-white text-focus shadow-[0_2px_0_rgba(59,130,246,0.28)]',
                     )}
                   >
-                    <GridDirectionArrow dir={dir} className="h-4 w-4" />
+                    <GridDirectionArrow
+                      dir={dir}
+                      className="h-5 w-5 sm:h-6 sm:w-6 [@media(max-height:480px)]:h-4 [@media(max-height:480px)]:w-4"
+                    />
                   </div>
                 );
               })

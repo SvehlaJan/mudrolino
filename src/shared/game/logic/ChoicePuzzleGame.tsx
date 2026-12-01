@@ -21,8 +21,9 @@ import { getAnswerPieceState } from '../pieceState';
 import { useGameSession } from '../useGameSession';
 import { useGameSessionAudio } from '../useGameSessionAudio';
 import { cn } from '../../ui';
-import { getChoiceCardHintRole, type ChoiceHintState } from './logicHint';
+import { getChoiceCardHintRole, createChoiceHintState, type ChoiceHintState } from './logicHint';
 import { createChoicePuzzleRoundManager } from './choicePuzzleState';
+import { createSessionSeedOffset } from './gridUtils';
 
 export interface ChoicePuzzleGameProps<TRound, TOption> {
   gameId: GameId;
@@ -31,7 +32,7 @@ export interface ChoicePuzzleGameProps<TRound, TOption> {
   material?: TactileMaterial;
   instruction: string;
   answerGroupLabel?: string;
-  buildRound(roundIndex: number, difficulty: LogicDifficulty): TRound;
+  buildRound(roundIndex: number, difficulty: LogicDifficulty, seedOffset: number): TRound;
   getOptions(round: TRound): readonly TOption[];
   getOptionId(option: TOption): string;
   getCorrectId(round: TRound): string;
@@ -48,6 +49,11 @@ export interface ChoicePuzzleGameProps<TRound, TOption> {
   getCorrectAudio?: (round: TRound, option: TOption, locale: string) => AudioSpec;
   getWrongAudio?: (round: TRound, option: TOption, locale: string) => AudioSpec;
   getSuccessSpec?: (round: TRound, locale: string) => SuccessSpec;
+  onBeforeCorrectResolve?: (
+    round: TRound,
+    option: TOption,
+    sourceEl: HTMLElement | null,
+  ) => Promise<boolean | void> | boolean | void;
   retryTitle?: string;
   retryDetail?: string;
   onExit(): void;
@@ -76,22 +82,25 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
   getCorrectAudio,
   getWrongAudio,
   getSuccessSpec,
+  onBeforeCorrectResolve,
   retryTitle,
   retryDetail,
   onExit,
 }: ChoicePuzzleGameProps<TRound, TOption>) {
   const { locale, praiseEntries } = useContent();
-  const roundIndexRef = useRef(0);
+  const roundIndexRef = useRef(1);
   const answerLockRef = useRef(false);
+  const optionButtonRefs = useRef(new Map<string, HTMLElement>());
+  const mountedRef = useRef(true);
+  const activeRoundRef = useRef<TRound | null>(null);
+
+  const [sessionSeed, setSessionSeed] = useState(createSessionSeedOffset);
+  const sessionSeedRef = useRef<number | null>(null);
+  const [resolvingPreview, setResolvingPreview] = useState(false);
 
   const manager = useMemo(
-    () =>
-      createChoicePuzzleRoundManager(() => {
-        const index = roundIndexRef.current;
-        roundIndexRef.current += 1;
-        return buildRound(index, difficulty);
-      }),
-    [buildRound, difficulty],
+    () => createChoicePuzzleRoundManager(() => buildRound(0, difficulty, sessionSeed)),
+    [buildRound, difficulty, sessionSeed],
   );
 
   const [managed, setManaged] = useState(() => manager.startRound());
@@ -99,21 +108,44 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    sessionSeedRef.current = sessionSeed;
+    activeRoundRef.current = round;
+  }, [round, sessionSeed]);
+
   const options = getOptions(round);
   const correctId = getCorrectId(round);
   const optionIds = useMemo(() => options.map(opt => getOptionId(opt)), [options, getOptionId]);
 
   const startNextRound = useCallback(() => {
+    const index = roundIndexRef.current;
+    roundIndexRef.current += 1;
     setRoundPraise(null);
-    setManaged(manager.startRound());
-  }, [manager]);
+    setManaged({
+      round: buildRound(index, difficulty, sessionSeedRef.current ?? sessionSeed),
+      hint: createChoiceHintState(),
+    });
+  }, [buildRound, difficulty, sessionSeed]);
 
   const startNewSession = useCallback(() => {
-    roundIndexRef.current = 0;
+    roundIndexRef.current = 1;
+    const nextSeed = createSessionSeedOffset();
+    sessionSeedRef.current = nextSeed;
+    setSessionSeed(nextSeed);
     setRoundPraise(null);
     setCompletionPraise(pickPraise(praiseEntries));
-    setManaged(manager.startRound());
-  }, [manager, praiseEntries]);
+    setManaged({
+      round: buildRound(0, difficulty, nextSeed),
+      hint: createChoiceHintState(),
+    });
+  }, [buildRound, difficulty, praiseEntries]);
 
   const session = useGameSession({
     maxRounds,
@@ -173,6 +205,22 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
       try {
         if (optionId === correctId) {
           playTapSound();
+          if (onBeforeCorrectResolve) {
+            setResolvingPreview(true);
+            let proceed: boolean | void = true;
+            try {
+              proceed = await onBeforeCorrectResolve(
+                round,
+                option,
+                optionButtonRefs.current.get(optionId) ?? null,
+              );
+            } finally {
+              if (mountedRef.current) setResolvingPreview(false);
+            }
+            if (proceed === false || !mountedRef.current || activeRoundRef.current !== round) {
+              return;
+            }
+          }
           playChimeSound();
           const praise = pickPraise(praiseEntries);
           setRoundPraise(praise);
@@ -210,6 +258,7 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
       hint.eliminatedIds,
       locale,
       manager,
+      onBeforeCorrectResolve,
       optionIds,
       praiseEntries,
       resolveAnswer,
@@ -265,7 +314,7 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
       <PlayTray label={getUiCopy(locale, 'game.playArea')}>
         <AnswerGroup
           label={answerGroupLabel ?? getUiCopy(locale, 'game.answerGroup')}
-          disabled={!canAnswer}
+          disabled={!canAnswer || resolvingPreview}
         >
           {options.map(option => {
             const optionId = getOptionId(option);
@@ -275,6 +324,10 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
             return (
               <TactilePiece
                 key={optionId}
+                ref={el => {
+                  if (el) optionButtonRefs.current.set(optionId, el);
+                  else optionButtonRefs.current.delete(optionId);
+                }}
                 as="button"
                 material={material}
                 visualRole="answer"

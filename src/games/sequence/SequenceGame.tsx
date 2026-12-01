@@ -21,6 +21,7 @@ import { useGameSessionAudio } from '../../shared/game/useGameSessionAudio';
 import type { GameRuntimeProps } from '../../shared/gameRuntime';
 import { useT } from '../../shared/hooks/useT';
 import { msg } from '../../shared/i18n';
+import { createSessionSeedOffset } from '../../shared/game/logic/gridUtils';
 import { setE2EState } from '../../shared/services/e2eState';
 import { playBumpSound, playChimeSound, playPopSound, playTapSound } from '../../shared/services/gameSfx';
 import type { LogicDifficulty, PraiseEntry } from '../../shared/types';
@@ -169,7 +170,13 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   const roundIndexRef = useRef(1);
   const evaluatingRef = useRef(false);
 
-  const [round, setRound] = useState<SequenceRound>(() => buildSequenceRound(difficulty, 0));
+  const [sessionSeed, setSessionSeed] = useState(createSessionSeedOffset);
+  const sessionSeedRef = useRef<number | null>(null);
+  useEffect(() => {
+    sessionSeedRef.current = sessionSeed;
+  }, [sessionSeed]);
+
+  const [round, setRound] = useState<SequenceRound>(() => buildSequenceRound(difficulty, 0, sessionSeed));
   const [board, setBoard] = useState<SequenceBoardState>(() => createSequenceBoard(round));
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
@@ -180,16 +187,19 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
     evaluatingRef.current = false;
     const idx = roundIndexRef.current;
     roundIndexRef.current += 1;
-    const nextRound = buildSequenceRound(difficulty, idx);
+    const nextRound = buildSequenceRound(difficulty, idx, sessionSeedRef.current ?? sessionSeed);
     setRoundPraise(null);
     setRound(nextRound);
     setBoard(createSequenceBoard(nextRound));
-  }, [difficulty]);
+  }, [difficulty, sessionSeed]);
 
   const startNewSession = useCallback(() => {
     evaluatingRef.current = false;
     roundIndexRef.current = 1;
-    const nextRound = buildSequenceRound(difficulty, 0);
+    const nextSeed = createSessionSeedOffset();
+    sessionSeedRef.current = nextSeed;
+    setSessionSeed(nextSeed);
+    const nextRound = buildSequenceRound(difficulty, 0, nextSeed);
     setRoundPraise(null);
     setCompletionPraise(pickPraise(praiseEntries));
     setRound(nextRound);

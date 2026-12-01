@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DIR_DELTAS,
+  createSessionSeedOffset,
   findShortestPath,
   inBounds,
   pathToDirs,
@@ -94,5 +95,15 @@ describe('gridUtils', () => {
         isBlocked: () => false,
       }),
     ).toEqual([]);
+  });
+
+  it('computes bounded integer session seed offsets from the provided RNG', () => {
+    expect(createSessionSeedOffset(() => 0)).toBe(0);
+    expect(createSessionSeedOffset(() => 0.42)).toBe(42_000);
+    expect(createSessionSeedOffset(() => 0.999999)).toBe(99_999);
+    const sample = createSessionSeedOffset();
+    expect(Number.isInteger(sample)).toBe(true);
+    expect(sample).toBeGreaterThanOrEqual(0);
+    expect(sample).toBeLessThan(100_000);
   });
 });

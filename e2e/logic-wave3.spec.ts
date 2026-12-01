@@ -51,35 +51,53 @@ test.describe('Logic Wave 3 (ROTATION, RULE_SWITCH, DETECTIVE, SEQUENCE)', () =>
     await waitForGamePhase(page, 'awaiting-answer');
     expect((await readWave3State(page)).hintLevel).toBeGreaterThanOrEqual(1);
     await expect(page.getByTestId('rotation-hint-arrow')).toBeVisible();
+    await expect(page.getByTestId('rotation-cutout')).toHaveAttribute('data-rotation-landed', 'false');
 
     await completeCurrentRound(page, 'ROTATION', 'answered-correctly');
+    await expect(page.getByTestId('rotation-cutout')).toHaveAttribute('data-rotation-landed', 'true');
   });
 
-  test('RULE_SWITCH switches active sorting rule mid-session on medium across 6 rounds', async ({ page }) => {
-    test.setTimeout(60_000);
+  test('RULE_SWITCH switches once on easy (3+3) and twice on medium (2+2+2) across 6 rounds', async ({ page }) => {
+    test.setTimeout(90_000);
     await stubSpeechSynthesis(page);
+
+    async function playRuleSwitchSession(): Promise<Array<{ rule: string; switched: boolean }>> {
+      const rulesSeen: Array<{ rule: string; switched: boolean }> = [];
+      for (let round = 0; round < 6; round += 1) {
+        const s = await readWave3State(page);
+        rulesSeen.push({ rule: s.activeRule!, switched: Boolean(s.isSwitchRound) });
+        await completeCurrentRound(page, 'RULE_SWITCH', round === 5 ? 'session-complete' : 'answered-correctly');
+        if (round < 5) {
+          await page
+            .getByRole('button', { name: 'Pokračovať' })
+            .click({ timeout: 2_000 })
+            .catch(() => {});
+          await expect.poll(async () => (await page.evaluate(() => (window as unknown as { __E2E__?: { gamePhase?: string } }).__E2E__?.gamePhase))).toMatch(/^(?:ready|awaiting-answer)$/);
+        }
+      }
+      return rulesSeen;
+    }
+
+    // Default Easy: 1 switch mid-session (round index 3)
+    await startGame(page, '/rule-switch');
+    await waitForGamePhase(page, 'awaiting-answer');
+    const easyRules = await playRuleSwitchSession();
+    expect(easyRules.map(r => r.switched)).toEqual([false, false, false, true, false, false]);
+    expect(easyRules[2]!.rule).toBe(easyRules[0]!.rule);
+    expect(easyRules[3]!.rule).not.toBe(easyRules[0]!.rule);
+
+    // Medium: 2 switches (rounds 2 and 4)
     await page.goto('/settings/games/RULE_SWITCH');
     await unlockParentGate(page);
     await page.getByRole('radio', { name: /Stredná/ }).click();
 
     await startGame(page, '/rule-switch');
     await waitForGamePhase(page, 'awaiting-answer');
-
-    const rulesSeen: Array<{ rule: string; switched: boolean }> = [];
-    for (let round = 0; round < 6; round += 1) {
-      const s = await readWave3State(page);
-      rulesSeen.push({ rule: s.activeRule!, switched: Boolean(s.isSwitchRound) });
-      await completeCurrentRound(page, 'RULE_SWITCH', round === 5 ? 'session-complete' : 'answered-correctly');
-      if (round < 5) {
-        await page.getByRole('button', { name: 'Pokračovať' }).click();
-        await waitForGamePhase(page, 'awaiting-answer');
-      }
-    }
-
-    expect(rulesSeen[0]!.switched).toBe(false);
-    expect(rulesSeen[2]!.rule).toBe(rulesSeen[0]!.rule);
-    expect(rulesSeen[3]!.switched).toBe(true);
-    expect(rulesSeen[3]!.rule).not.toBe(rulesSeen[0]!.rule);
+    const mediumRules = await playRuleSwitchSession();
+    expect(mediumRules.map(r => r.switched)).toEqual([false, false, true, false, true, false]);
+    expect(mediumRules[1]!.rule).toBe(mediumRules[0]!.rule);
+    expect(mediumRules[2]!.rule).not.toBe(mediumRules[0]!.rule);
+    expect(mediumRules[4]!.rule).toBe(mediumRules[0]!.rule);
     await expect(page.getByRole('button', { name: 'Hrať znova' })).toBeVisible();
   });
 

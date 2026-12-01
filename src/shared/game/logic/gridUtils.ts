@@ -29,6 +29,10 @@ export function createSeededRng(seed: number): () => number {
   };
 }
 
+export function createSessionSeedOffset(rng: () => number = Math.random): number {
+  return Math.floor(rng() * 100_000);
+}
+
 export function inBounds(pos: GridPos, rows: number, cols: number): boolean {
   return pos.r >= 0 && pos.r < rows && pos.c >= 0 && pos.c < cols;
 }

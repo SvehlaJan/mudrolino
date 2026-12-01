@@ -42,15 +42,18 @@ function resolveRuleSchedule(difficulty: LogicDifficulty, initialRule: SortingRu
 } {
   const flipped: SortingRule = initialRule === 'color' ? 'shape' : 'color';
   if (difficulty === 'easy') {
-    return { activeRule: initialRule, isSwitchRound: false };
-  }
-  if (difficulty === 'medium') {
+    // Easy switches once mid-session (rounds 0-2 -> rule A, rounds 3-5 -> rule B).
     const activeRule = roundIndex >= 3 ? flipped : initialRule;
     return { activeRule, isSwitchRound: roundIndex === 3 };
   }
-  // Hard switches twice: rounds 0-1 -> rule A, 2-3 -> rule B, 4-5 -> rule A.
-  const activeRule = roundIndex >= 2 && roundIndex < 4 ? flipped : initialRule;
-  return { activeRule, isSwitchRound: roundIndex === 2 || roundIndex === 4 };
+  if (difficulty === 'medium') {
+    // Medium switches twice (rounds 0-1 -> rule A, 2-3 -> rule B, 4-5 -> rule A).
+    const activeRule = roundIndex >= 2 && roundIndex < 4 ? flipped : initialRule;
+    return { activeRule, isSwitchRound: roundIndex === 2 || roundIndex === 4 };
+  }
+  // Hard switches three times across 6 rounds: A, A, B, A, A, B.
+  const activeRule = roundIndex === 2 || roundIndex === 5 ? flipped : initialRule;
+  return { activeRule, isSwitchRound: roundIndex === 2 || roundIndex === 3 || roundIndex === 5 };
 }
 
 export function buildRuleSwitchSessionRounds(

@@ -10,6 +10,7 @@ import { useContent } from '../../shared/contexts/ContentContext';
 import { pickPraise } from '../../shared/praise';
 import { GamePrompt } from '../../shared/game/GamePrompt';
 import { GameShell, type GameShellCompletion, type GameShellFeedback } from '../../shared/game/GameShell';
+import { createSessionSeedOffset } from '../../shared/game/logic/gridUtils';
 import { applyChoiceMiss, createChoiceHintState, type ChoiceHintState } from '../../shared/game/logic/logicHint';
 import { formatLogicTokenLabel } from '../../shared/game/logic/logicPalette';
 import { LogicShapeToken } from '../../shared/game/logic/logicShapes';
@@ -53,7 +54,7 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
   const t = useT();
   const answerLockRef = useRef(false);
 
-  const [sessionIndex, setSessionIndex] = useState(0);
+  const [sessionIndex, setSessionIndex] = useState(createSessionSeedOffset);
   const [roundIndex, setRoundIndex] = useState(0);
   const [hint, setHint] = useState<ChoiceHintState>(() => createChoiceHintState());
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
@@ -72,7 +73,10 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
     setRoundPraise(null);
     setHint(createChoiceHintState());
     setRoundIndex(0);
-    setSessionIndex(prev => prev + 1);
+    setSessionIndex(prev => {
+      const next = createSessionSeedOffset();
+      return next === prev ? (next + 1) % 100_000 : next;
+    });
     setCompletionPraise(pickPraise(praiseEntries));
   }, [praiseEntries]);
 

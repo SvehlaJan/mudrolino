@@ -185,9 +185,9 @@ All logic games use `maxAttempts: null` (never show the failure overlay).
 - **Prompt & Audio**: Announces active sorting rule at round start (*„Trieď podľa farby!“* / *„Trieď podľa tvaru!“*) and plays a distinct alert before any switch (*„Pozor, meníme pravidlo!“*).
 - **Visual**: Reuses `BalancePlayfield` with 2 tactile sorting trays (e.g., Red Star tray vs Blue Circle tray) and a central conflicting stimulus card (Red Circle or Blue Star). Top rule banner clearly displays an icon + color/shape cue for the active criterion.
 - **Difficulty tiers (6 rounds total)**:
-  - `easy` (3–4 y): All 6 rounds follow **one fixed rule** (color OR shape, no switch).
-  - `medium` (4–5 y): **1 switch** mid-session (3 rounds rule A → prominent rule-change banner + audio → 3 rounds rule B).
-  - `hard` (6–7 y): **2 switches** (`2 + 2 + 2`) across the 6 rounds.
+  - `easy` (3–4 y): **1 switch** mid-session (3 rounds rule A → prominent rule-change banner + audio → 3 rounds rule B).
+  - `medium` (4–5 y): **2 switches** (`2 + 2 + 2`) across the 6 rounds.
+  - `hard` (6–7 y): **3 switches** (`2 + 1 + 2 + 1`) across the 6 rounds.
 
 #### Game 9: `DETECTIVE` (*Detektív*)
 - **Prompt & Clues**: *„Nájdi toho, kto sa skryl!“* followed by 1–3 spoken + iconified clues (`attribute_positive` / `attribute_negative`, e.g., `[🚫🔵] Nie je modrý`, `[🎩] Má čiapku`).

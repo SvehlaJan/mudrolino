@@ -12,6 +12,7 @@ import { GamePrompt } from '../../shared/game/GamePrompt';
 import { GameShell, type GameShellCompletion, type GameShellFeedback } from '../../shared/game/GameShell';
 import { GridBoard, GridDirectionArrow } from '../../shared/game/logic/GridBoard';
 import {
+  createSessionSeedOffset,
   deltaToDir,
   samePos,
   type GridDir,
@@ -43,6 +44,7 @@ const MAX_ROUNDS = 3;
 const INSTRUCTION = msg('Pomôž medvedíkovi nájsť cestu do cieľa!');
 
 interface MazePlayState {
+  seedOffset: number;
   puzzle: MazePuzzle;
   playerPos: GridPos;
   hasKey: boolean;
@@ -51,9 +53,10 @@ interface MazePlayState {
   bumped: boolean;
 }
 
-function createMazePlayState(difficulty: LogicDifficulty, roundIndex: number): MazePlayState {
-  const puzzle = buildMazePuzzle(difficulty, roundIndex);
+function createMazePlayState(difficulty: LogicDifficulty, roundIndex: number, seedOffset: number): MazePlayState {
+  const puzzle = buildMazePuzzle(difficulty, roundIndex, seedOffset);
   return {
+    seedOffset,
     puzzle,
     playerPos: puzzle.start,
     hasKey: false,
@@ -74,7 +77,9 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
   const bumpTimerRef = useRef<number | null>(null);
   const completingRef = useRef(false);
 
-  const [playState, setPlayState] = useState<MazePlayState>(() => createMazePlayState(difficulty, 0));
+  const [playState, setPlayState] = useState<MazePlayState>(() =>
+    createMazePlayState(difficulty, 0, createSessionSeedOffset()),
+  );
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
 
@@ -83,7 +88,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
     const nextIdx = roundIndexRef.current;
     roundIndexRef.current += 1;
     setRoundPraise(null);
-    setPlayState(createMazePlayState(difficulty, nextIdx));
+    setPlayState(prev => createMazePlayState(difficulty, nextIdx, prev.seedOffset));
   }, [difficulty]);
 
   const startNewSession = useCallback(() => {
@@ -91,7 +96,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
     roundIndexRef.current = 1;
     setRoundPraise(null);
     setCompletionPraise(pickPraise(praiseEntries));
-    setPlayState(createMazePlayState(difficulty, 0));
+    setPlayState(createMazePlayState(difficulty, 0, createSessionSeedOffset()));
   }, [difficulty, praiseEntries]);
 
   const session = useGameSession({
