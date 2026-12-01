@@ -131,6 +131,8 @@ export const AUDIO_PHRASES: Record<AudioPhraseKey, AudioPhrase> = {
   clueNotColorTeal:  { text: 'Nie je zelený.',                       audioKey: 'nie-je-zeleny' },
   clueColorBerry:    { text: 'Je ružový.',                           audioKey: 'je-ruzovy' },
   clueNotColorBerry: { text: 'Nie je ružový.',                       audioKey: 'nie-je-ruzovy' },
+  sequenceSizePrompt:  { text: 'Zoraď od najmenšieho po najväčší!', audioKey: 'zorad-od-najmensieho-po-najvacsi' },
+  sequenceStoryPrompt: { text: 'Zoraď, ako to ide po sebe!',         audioKey: 'zorad-ako-to-ide-po-sebe' },
 };
 
 export const PRAISE_ENTRIES: PraiseEntry[] = [

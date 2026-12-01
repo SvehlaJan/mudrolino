@@ -33,6 +33,7 @@ const gameGlyphs: Record<GameIconId, React.ReactNode> = {
   rotation: <><path d="M12 14h10v10h10v10H12Z" fill="currentColor" fillOpacity=".15" /><path d="M36 20a14 14 0 0 0-16-11" /><path d="m24 5-5 4 4 5" /></>,
   'rule-switch': <><circle cx="13" cy="14" r="7" /><path d="m35 7 7 12H28Z" /><path d="M17 31h14m-4-4 4 4-4 4m-6-4-4 4 4 4" /></>,
   detective: <><circle cx="21" cy="21" r="11" /><path d="m29 29 11 11" strokeWidth="3.5" /><circle cx="21" cy="21" r="4" fill="currentColor" stroke="none" /></>,
+  sequence: <><rect x="7" y="25" width="9" height="14" rx="2.5" /><rect x="19.5" y="18" width="9" height="21" rx="2.5" fill="currentColor" fillOpacity=".2" /><rect x="32" y="10" width="9" height="29" rx="2.5" /></>,
 };
 
 export function GameIcon({ icon, className }: { icon: GameIconId; className?: string }) {

@@ -285,6 +285,10 @@
     {"path":"sk/phrases/je-ruzovy.mp3","reason":"Logic clue clip; recording pending before deployment."},
     {"path":"cs/phrases/je-ruzovy.mp3","reason":"Czech logic clue clip; recording pending before deployment."},
     {"path":"sk/phrases/nie-je-ruzovy.mp3","reason":"Logic clue clip; recording pending before deployment."},
-    {"path":"cs/phrases/neni-ruzovy.mp3","reason":"Czech logic clue clip; recording pending before deployment."}
+    {"path":"cs/phrases/neni-ruzovy.mp3","reason":"Czech logic clue clip; recording pending before deployment."},
+    {"path":"sk/phrases/zorad-od-najmensieho-po-najvacsi.mp3","reason":"Logic game prompt; recording pending before deployment."},
+    {"path":"cs/phrases/serad-od-nejmensiho-po-nejvetsi.mp3","reason":"Czech logic game prompt; recording pending before deployment."},
+    {"path":"sk/phrases/zorad-ako-to-ide-po-sebe.mp3","reason":"Logic game prompt; recording pending before deployment."},
+    {"path":"cs/phrases/serad-jak-to-jde-po-sobe.mp3","reason":"Czech logic game prompt; recording pending before deployment."}
   ]
 }

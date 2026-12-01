@@ -66,6 +66,7 @@ function categoryFor(gameId: GameId): 'letters' | 'syllables' | 'numbers' | 'wor
     case 'ROTATION':
     case 'RULE_SWITCH':
     case 'DETECTIVE':
+    case 'SEQUENCE':
       return 'logic';
     case 'MAZE':
     case 'MIRROR':
@@ -95,6 +96,16 @@ async function chooseWrongAnswer(page: Page, gameId: GameId): Promise<void> {
         await expect.poll(async () => (await getAudioEvents(page)).length).toBeGreaterThanOrEqual(beforeEvents + 2);
         await waitForGamePhase(page, 'awaiting-answer');
       }
+    }
+    return;
+  }
+
+  if (gameId === 'SEQUENCE') {
+    const { correctTileOrder } = await readOracle(page);
+    expect(correctTileOrder?.length, 'sequence needs at least two tiles').toBeGreaterThanOrEqual(2);
+    const wrongOrder = [correctTileOrder![1], correctTileOrder![0], ...correctTileOrder!.slice(2)];
+    for (const tileId of wrongOrder) {
+      await page.getByTestId('play-tray').locator(`[data-tile-id=${JSON.stringify(tileId)}]:visible`).click();
     }
     return;
   }

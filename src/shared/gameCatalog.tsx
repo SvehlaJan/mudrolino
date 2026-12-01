@@ -32,7 +32,8 @@ export type GameIconId =
   | 'code-path'
   | 'rotation'
   | 'rule-switch'
-  | 'detective';
+  | 'detective'
+  | 'sequence';
 export type TactilePreset = 'wood' | 'magnet' | 'felt' | 'picture' | 'counter' | 'tray' | 'balance';
 
 export interface GameCategory {
@@ -325,6 +326,19 @@ export const GAME_DEFINITIONS: GameDefinition[] = [
     settings: ['detectiveDifficulty'],
     promptMode: 'visual-and-audio',
     answerLayout: 'grid',
+  },
+  {
+    id: 'SEQUENCE',
+    path: '/sequence',
+    categoryId: 'logic',
+    order: 10,
+    titleKey: 'game.sequence.title',
+    descriptionKey: 'game.sequence.description',
+    icon: 'sequence',
+    tactilePreset: 'wood',
+    settings: ['sequenceDifficulty'],
+    promptMode: 'visual-and-audio',
+    answerLayout: 'assembly',
   },
 ];
 

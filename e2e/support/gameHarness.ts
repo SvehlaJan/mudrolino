@@ -241,6 +241,18 @@ export async function completeCurrentRound(
       await waitForGamePhase(page, completionPhase);
       return;
     }
+    case 'SEQUENCE': {
+      const { correctTileOrder } = await readCurrentGameState(page);
+      const tileOrder = requiredValue(correctTileOrder, 'correctTileOrder');
+      for (const tileId of tileOrder) {
+        const trayTile = page.getByTestId('play-tray').locator(`[data-tile-id=${JSON.stringify(tileId)}]:visible`);
+        if (await trayTile.count() > 0) {
+          await trayTile.click();
+        }
+      }
+      await waitForGamePhase(page, completionPhase);
+      return;
+    }
     default: {
       const exhaustiveGameId: never = gameId;
       throw new Error(`unsupported release game: ${exhaustiveGameId}`);

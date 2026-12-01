@@ -5,7 +5,7 @@
 
 import type { ReactNode } from 'react';
 
-export type GameId = 'ALPHABET' | 'SYLLABLES' | 'NUMBERS' | 'COUNTING_ITEMS' | 'WORDS' | 'FIRST_LETTER' | 'ASSEMBLY' | 'COMPLETE_SYLLABLE' | 'COMPLETE_LETTER' | 'COMPARE_QUANTITIES' | 'ADDITION' | 'PATTERNS' | 'ODD_ONE_OUT' | 'MATRICES' | 'MAZE' | 'MIRROR' | 'CODE_PATH' | 'ROTATION' | 'RULE_SWITCH' | 'DETECTIVE';
+export type GameId = 'ALPHABET' | 'SYLLABLES' | 'NUMBERS' | 'COUNTING_ITEMS' | 'WORDS' | 'FIRST_LETTER' | 'ASSEMBLY' | 'COMPLETE_SYLLABLE' | 'COMPLETE_LETTER' | 'COMPARE_QUANTITIES' | 'ADDITION' | 'PATTERNS' | 'ODD_ONE_OUT' | 'MATRICES' | 'MAZE' | 'MIRROR' | 'CODE_PATH' | 'ROTATION' | 'RULE_SWITCH' | 'DETECTIVE' | 'SEQUENCE';
 export type SettingsTarget = 'home' | GameId;
 
 export type LogicDifficulty = 'easy' | 'medium' | 'hard';
@@ -31,6 +31,7 @@ export interface GameSettings {
   rotationDifficulty: LogicDifficulty;
   ruleSwitchDifficulty: LogicDifficulty;
   detectiveDifficulty: LogicDifficulty;
+  sequenceDifficulty: LogicDifficulty;
 }
 
 // ---------------------------------------------------------------------------
@@ -161,7 +162,8 @@ export type AudioPhraseKey =
   | 'detectivePrompt' | 'clueHasHat' | 'clueNoHat' | 'clueHasGlasses' | 'clueNoGlasses'
   | 'clueIsBear' | 'clueNotBear' | 'clueIsBunny' | 'clueNotBunny' | 'clueIsCat' | 'clueNotCat'
   | 'clueColorBlue' | 'clueNotColorBlue' | 'clueColorAmber' | 'clueNotColorAmber'
-  | 'clueColorTeal' | 'clueNotColorTeal' | 'clueColorBerry' | 'clueNotColorBerry';
+  | 'clueColorTeal' | 'clueNotColorTeal' | 'clueColorBerry' | 'clueNotColorBerry'
+  | 'sequenceSizePrompt' | 'sequenceStoryPrompt';
 
 // ---------------------------------------------------------------------------
 // User-managed content — stored in LocalContentRepository, seeded from defaults

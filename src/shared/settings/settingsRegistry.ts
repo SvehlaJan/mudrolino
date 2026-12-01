@@ -50,6 +50,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = Object.freeze({
   rotationDifficulty: 'easy',
   ruleSwitchDifficulty: 'easy',
   detectiveDifficulty: 'easy',
+  sequenceDifficulty: 'easy',
 }) as GameSettings;
 
 export function cloneSettings(settings: GameSettings): GameSettings {
@@ -207,6 +208,7 @@ const settingsRegistry: SettingDefinition[] = [
   createDifficultySetting('rotationDifficulty'),
   createDifficultySetting('ruleSwitchDifficulty'),
   createDifficultySetting('detectiveDifficulty'),
+  createDifficultySetting('sequenceDifficulty'),
 ];
 
 export const SETTINGS_REGISTRY: readonly SettingDefinition[] = Object.freeze(
@@ -233,6 +235,7 @@ export const SETTINGS_SUBTITLES: Record<SettingsTarget, string> = {
   ROTATION: msg('Hra s priestorovým otáčaním'),
   RULE_SWITCH: msg('Hra s prepínaním pravidiel'),
   DETECTIVE: msg('Hra s logickým vyraďovaním'),
+  SEQUENCE: msg('Hra s usporiadaním postupnosti'),
 };
 
 export function getSettingsSubtitle(target: SettingsTarget): string { return SETTINGS_SUBTITLES[target]; }

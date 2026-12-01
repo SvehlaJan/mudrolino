@@ -104,6 +104,9 @@ const SK_COPY = {
   'game.detective.title': 'Detektív',
   'game.detective.description': 'Nájdi toho, kto spĺňa všetky indície',
 
+  'game.sequence.title': 'Zoraď postupnosť',
+  'game.sequence.description': 'Ulož obrázky do správneho poradia',
+
   'parent.share.title': 'Odporučiť priateľom',
   'parent.share.description': 'Pošlite odkaz na Mudrolíno ďalším rodičom.',
   'parent.share.message': 'Mudrolíno – hravé učenie písmen, slabík a čísel pre predškolákov.',
@@ -238,6 +241,9 @@ const CS_COPY: Record<UiCopyKey, string> = {
 
   'game.detective.title': 'Detektiv',
   'game.detective.description': 'Najdi toho, kdo splňuje všechny stopy',
+
+  'game.sequence.title': 'Seřaď posloupnost',
+  'game.sequence.description': 'Ulož obrázky do správného pořadí',
 
   'parent.share.title': 'Doporučit přátelům',
   'parent.share.description': 'Pošlete odkaz na Mudrolíno dalším rodičům.',
