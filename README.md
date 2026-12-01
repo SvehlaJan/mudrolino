@@ -141,3 +141,11 @@ npm run shots -- --base=http://127.0.0.1:4173 --seed=42 --scene=assembly-placed 
 The bear is a working proof of concept for learning the 3D model and animation pipeline. The longer-term hypothesis is a tutor with a parent's face and dress-up interactions. Parent avatars, wardrobe selection, rewards, and possible paid customization remain future work.
 
 See the [documentation map](docs/README.md) for current guidance and history, [domain glossary](CONTEXT.md) for app vocabulary, [roadmap](ROADMAP.md) for priorities, and [engineering case study](docs/engineering-decisions.md) for implementation decisions. [AGENTS.md](AGENTS.md) defines contribution and verification conventions. When changing shared controls, update their development/test `/ui-kit` examples too.
+
+## Disclaimer
+
+This is a personal project. The views, code, and opinions expressed here are my own and do not represent those of my current or past employers.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
