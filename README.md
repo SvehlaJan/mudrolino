@@ -2,7 +2,7 @@
 
 **Make a little screen time a moment of discovery.** Mudrolíno combines playful learning with a parent's familiar voice, inviting children to participate, explore, and learn.
 
-An educational web app for preschoolers, with eleven touch-friendly games, spoken instructions, parent-recorded audio, and printable worksheets. Built with React and TypeScript; family content stays on the device.
+An educational web app for preschoolers, with twenty-one touch-friendly games across literacy, numeracy, and logic, spoken instructions, parent-recorded audio, research-backed parent game guides, and printable worksheets. Built with React and TypeScript; family content stays on the device.
 
 **[Try Mudrolíno](https://mudrolino.vercel.app)** · [Engineering decisions](docs/engineering-decisions.md) · [Run locally](#run-locally)
 
@@ -24,29 +24,39 @@ Screenshots show the Slovak UI. [Capture provenance](docs/images/manifest.json) 
 
 ## What the app offers
 
-- **Eleven games** covering letters, syllables, words, counting, quantity comparison, and addition. A game card starts play directly; instructions are spoken so children can participate before they can read.
-- **A parent's own voice:** record prompts and praise, add custom words, and adjust game settings behind an arithmetic parent gate. Custom recordings take priority over bundled audio and speech synthesis.
+- **Twenty-one games in three categories** covering literacy (letters, syllables, words), numeracy (numbers, counting, comparison, addition), and logic (patterns, classification, matrices, mazes, mirror symmetry, visual coding, mental rotation, rule-switching, deductive clues, and sequencing). A game card starts play directly; instructions are spoken so children can participate before they can read, with gentle visual animations and progressive hints after the third wrong try.
+- **A parent's own voice & research-backed guides:** record prompts and praise, add custom words, adjust game settings, and read how each game develops a child's skills alongside verified academic publications and curriculum links—available in the parent area and directly from inside any game behind the arithmetic parent gate. Custom recordings take priority over bundled audio and speech synthesis.
 - **Local-first family content:** words and settings use local storage; recordings use IndexedDB. Export and merge-restore backups to move them between devices, without accounts or automatic cloud sync.
-- **An installable PWA:** core games work offline after caching. The optional 3D bear has a bundled still for reduced motion, offline use, or unavailable rendering.
+- **An installable PWA:** core games work offline after caching. The optional 3D bear companion sits in the game top bar beside the round counter and has a bundled still for reduced motion, offline use, or unavailable rendering.
 - **Printable worksheets:** generate A4 activities from six games, using the same settings and content rules as on screen; print them or download a PDF.
 - **Slovak and Czech:** switch language in the parent area, with first-run browser detection. Czech copy/content review and bundled recordings remain in progress; missing clips fall back to speech synthesis in the active language.
 
 <details>
-<summary>All eleven games</summary>
+<summary>All twenty-one games</summary>
 
-| Game | Activity |
-| --- | --- |
-| Čítaj písmenká | Hear a letter and find its card. |
-| Čítaj slabiky | Hear a syllable and identify it. |
-| Čítaj slová | Match a syllabified word to a picture. |
-| Prvé písmenko | Choose the first letter of a spoken word. |
-| Skladaj slabiky | Arrange syllable tiles to build a word. |
-| Doplň slabiku | Choose the missing syllable. |
-| Doplň písmeno | Fill the missing letters in order. |
-| Čítaj čísla | Hear a number and find its numeral. |
-| Spočítaj predmety | Count objects and choose the number. |
-| Viac alebo Menej | Compare two quantities. |
-| Sčítaj | Add two groups of objects. |
+| Category | Game | Activity |
+| --- | --- | --- |
+| Literacy | Čítaj písmenká | Hear a letter and find its card. |
+| Literacy | Čítaj slabiky | Hear a syllable and identify it. |
+| Literacy | Čítaj slová | Match a syllabified word to a picture. |
+| Literacy | Prvé písmenko | Choose the first letter of a spoken word. |
+| Literacy | Skladaj slabiky | Arrange syllable tiles to build a word. |
+| Literacy | Doplň slabiku | Choose the missing syllable. |
+| Literacy | Doplň písmeno | Fill the missing letters in order. |
+| Numeracy | Čítaj čísla | Hear a number and find its numeral. |
+| Numeracy | Spočítaj predmety | Count objects and choose the number. |
+| Numeracy | Viac alebo Menej | Compare two quantities. |
+| Numeracy | Sčítaj | Add two groups of objects. |
+| Logic | Dokonči rad | Continue a repeating, growing, or transferred pattern. |
+| Logic | Čo nepatrí? | Spot the item that does not share the group's rule. |
+| Logic | Čo patrí do okienka? | Complete a 2×2 or 3×3 relational matrix. |
+| Logic | Bludisko | Guide the bear through a maze (touch drag, D-pad, or arrow keys; key & gate on hard). |
+| Logic | Zrkadlo | Complete a symmetrical pixel pattern across the mirror axis. |
+| Logic | Naviguj medvedíka | Program a sequence of arrows to reach the goal and debug collisions. |
+| Logic | Otoč diel | Pick the rotated shape that fits the cutout without flipping. |
+| Logic | Zmeň pravidlo! | Switch between matching by color and matching by shape (DCCS). |
+| Logic | Detektív | Eliminate suspects using positive and negative visual/spoken clues. |
+| Logic | Zoraď postupnosť | Order objects by size or arrange picture-story events in sequence. |
 
 </details>
 
@@ -73,8 +83,8 @@ React 19 · TypeScript · Vite · Tailwind CSS v4 · Radix UI · Motion · React
 
 | Area | Entry point |
 | --- | --- |
-| Routes and parent area | [`src/App.tsx`](src/App.tsx) |
-| Game registration and shared grid-game loop | [`gameCatalog.tsx`](src/shared/gameCatalog.tsx), [`FindItGame.tsx`](src/shared/components/FindItGame.tsx) |
+| Routes, parent area, and game guides | [`src/App.tsx`](src/App.tsx), [`src/parent/`](src/parent/) |
+| Game registration and shared game loops | [`gameCatalog.tsx`](src/shared/gameCatalog.tsx), [`FindItGame.tsx`](src/shared/components/FindItGame.tsx), [`src/shared/game/logic/`](src/shared/game/logic/) |
 | Session lifecycle and timing | [`gameSessionController.ts`](src/shared/game/gameSessionController.ts) |
 | Shared controls and component gallery | [`src/shared/ui/`](src/shared/ui/), [`src/shared/game/`](src/shared/game/) |
 | Localized content and audio playback | [`contentRegistry.ts`](src/shared/contentRegistry.ts), [`audioManager.ts`](src/shared/services/audioManager.ts) |

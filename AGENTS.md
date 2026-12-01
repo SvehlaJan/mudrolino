@@ -69,15 +69,18 @@ seed, commit/build identity, scene, viewport, errors and failed requests.
 
 ## Architecture
 
-A Slovak-language educational PWA for preschoolers ("Mudrolíno") with 11
-mini-games. React 19, TypeScript, Vite, Tailwind v4. Local-first: no backend, no
-accounts.
+A Slovak-language educational PWA for preschoolers ("Mudrolíno") with 21
+mini-games across 3 categories (`literacy`: 7, `numeracy`: 4, `logic`: 10).
+React 19, TypeScript, Vite, Tailwind v4. Local-first: no backend, no accounts.
 
-- `src/App.tsx` owns the routed shell, home screen, parent gate, and settings overlays.
-- `src/shared/gameCatalog.tsx` — `GAME_DEFINITIONS` is the single source for a game's id, route, home card, and settings. Register a game here rather than hand-wiring the home screen.
-- `src/shared/components/FindItGame.tsx` — the shared round loop for the 4 grid games (alphabet, syllables, numbers, words), driven by a `GameDescriptor<T>` from `src/shared/types.ts`. The other 7 games are bespoke and own their loops.
+- `src/App.tsx` owns the routed shell, home screen, parent gate, and parent area routes.
+- `src/shared/gameCatalog.tsx` — `GAME_DEFINITIONS` is the single source for a game's id, route, category, home card, and settings. Register a game here rather than hand-wiring the home screen.
+- `src/shared/components/FindItGame.tsx` — the shared round loop for the 4 grid games (alphabet, syllables, numbers, words), driven by a `GameDescriptor<T>` from `src/shared/types.ts`.
+- `src/shared/game/logic/` — shared engine for the logic category: `ChoicePuzzleGame.tsx` (5 choice logic games with 3rd-miss progressive `Hint` escalation), `GridBoard.tsx` (`MAZE`, `MIRROR`, `CODE_PATH`), `visualCueMotion.ts` (shared pedagogical flight/delay cues), and `logicShapes.tsx`/`logicPalette.ts`. The remaining games are bespoke and own their loops.
+- `src/shared/game/GameShell.tsx` — shared game shell placing the optional `PromptCompanion` and parent-gated game settings/guide button in `PageHeader` next to `RoundCounter` (using the in-memory one-shot return guard in `src/shared/sessionEntry.ts`), keeping the title, instruction, and replay button centered.
+- `src/parent/gameGuideData.ts` & `src/parent/GameGuideSection.tsx` — developmental descriptions, parent tips, and verified research publications for all 21 games, shown directly beneath each game's settings on `/settings/games/:gameId` and summarized on `/settings/games`.
 - `src/shared/contentRegistry.ts` — locale-aware content and the shared answer-audio helpers.
-- `src/shared/services/audioManager.ts` — all audio. It falls back per clip to `sk-SK` Web Speech TTS, so a missing file is never an error.
+- `src/shared/services/audioManager.ts` — all audio. It falls back per clip to `sk-SK`/`cs-CZ` Web Speech TTS, so a missing file is never an error.
 - `src/shared/ui/` — shared UI primitives. Use them before writing one-off Tailwind strings, and update the hidden `/ui-kit` route in the same change.
 
 **Answer audio contract** (all games): the tapped or target item's own audio

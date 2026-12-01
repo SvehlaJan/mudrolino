@@ -48,13 +48,17 @@ _Avoid_: Cheat, solution reveal
 ## Adults
 
 **Parent area**:
-The part of the app, behind the Parent gate, where adults change settings and content.
+The part of the app, behind the Parent gate, where adults change settings, customize content, and read developmental game guides.
 _Avoid_: Parent zone, settings (for the whole area), dashboard
 
 **Parent gate**:
-The arithmetic check an adult solves to enter the Parent area.
+The arithmetic check an adult solves to enter the Parent area, whether from the Home screen or from a game's top bar.
 _Avoid_: Lock, PIN
 
 **Game settings**:
-The options an adult chooses for one game, reached only through the Parent area.
+The unified card for one game inside the Parent area (also reachable from inside that game behind the Parent gate), showing the game's adjustable options first and its Game guide underneath.
 _Avoid_: Lobby settings
+
+**Game guide**:
+The parent-facing explanation of what a game develops, a practical tip for playing together, and verified research/curriculum publications, shown on every game's `/settings/games/:gameId` card and summarized on `/settings/games`.
+_Avoid_: Help text, teacher manual

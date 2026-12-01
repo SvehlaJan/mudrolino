@@ -58,6 +58,7 @@ Bear Guide Phase A is accepted and published; [current assets and proof](docs/av
   - [x] Wave 1 (shared foundation + `ChoicePuzzleGame`): `PATTERNS` (*Dokonči rad*), `ODD_ONE_OUT` (*Čo nepatrí?*), `MATRICES` (*Čo patrí do okienka?*).
   - [x] Wave 2 (`GridBoard` engine): `MAZE` (*Bludisko*), `MIRROR` (*Zrkadlo*), `CODE_PATH` (*Naviguj medvedíka*).
   - [x] Wave 3 (specialized mechanics): `ROTATION` (*Otoč diel*), `RULE_SWITCH` (*Zmeň pravidlo!*), `DETECTIVE` (*Detektív*), `SEQUENCE` (*Zoraď postupnosť*).
+- [x] **Parent developmental game guides & top-bar companion layout**: unified all 21 games' `/settings/games/:gameId` cards (settings first, developmental guide + practical parent tip + 20 verified DOI/ŠVP publications underneath), exposed all 21 games across 3 categories on `/settings/games` with a collapsible methodology & bibliography summary, added parent-gated in-game settings/guide access via an in-memory one-shot return guard (`sessionEntry.ts`), and moved `PromptCompanion` into `GameShell`'s top bar beside `RoundCounter` so the title, prompt, and replay button stay centered.
 - [ ] Extend worksheets with printable logic activities (patterns, matrices, mazes, mirror grids, sequences) after the digital logic games ship.
 - [ ] Consider subtraction/further arithmetic and persistent achievements, stickers or progression after usage feedback.
 - [ ] Extend worksheets with word-picture matching, syllable cut-and-glue, find-and-circle letter/syllable/number grids, parent-called bingo and line-art colouring. Six-game A4/PDF worksheets already ship.
