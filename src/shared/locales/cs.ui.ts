@@ -479,4 +479,9 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'Vymazať všetko': 'Smazat vše',
   'Spustiť program': 'Spustit program',
   'Štart': 'Start',
+
+  // Logic game: ROTATION
+  'Hra s priestorovým otáčaním': 'Hra s prostorovým otáčením',
+  'Ktorý diel zapadne do otvoru?': 'Který díl zapadne do otvoru?',
+  'Dielik {order}': 'Dílek {order}',
 };

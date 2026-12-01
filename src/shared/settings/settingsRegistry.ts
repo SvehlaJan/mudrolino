@@ -47,6 +47,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = Object.freeze({
   mazeDifficulty: 'easy',
   mirrorDifficulty: 'easy',
   codePathDifficulty: 'easy',
+  rotationDifficulty: 'easy',
 }) as GameSettings;
 
 export function cloneSettings(settings: GameSettings): GameSettings {
@@ -201,6 +202,7 @@ const settingsRegistry: SettingDefinition[] = [
   createDifficultySetting('mazeDifficulty'),
   createDifficultySetting('mirrorDifficulty'),
   createDifficultySetting('codePathDifficulty'),
+  createDifficultySetting('rotationDifficulty'),
 ];
 
 export const SETTINGS_REGISTRY: readonly SettingDefinition[] = Object.freeze(
@@ -224,6 +226,7 @@ export const SETTINGS_SUBTITLES: Record<SettingsTarget, string> = {
   MAZE: msg('Hra s bludiskom'),
   MIRROR: msg('Hra so zrkadlovou súmernosťou'),
   CODE_PATH: msg('Hra s plánovaním cesty'),
+  ROTATION: msg('Hra s priestorovým otáčaním'),
 };
 
 export function getSettingsSubtitle(target: SettingsTarget): string { return SETTINGS_SUBTITLES[target]; }

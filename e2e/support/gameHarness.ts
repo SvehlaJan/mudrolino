@@ -148,7 +148,8 @@ export async function completeCurrentRound(
     case 'COUNTING_ITEMS':
     case 'PATTERNS':
     case 'ODD_ONE_OUT':
-    case 'MATRICES': {
+    case 'MATRICES':
+    case 'ROTATION': {
       const { correctItemId } = await readCurrentGameState(page);
       await pressAnswerById(page, requiredValue(correctItemId, 'correctItemId'));
       return;

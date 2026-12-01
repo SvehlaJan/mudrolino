@@ -95,6 +95,9 @@ const SK_COPY = {
   'game.code-path.title': 'Naviguj medvedíka',
   'game.code-path.description': 'Poskladaj postup šípok do cieľa',
 
+  'game.rotation.title': 'Otoč diel',
+  'game.rotation.description': 'Nájdi správne otočený tvar',
+
   'parent.share.title': 'Odporučiť priateľom',
   'parent.share.description': 'Pošlite odkaz na Mudrolíno ďalším rodičom.',
   'parent.share.message': 'Mudrolíno – hravé učenie písmen, slabík a čísel pre predškolákov.',
@@ -220,6 +223,9 @@ const CS_COPY: Record<UiCopyKey, string> = {
 
   'game.code-path.title': 'Naviguj medvídka',
   'game.code-path.description': 'Poskládej postup šipek do cíle',
+
+  'game.rotation.title': 'Otoč díl',
+  'game.rotation.description': 'Najdi správně otočený tvar',
 
   'parent.share.title': 'Doporučit přátelům',
   'parent.share.description': 'Pošlete odkaz na Mudrolíno dalším rodičům.',

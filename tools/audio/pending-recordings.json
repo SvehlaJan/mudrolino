@@ -239,6 +239,8 @@
     {"path":"sk/phrases/dopln-obrazok-ako-v-zrkadle.mp3","reason":"Logic game prompt; recording pending before deployment."},
     {"path":"cs/phrases/dopln-obrazek-jako-v-zrcadle.mp3","reason":"Czech logic game prompt; recording pending before deployment."},
     {"path":"sk/phrases/poskladaj-sipky-kam-ma-medvedik-ist.mp3","reason":"Logic game prompt; recording pending before deployment."},
-    {"path":"cs/phrases/poskladej-sipky-kam-ma-medvidek-jit.mp3","reason":"Czech logic game prompt; recording pending before deployment."}
+    {"path":"cs/phrases/poskladej-sipky-kam-ma-medvidek-jit.mp3","reason":"Czech logic game prompt; recording pending before deployment."},
+    {"path":"sk/phrases/ktory-diel-zapadne-do-otvoru.mp3","reason":"Logic game prompt; recording pending before deployment."},
+    {"path":"cs/phrases/ktery-dil-zapadne-do-otvoru.mp3","reason":"Czech logic game prompt; recording pending before deployment."}
   ]
 }

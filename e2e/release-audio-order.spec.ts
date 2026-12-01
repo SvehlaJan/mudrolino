@@ -63,6 +63,7 @@ function categoryFor(gameId: GameId): 'letters' | 'syllables' | 'numbers' | 'wor
     case 'PATTERNS':
     case 'ODD_ONE_OUT':
     case 'MATRICES':
+    case 'ROTATION':
       return 'logic';
     case 'MAZE':
     case 'MIRROR':

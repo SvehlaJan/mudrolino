@@ -29,7 +29,8 @@ export type GameIconId =
   | 'matrices'
   | 'maze'
   | 'mirror'
-  | 'code-path';
+  | 'code-path'
+  | 'rotation';
 export type TactilePreset = 'wood' | 'magnet' | 'felt' | 'picture' | 'counter' | 'tray' | 'balance';
 
 export interface GameCategory {
@@ -281,6 +282,19 @@ export const GAME_DEFINITIONS: GameDefinition[] = [
     icon: 'code-path',
     tactilePreset: 'wood',
     settings: ['codePathDifficulty'],
+    promptMode: 'visual-and-audio',
+    answerLayout: 'grid',
+  },
+  {
+    id: 'ROTATION',
+    path: '/rotation',
+    categoryId: 'logic',
+    order: 7,
+    titleKey: 'game.rotation.title',
+    descriptionKey: 'game.rotation.description',
+    icon: 'rotation',
+    tactilePreset: 'wood',
+    settings: ['rotationDifficulty'],
     promptMode: 'visual-and-audio',
     answerLayout: 'grid',
   },

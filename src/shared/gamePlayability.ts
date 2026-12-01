@@ -90,6 +90,7 @@ export function getUnplayableReason(gameId: GameId, input: PlayabilityInput): st
     case 'MAZE':
     case 'MIRROR':
     case 'CODE_PATH':
+    case 'ROTATION':
       return null;
 
     default: {

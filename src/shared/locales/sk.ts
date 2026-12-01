@@ -108,6 +108,7 @@ export const AUDIO_PHRASES: Record<AudioPhraseKey, AudioPhrase> = {
   mazePrompt:        { text: 'Pomôž medvedíkovi nájsť cestu do cieľa!', audioKey: 'pomoz-medvedikovi-najst-cestu' },
   mirrorPrompt:      { text: 'Doplň obrázok ako v zrkadle!',         audioKey: 'dopln-obrazok-ako-v-zrkadle' },
   codePathPrompt:    { text: 'Poskladaj šípky, kam má medvedík ísť!', audioKey: 'poskladaj-sipky-kam-ma-medvedik-ist' },
+  rotationPrompt:    { text: 'Ktorý diel zapadne do otvoru?',        audioKey: 'ktory-diel-zapadne-do-otvoru' },
 };
 
 export const PRAISE_ENTRIES: PraiseEntry[] = [
