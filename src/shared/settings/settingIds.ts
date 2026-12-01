@@ -17,6 +17,7 @@ export const SETTING_IDS = [
   'codePathDifficulty',
   'rotationDifficulty',
   'ruleSwitchDifficulty',
+  'detectiveDifficulty',
 ] as const;
 
 export type SettingId = typeof SETTING_IDS[number];

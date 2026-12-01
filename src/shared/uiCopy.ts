@@ -101,6 +101,9 @@ const SK_COPY = {
   'game.rule-switch.title': 'Zmeň pravidlo!',
   'game.rule-switch.description': 'Trieď kartičky podľa nového pravidla',
 
+  'game.detective.title': 'Detektív',
+  'game.detective.description': 'Nájdi toho, kto spĺňa všetky indície',
+
   'parent.share.title': 'Odporučiť priateľom',
   'parent.share.description': 'Pošlite odkaz na Mudrolíno ďalším rodičom.',
   'parent.share.message': 'Mudrolíno – hravé učenie písmen, slabík a čísel pre predškolákov.',
@@ -232,6 +235,9 @@ const CS_COPY: Record<UiCopyKey, string> = {
 
   'game.rule-switch.title': 'Změň pravidlo!',
   'game.rule-switch.description': 'Třiď kartičky podle nového pravidla',
+
+  'game.detective.title': 'Detektiv',
+  'game.detective.description': 'Najdi toho, kdo splňuje všechny stopy',
 
   'parent.share.title': 'Doporučit přátelům',
   'parent.share.description': 'Pošlete odkaz na Mudrolíno dalším rodičům.',

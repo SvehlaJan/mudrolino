@@ -5,7 +5,7 @@
 
 import type { ReactNode } from 'react';
 
-export type GameId = 'ALPHABET' | 'SYLLABLES' | 'NUMBERS' | 'COUNTING_ITEMS' | 'WORDS' | 'FIRST_LETTER' | 'ASSEMBLY' | 'COMPLETE_SYLLABLE' | 'COMPLETE_LETTER' | 'COMPARE_QUANTITIES' | 'ADDITION' | 'PATTERNS' | 'ODD_ONE_OUT' | 'MATRICES' | 'MAZE' | 'MIRROR' | 'CODE_PATH' | 'ROTATION' | 'RULE_SWITCH';
+export type GameId = 'ALPHABET' | 'SYLLABLES' | 'NUMBERS' | 'COUNTING_ITEMS' | 'WORDS' | 'FIRST_LETTER' | 'ASSEMBLY' | 'COMPLETE_SYLLABLE' | 'COMPLETE_LETTER' | 'COMPARE_QUANTITIES' | 'ADDITION' | 'PATTERNS' | 'ODD_ONE_OUT' | 'MATRICES' | 'MAZE' | 'MIRROR' | 'CODE_PATH' | 'ROTATION' | 'RULE_SWITCH' | 'DETECTIVE';
 export type SettingsTarget = 'home' | GameId;
 
 export type LogicDifficulty = 'easy' | 'medium' | 'hard';
@@ -30,6 +30,7 @@ export interface GameSettings {
   codePathDifficulty: LogicDifficulty;
   rotationDifficulty: LogicDifficulty;
   ruleSwitchDifficulty: LogicDifficulty;
+  detectiveDifficulty: LogicDifficulty;
 }
 
 // ---------------------------------------------------------------------------
@@ -156,7 +157,11 @@ export type AudioPhraseKey =
   | 'find' | 'countItems' | 'orderSyllables'
   | 'retry' | 'neverMind' | 'itIs'
   | 'whereIsMore' | 'howManyTogether' | 'whichLetterStarts'
-  | 'completePattern' | 'oddOneOut' | 'completeMatrix' | 'mazePrompt' | 'mirrorPrompt' | 'codePathPrompt' | 'rotationPrompt' | 'ruleSwitchColor' | 'ruleSwitchShape' | 'ruleSwitchAlert';
+  | 'completePattern' | 'oddOneOut' | 'completeMatrix' | 'mazePrompt' | 'mirrorPrompt' | 'codePathPrompt' | 'rotationPrompt' | 'ruleSwitchColor' | 'ruleSwitchShape' | 'ruleSwitchAlert'
+  | 'detectivePrompt' | 'clueHasHat' | 'clueNoHat' | 'clueHasGlasses' | 'clueNoGlasses'
+  | 'clueIsBear' | 'clueNotBear' | 'clueIsBunny' | 'clueNotBunny' | 'clueIsCat' | 'clueNotCat'
+  | 'clueColorBlue' | 'clueNotColorBlue' | 'clueColorAmber' | 'clueNotColorAmber'
+  | 'clueColorTeal' | 'clueNotColorTeal' | 'clueColorBerry' | 'clueNotColorBerry';
 
 // ---------------------------------------------------------------------------
 // User-managed content — stored in LocalContentRepository, seeded from defaults

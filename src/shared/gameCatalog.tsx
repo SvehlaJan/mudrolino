@@ -31,7 +31,8 @@ export type GameIconId =
   | 'mirror'
   | 'code-path'
   | 'rotation'
-  | 'rule-switch';
+  | 'rule-switch'
+  | 'detective';
 export type TactilePreset = 'wood' | 'magnet' | 'felt' | 'picture' | 'counter' | 'tray' | 'balance';
 
 export interface GameCategory {
@@ -311,6 +312,19 @@ export const GAME_DEFINITIONS: GameDefinition[] = [
     settings: ['ruleSwitchDifficulty'],
     promptMode: 'visual-and-audio',
     answerLayout: 'comparison',
+  },
+  {
+    id: 'DETECTIVE',
+    path: '/detective',
+    categoryId: 'logic',
+    order: 9,
+    titleKey: 'game.detective.title',
+    descriptionKey: 'game.detective.description',
+    icon: 'detective',
+    tactilePreset: 'picture',
+    settings: ['detectiveDifficulty'],
+    promptMode: 'visual-and-audio',
+    answerLayout: 'grid',
   },
 ];
 

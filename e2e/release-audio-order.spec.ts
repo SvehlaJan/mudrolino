@@ -65,6 +65,7 @@ function categoryFor(gameId: GameId): 'letters' | 'syllables' | 'numbers' | 'wor
     case 'MATRICES':
     case 'ROTATION':
     case 'RULE_SWITCH':
+    case 'DETECTIVE':
       return 'logic';
     case 'MAZE':
     case 'MIRROR':

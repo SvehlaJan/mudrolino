@@ -48,6 +48,7 @@ const GAME_ROUTES: Record<GameId, GameModuleRoute> = {
   CODE_PATH: lazyRoute(() => import('../games/code-path/CodePathGame'), (m, p) => <m.CodePathGame {...p} />),
   ROTATION: lazyRoute(() => import('../games/rotation/RotationGame'), (m, p) => <m.RotationGame {...p} />),
   RULE_SWITCH: lazyRoute(() => import('../games/rule-switch/RuleSwitchGame'), (m, p) => <m.RuleSwitchGame {...p} />),
+  DETECTIVE: lazyRoute(() => import('../games/detective/DetectiveGame'), (m, p) => <m.DetectiveGame {...p} />),
 };
 
 export const GAME_MODULES = Object.fromEntries(
