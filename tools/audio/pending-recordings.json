@@ -241,6 +241,12 @@
     {"path":"sk/phrases/poskladaj-sipky-kam-ma-medvedik-ist.mp3","reason":"Logic game prompt; recording pending before deployment."},
     {"path":"cs/phrases/poskladej-sipky-kam-ma-medvidek-jit.mp3","reason":"Czech logic game prompt; recording pending before deployment."},
     {"path":"sk/phrases/ktory-diel-zapadne-do-otvoru.mp3","reason":"Logic game prompt; recording pending before deployment."},
-    {"path":"cs/phrases/ktery-dil-zapadne-do-otvoru.mp3","reason":"Czech logic game prompt; recording pending before deployment."}
+    {"path":"cs/phrases/ktery-dil-zapadne-do-otvoru.mp3","reason":"Czech logic game prompt; recording pending before deployment."},
+    {"path":"sk/phrases/tried-podla-farby.mp3","reason":"Logic game prompt; recording pending before deployment."},
+    {"path":"cs/phrases/trid-podle-barvy.mp3","reason":"Czech logic game prompt; recording pending before deployment."},
+    {"path":"sk/phrases/tried-podla-tvaru.mp3","reason":"Logic game prompt; recording pending before deployment."},
+    {"path":"cs/phrases/trid-podle-tvaru.mp3","reason":"Czech logic game prompt; recording pending before deployment."},
+    {"path":"sk/phrases/pozor-menime-pravidlo.mp3","reason":"Logic game prompt; recording pending before deployment."},
+    {"path":"cs/phrases/pozor-menime-pravidlo.mp3","reason":"Czech logic game prompt; recording pending before deployment."}
   ]
 }

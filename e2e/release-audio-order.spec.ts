@@ -64,6 +64,7 @@ function categoryFor(gameId: GameId): 'letters' | 'syllables' | 'numbers' | 'wor
     case 'ODD_ONE_OUT':
     case 'MATRICES':
     case 'ROTATION':
+    case 'RULE_SWITCH':
       return 'logic';
     case 'MAZE':
     case 'MIRROR':
@@ -73,7 +74,7 @@ function categoryFor(gameId: GameId): 'letters' | 'syllables' | 'numbers' | 'wor
 }
 
 async function chooseWrongAnswer(page: Page, gameId: GameId): Promise<void> {
-  if (gameId === 'COMPARE_QUANTITIES') {
+  if (gameId === 'COMPARE_QUANTITIES' || gameId === 'RULE_SWITCH') {
     const { correctSide } = await readOracle(page);
     expect(correctSide).toBeTruthy();
     await page.locator(`[data-answer-side=${correctSide === 'left' ? 'right' : 'left'}]:visible`).click();

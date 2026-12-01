@@ -484,4 +484,12 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'Hra s priestorovým otáčaním': 'Hra s prostorovým otáčením',
   'Ktorý diel zapadne do otvoru?': 'Který díl zapadne do otvoru?',
   'Dielik {order}': 'Dílek {order}',
+
+  // Logic game: RULE_SWITCH
+  'Hra s prepínaním pravidiel': 'Hra s přepínáním pravidel',
+  'Trieď podľa farby!': 'Třiď podle barvy!',
+  'Trieď podľa tvaru!': 'Třiď podle tvaru!',
+  'Nové pravidlo!': 'Nové pravidlo!',
+  'Farba': 'Barva',
+  'Tvar': 'Tvar',
 };

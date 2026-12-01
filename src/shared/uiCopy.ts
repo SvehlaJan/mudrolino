@@ -98,6 +98,9 @@ const SK_COPY = {
   'game.rotation.title': 'Otoč diel',
   'game.rotation.description': 'Nájdi správne otočený tvar',
 
+  'game.rule-switch.title': 'Zmeň pravidlo!',
+  'game.rule-switch.description': 'Trieď kartičky podľa nového pravidla',
+
   'parent.share.title': 'Odporučiť priateľom',
   'parent.share.description': 'Pošlite odkaz na Mudrolíno ďalším rodičom.',
   'parent.share.message': 'Mudrolíno – hravé učenie písmen, slabík a čísel pre predškolákov.',
@@ -226,6 +229,9 @@ const CS_COPY: Record<UiCopyKey, string> = {
 
   'game.rotation.title': 'Otoč díl',
   'game.rotation.description': 'Najdi správně otočený tvar',
+
+  'game.rule-switch.title': 'Změň pravidlo!',
+  'game.rule-switch.description': 'Třiď kartičky podle nového pravidla',
 
   'parent.share.title': 'Doporučit přátelům',
   'parent.share.description': 'Pošlete odkaz na Mudrolíno dalším rodičům.',

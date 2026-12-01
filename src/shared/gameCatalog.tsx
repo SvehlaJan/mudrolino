@@ -30,7 +30,8 @@ export type GameIconId =
   | 'maze'
   | 'mirror'
   | 'code-path'
-  | 'rotation';
+  | 'rotation'
+  | 'rule-switch';
 export type TactilePreset = 'wood' | 'magnet' | 'felt' | 'picture' | 'counter' | 'tray' | 'balance';
 
 export interface GameCategory {
@@ -297,6 +298,19 @@ export const GAME_DEFINITIONS: GameDefinition[] = [
     settings: ['rotationDifficulty'],
     promptMode: 'visual-and-audio',
     answerLayout: 'grid',
+  },
+  {
+    id: 'RULE_SWITCH',
+    path: '/rule-switch',
+    categoryId: 'logic',
+    order: 8,
+    titleKey: 'game.rule-switch.title',
+    descriptionKey: 'game.rule-switch.description',
+    icon: 'rule-switch',
+    tactilePreset: 'balance',
+    settings: ['ruleSwitchDifficulty'],
+    promptMode: 'visual-and-audio',
+    answerLayout: 'comparison',
   },
 ];
 

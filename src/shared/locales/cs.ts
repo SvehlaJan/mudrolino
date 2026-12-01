@@ -113,6 +113,9 @@ export const AUDIO_PHRASES: Record<AudioPhraseKey, AudioPhrase> = {
   mirrorPrompt:      { text: 'Doplň obrázek jako v zrcadle!',         audioKey: 'dopln-obrazek-jako-v-zrcadle' },
   codePathPrompt:    { text: 'Poskládej šipky, kam má medvídek jít!', audioKey: 'poskladej-sipky-kam-ma-medvidek-jit' },
   rotationPrompt:    { text: 'Který díl zapadne do otvoru?',        audioKey: 'ktery-dil-zapadne-do-otvoru' },
+  ruleSwitchColor:   { text: 'Třiď podle barvy!',                    audioKey: 'trid-podle-barvy' },
+  ruleSwitchShape:   { text: 'Třiď podle tvaru!',                    audioKey: 'trid-podle-tvaru' },
+  ruleSwitchAlert:   { text: 'Pozor, měníme pravidlo!',              audioKey: 'pozor-menime-pravidlo' },
 };
 
 export const PRAISE_ENTRIES: PraiseEntry[] = [

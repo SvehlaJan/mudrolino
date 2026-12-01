@@ -159,7 +159,8 @@ export async function completeCurrentRound(
       await pressAnswerById(page, String(requiredValue(correctSum, 'correctSum')));
       return;
     }
-    case 'COMPARE_QUANTITIES': {
+    case 'COMPARE_QUANTITIES':
+    case 'RULE_SWITCH': {
       const { correctSide } = await readCurrentGameState(page);
       const side = requiredValue(correctSide, 'correctSide');
       const answer = page.locator(`[data-answer-side=${side}]:visible`);

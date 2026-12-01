@@ -31,6 +31,7 @@ const gameGlyphs: Record<GameIconId, React.ReactNode> = {
   mirror: <><path d="M24 5v38" strokeDasharray="3 3" /><path d="M20 12 9 24l11 12Z" fill="currentColor" fillOpacity=".2" /><path d="M28 12 39 24 28 36Z" /></>,
   'code-path': <><rect x="6" y="8" width="14" height="14" rx="4" /><path d="M9 15h8m-3-3 3 3-3 3" /><rect x="28" y="8" width="14" height="14" rx="4" /><path d="M35 11v8m-3-3 3 3 3-3" /><rect x="17" y="27" width="14" height="14" rx="4" fill="currentColor" fillOpacity=".2" /><path d="m21 30 7 4-7 4Z" fill="currentColor" stroke="none" /></>,
   rotation: <><path d="M12 14h10v10h10v10H12Z" fill="currentColor" fillOpacity=".15" /><path d="M36 20a14 14 0 0 0-16-11" /><path d="m24 5-5 4 4 5" /></>,
+  'rule-switch': <><circle cx="13" cy="14" r="7" /><path d="m35 7 7 12H28Z" /><path d="M17 31h14m-4-4 4 4-4 4m-6-4-4 4 4 4" /></>,
 };
 
 export function GameIcon({ icon, className }: { icon: GameIconId; className?: string }) {
