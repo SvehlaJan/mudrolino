@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
 import { getPhraseClip } from '../../shared/contentRegistry';
 import { useContent } from '../../shared/contexts/ContentContext';
@@ -22,6 +23,7 @@ import type { GameRuntimeProps } from '../../shared/gameRuntime';
 import { useT } from '../../shared/hooks/useT';
 import { msg } from '../../shared/i18n';
 import { createSessionSeedOffset } from '../../shared/game/logic/gridUtils';
+import { waitCueDelay } from '../../shared/game/logic/visualCueMotion';
 import { setE2EState } from '../../shared/services/e2eState';
 import { playBumpSound, playChimeSound, playPopSound, playTapSound } from '../../shared/services/gameSfx';
 import type { LogicDifficulty, PraiseEntry } from '../../shared/types';
@@ -167,8 +169,10 @@ export function SequenceGame({ settings, onExit }: GameRuntimeProps) {
 function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; onExit(): void }) {
   const { locale, praiseEntries } = useContent();
   const t = useT();
+  const shouldReduceMotion = Boolean(useReducedMotion());
   const roundIndexRef = useRef(1);
   const evaluatingRef = useRef(false);
+  const cueAbortRef = useRef<AbortController | null>(null);
 
   const [sessionSeed, setSessionSeed] = useState(createSessionSeedOffset);
   const sessionSeedRef = useRef<number | null>(null);
@@ -176,30 +180,47 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
     sessionSeedRef.current = sessionSeed;
   }, [sessionSeed]);
 
+  useEffect(() => {
+    return () => {
+      cueAbortRef.current?.abort();
+    };
+  }, []);
+
   const [round, setRound] = useState<SequenceRound>(() => buildSequenceRound(difficulty, 0, sessionSeed));
   const [board, setBoard] = useState<SequenceBoardState>(() => createSequenceBoard(round));
+  const [previewLockedSlots, setPreviewLockedSlots] = useState<boolean[]>([]);
+  const [wrongSlots, setWrongSlots] = useState<boolean[]>([]);
+  const [waveRoundId, setWaveRoundId] = useState<string | null>(null);
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
 
   const itemsById = useMemo(() => new Map(round.items.map(i => [i.id, i])), [round]);
 
   const startNextRound = useCallback(() => {
+    cueAbortRef.current?.abort();
     evaluatingRef.current = false;
     const idx = roundIndexRef.current;
     roundIndexRef.current += 1;
     const nextRound = buildSequenceRound(difficulty, idx, sessionSeedRef.current ?? sessionSeed);
+    setPreviewLockedSlots([]);
+    setWrongSlots([]);
+    setWaveRoundId(null);
     setRoundPraise(null);
     setRound(nextRound);
     setBoard(createSequenceBoard(nextRound));
   }, [difficulty, sessionSeed]);
 
   const startNewSession = useCallback(() => {
+    cueAbortRef.current?.abort();
     evaluatingRef.current = false;
     roundIndexRef.current = 1;
     const nextSeed = createSessionSeedOffset();
     sessionSeedRef.current = nextSeed;
     setSessionSeed(nextSeed);
     const nextRound = buildSequenceRound(difficulty, 0, nextSeed);
+    setPreviewLockedSlots([]);
+    setWrongSlots([]);
+    setWaveRoundId(null);
     setRoundPraise(null);
     setCompletionPraise(pickPraise(praiseEntries));
     setRound(nextRound);
@@ -248,11 +269,19 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
       if (nextBoard.slots.some(s => s === null) || evaluatingRef.current) return;
 
       evaluatingRef.current = true;
+      cueAbortRef.current?.abort();
+      const controller = new AbortController();
+      cueAbortRef.current = controller;
       try {
         const res = evaluateSequenceBoard(nextBoard);
         if (res.status === 'solved') {
-          playChimeSound();
+          setWrongSlots([]);
           setBoard(res.board);
+          setWaveRoundId(round.id);
+          const waited = await waitCueDelay(420, shouldReduceMotion, controller.signal);
+          if (!waited || controller.signal.aborted) return;
+
+          playChimeSound();
           const praise = pickPraise(praiseEntries);
           setRoundPraise(praise);
           await resolveAnswer({
@@ -266,6 +295,15 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
 
         if (res.status === 'partial-retry') {
           playBumpSound();
+          if (!shouldReduceMotion) {
+            const wrongMask = nextBoard.slots.map((_, idx) => !(res.board.lockedSlots[idx] ?? false));
+            setPreviewLockedSlots(res.board.lockedSlots);
+            setWrongSlots(wrongMask);
+            const waited = await waitCueDelay(420, false, controller.signal);
+            if (!waited || controller.signal.aborted) return;
+          }
+          setPreviewLockedSlots([]);
+          setWrongSlots([]);
           setBoard(res.board);
           await resolveAnswer({
             answerId: 'sequence-partial',
@@ -277,7 +315,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
         evaluatingRef.current = false;
       }
     },
-    [locale, praiseEntries, resolveAnswer],
+    [locale, praiseEntries, resolveAnswer, round.id, shouldReduceMotion],
   );
 
   const handlePlaceTile = useCallback(
@@ -370,6 +408,9 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
           {board.slots.map((tileId, idx) => {
             const item = tileId ? itemsById.get(tileId) : undefined;
             const locked = board.lockedSlots[idx] ?? false;
+            const visuallyLocked = locked || (previewLockedSlots[idx] ?? false);
+            const isWrongSlot = wrongSlots[idx] ?? false;
+            const isWaving = waveRoundId === round.id;
             const slotState = item
               ? 'filled'
               : idx === firstEmptyIdx
@@ -377,15 +418,23 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                 : 'pending';
             return (
               <InsetSlot
-                key={idx}
+                key={`${idx}-${isWaving ? 'wave' : visuallyLocked ? 'locked' : isWrongSlot ? 'wrong' : 'open'}`}
                 label={t('Miesto {position}', { position: idx + 1 })}
                 state={slotState}
                 data-sequence-slot={idx}
                 data-slot-locked={locked ? 'true' : undefined}
-                onClick={item && !locked ? () => handleReturnSlot(idx) : undefined}
+                data-slot-wrong={isWrongSlot ? 'true' : undefined}
+                style={
+                  isWaving
+                    ? ({ '--cue-delay': `${idx * 95}ms` } as React.CSSProperties)
+                    : undefined
+                }
+                onClick={item && !visuallyLocked && !isWrongSlot ? () => handleReturnSlot(idx) : undefined}
                 className={cn(
-                  item && !locked && 'cursor-pointer hover:bg-selected-surface/50',
-                  locked && 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-400/70',
+                  item && !visuallyLocked && !isWrongSlot && 'cursor-pointer hover:bg-selected-surface/50',
+                  visuallyLocked && !isWaving && 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-400/70 motion-safe:animate-cue-pop',
+                  isWrongSlot && 'border-red-500 bg-red-50 ring-2 ring-red-400/80 motion-safe:animate-shake',
+                  isWaving && 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-400/70 motion-safe:animate-cue-wave',
                 )}
               >
                 {item ? <SequenceItemVisual item={item} compact /> : undefined}

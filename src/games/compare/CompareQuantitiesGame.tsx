@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import type { AudioClip, NumberItem, PraiseEntry, SuccessSpec } from '../../shared/types';
 import type { GameRuntimeProps } from '../../shared/gameRuntime';
 import { useContent } from '../../shared/contexts/ContentContext';
@@ -14,6 +15,8 @@ import { setE2EState } from '../../shared/services/e2eState';
 import { getUiCopy } from '../../shared/uiCopy';
 import { useT } from '../../shared/hooks/useT';
 import { msg } from '../../shared/i18n';
+import { cn } from '../../shared/ui';
+import { waitCueDelay } from '../../shared/game/logic/visualCueMotion';
 import {
   BalancePlayfield,
   GamePrompt,
@@ -56,8 +59,11 @@ interface ComparePlayfieldProps {
 function ComparePlayfield({ availableItems, mode, onExit }: ComparePlayfieldProps) {
   const { locale, praiseEntries } = useContent();
   const t = useT();
+  const shouldReduceMotion = Boolean(useReducedMotion());
   const isEmpty = availableItems.length < 2;
   const lastPairKeyRef = useRef<string | null>(null);
+  const answerLockRef = useRef(false);
+  const cueAbortRef = useRef<AbortController | null>(null);
   const [round, setRound] = useState<RoundState | null>(() => {
     if (availableItems.length < 2) return null;
     const comparison = createComparisonRound(availableItems);
@@ -65,13 +71,23 @@ function ComparePlayfield({ availableItems, mode, onExit }: ComparePlayfieldProp
   });
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [wrongSide, setWrongSide] = useState<ComparisonSide | null>(null);
+  const [tiltedSide, setTiltedSide] = useState<ComparisonSide | null>(null);
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
+
+  useEffect(() => {
+    return () => {
+      cueAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (round) lastPairKeyRef.current = pairKey(round.left.value, round.right.value);
   }, [round]);
 
   const startNewRound = useCallback(() => {
+    cueAbortRef.current?.abort();
+    answerLockRef.current = false;
+    setTiltedSide(null);
     if (availableItems.length < 2) return;
     let comparison = createComparisonRound(availableItems);
     for (let attempt = 0; attempt < 9 && pairKey(comparison.left.value, comparison.right.value) === lastPairKeyRef.current; attempt += 1) {
@@ -129,32 +145,44 @@ function ComparePlayfield({ availableItems, mode, onExit }: ComparePlayfieldProp
   }, [round, state, wrongSide]);
 
   const chooseSide = useCallback(async (side: ComparisonSide) => {
-    if (!round || !canAnswer) return;
-    const item = round[side];
-    if (side === round.correctSide) {
-      const praise = pickPraise(praiseEntries);
-      setRoundPraise(praise);
-      const other = round[side === 'left' ? 'right' : 'left'];
-      const successSpec: SuccessSpec = {
-        echoLine: formatComparison(locale, item.value, other.value),
-        audioSpec: { clips: [getComparisonAudioClip(locale, item.value, other.value)] },
-      };
+    if (!round || !canAnswer || answerLockRef.current) return;
+    answerLockRef.current = true;
+    try {
+      const item = round[side];
+      if (side === round.correctSide) {
+        cueAbortRef.current?.abort();
+        const controller = new AbortController();
+        cueAbortRef.current = controller;
+        setTiltedSide(side);
+        const waited = await waitCueDelay(400, shouldReduceMotion, controller.signal);
+        if (!waited || controller.signal.aborted) return;
+
+        const praise = pickPraise(praiseEntries);
+        setRoundPraise(praise);
+        const other = round[side === 'left' ? 'right' : 'left'];
+        const successSpec: SuccessSpec = {
+          echoLine: formatComparison(locale, item.value, other.value),
+          audioSpec: { clips: [getComparisonAudioClip(locale, item.value, other.value)] },
+        };
+        await resolveAnswer({
+          answerId: side,
+          outcome: 'correct',
+          selectionAudio: getItemAnnouncementAudio(locale, 'numbers', item.audioKey, String(item.value)),
+          verdictAudio: getSuccessOverlayAudioSpec(locale, praise, successSpec),
+        });
+        return;
+      }
+
+      setWrongSide(side);
       await resolveAnswer({
         answerId: side,
-        outcome: 'correct',
-        selectionAudio: getItemAnnouncementAudio(locale, 'numbers', item.audioKey, String(item.value)),
-        verdictAudio: getSuccessOverlayAudioSpec(locale, praise, successSpec),
+        outcome: 'wrong',
+        selectionAudio: getWrongAnswerAudio(locale, 'numbers', item.audioKey, String(item.value)),
       });
-      return;
+    } finally {
+      answerLockRef.current = false;
     }
-
-    setWrongSide(side);
-    await resolveAnswer({
-      answerId: side,
-      outcome: 'wrong',
-      selectionAudio: getWrongAnswerAudio(locale, 'numbers', item.audioKey, String(item.value)),
-    });
-  }, [canAnswer, locale, praiseEntries, resolveAnswer, round]);
+  }, [canAnswer, locale, praiseEntries, resolveAnswer, round, shouldReduceMotion]);
 
   const handleReplay = useCallback(() => {
     void replayPrompt({ clips: [getPhraseClip(locale, 'whereIsMore')] });
@@ -205,16 +233,41 @@ function ComparePlayfield({ availableItems, mode, onExit }: ComparePlayfieldProp
       completion={completion}
     >
       {round && (
-        <BalancePlayfield
-          leftLabel={leftLabel}
-          rightLabel={rightLabel}
-          onChoose={side => void chooseSide(side)}
-          disabled={!canAnswer}
-          leftState={getAnswerPieceState(state, 'left')}
-          rightState={getAnswerPieceState(state, 'right')}
-          left={<QuantityTray count={round.left.value} emoji={round.emoji} mode={mode} arrangement="scattered" label={leftLabel} className="h-full min-h-0 w-full" />}
-          right={<QuantityTray count={round.right.value} emoji={round.emoji} mode={mode} arrangement="scattered" label={rightLabel} className="h-full min-h-0 w-full" />}
-        />
+        <div
+          data-testid="compare-scale"
+          data-compare-tilt={tiltedSide ?? 'none'}
+          className="flex min-h-0 w-full flex-1 flex-col items-center justify-center"
+        >
+          <BalancePlayfield
+            leftLabel={leftLabel}
+            rightLabel={rightLabel}
+            onChoose={side => void chooseSide(side)}
+            disabled={!canAnswer || tiltedSide !== null}
+            leftState={getAnswerPieceState(state, 'left')}
+            rightState={getAnswerPieceState(state, 'right')}
+            className={cn(
+              'w-full transition-transform duration-300 ease-out',
+              tiltedSide === 'left' && 'motion-safe:-rotate-2',
+              tiltedSide === 'right' && 'motion-safe:rotate-2',
+            )}
+            leftButtonProps={{
+              className: cn(
+                'transition-all duration-300',
+                tiltedSide === 'left' && 'border-emerald-500 bg-emerald-50 motion-safe:translate-y-1.5 motion-safe:scale-[1.02]',
+                tiltedSide === 'right' && 'opacity-80 motion-safe:-translate-y-1.5',
+              ),
+            }}
+            rightButtonProps={{
+              className: cn(
+                'transition-all duration-300',
+                tiltedSide === 'right' && 'border-emerald-500 bg-emerald-50 motion-safe:translate-y-1.5 motion-safe:scale-[1.02]',
+                tiltedSide === 'left' && 'opacity-80 motion-safe:-translate-y-1.5',
+              ),
+            }}
+            left={<QuantityTray count={round.left.value} emoji={round.emoji} mode={mode} arrangement="scattered" label={leftLabel} className="h-full min-h-0 w-full" />}
+            right={<QuantityTray count={round.right.value} emoji={round.emoji} mode={mode} arrangement="scattered" label={rightLabel} className="h-full min-h-0 w-full" />}
+          />
+        </div>
       )}
     </GameShell>
   );

@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
 import { getPhraseClip } from '../../shared/contentRegistry';
 import { useContent } from '../../shared/contexts/ContentContext';
@@ -18,6 +19,7 @@ import {
   type GridDir,
   type GridPos,
 } from '../../shared/game/logic/gridUtils';
+import { flyVisualClone } from '../../shared/game/logic/visualCueMotion';
 import { PlayTray } from '../../shared/game/materials/PlayTray';
 import { TactilePiece } from '../../shared/game/materials/TactilePiece';
 import { useGameSession } from '../../shared/game/useGameSession';
@@ -73,9 +75,11 @@ export function MazeGame({ settings, onExit }: GameRuntimeProps) {
 function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; onExit(): void }) {
   const { locale, praiseEntries } = useContent();
   const t = useT();
+  const shouldReduceMotion = Boolean(useReducedMotion());
   const roundIndexRef = useRef(1);
   const bumpTimerRef = useRef<number | null>(null);
   const completingRef = useRef(false);
+  const cueAbortRef = useRef<AbortController | null>(null);
 
   const [playState, setPlayState] = useState<MazePlayState>(() =>
     createMazePlayState(difficulty, 0, createSessionSeedOffset()),
@@ -83,7 +87,14 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
 
+  useEffect(() => {
+    return () => {
+      cueAbortRef.current?.abort();
+    };
+  }, []);
+
   const startNextRound = useCallback(() => {
+    cueAbortRef.current?.abort();
     completingRef.current = false;
     const nextIdx = roundIndexRef.current;
     roundIndexRef.current += 1;
@@ -92,6 +103,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
   }, [difficulty]);
 
   const startNewSession = useCallback(() => {
+    cueAbortRef.current?.abort();
     completingRef.current = false;
     roundIndexRef.current = 1;
     setRoundPraise(null);
@@ -186,6 +198,30 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
     }, 240);
   }, []);
 
+  const triggerKeyUnlockFlight = useCallback(() => {
+    if (shouldReduceMotion || typeof document === 'undefined') return;
+    cueAbortRef.current?.abort();
+    const controller = new AbortController();
+    cueAbortRef.current = controller;
+    const keyEl = document.querySelector<HTMLElement>('[data-testid="maze-key"]');
+    const gateEl = document.querySelector<HTMLElement>('[data-testid="maze-gate"]');
+    if (!keyEl || !gateEl) return;
+    const keyNode = document.createElement('span');
+    keyNode.textContent = '🗝️';
+    keyNode.style.fontSize = '1.5rem';
+    keyNode.style.lineHeight = '1';
+    void flyVisualClone({
+      sourceEl: keyEl,
+      targetEl: gateEl,
+      contentNode: keyNode,
+      badgeSizePx: 32,
+      reducedMotion: false,
+      durationMs: 440,
+      arcLiftPx: 24,
+      signal: controller.signal,
+    });
+  }, [shouldReduceMotion]);
+
   const stepDirection = useCallback(
     (dir: GridDir) => {
       if (!canAnswer || completingRef.current) return;
@@ -196,6 +232,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
       }
       if (result.pickedKey) {
         playChimeSound();
+        triggerKeyUnlockFlight();
       } else {
         playStepSound();
       }
@@ -215,7 +252,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
         void completeMaze();
       }
     },
-    [canAnswer, completeMaze, hasKey, playerPos, puzzle, triggerBump],
+    [canAnswer, completeMaze, hasKey, playerPos, puzzle, triggerBump, triggerKeyUnlockFlight],
   );
 
   const handleGridMoveTo = useCallback(
@@ -236,6 +273,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
       }
       if (lineResult.pickedKey) {
         playChimeSound();
+        triggerKeyUnlockFlight();
       } else {
         playStepSound();
       }
@@ -258,7 +296,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
         void completeMaze();
       }
     },
-    [canAnswer, completeMaze, hasKey, playerPos, puzzle, stepDirection, triggerBump],
+    [canAnswer, completeMaze, hasKey, playerPos, puzzle, stepDirection, triggerBump, triggerKeyUnlockFlight],
   );
 
   const handleKeyDown = useCallback(
@@ -298,6 +336,10 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
 
   const wallSet = new Set(puzzle.walls.map(w => `${w.r},${w.c}`));
   const hintSet = new Set(hintPath.map(h => `${h.r},${h.c}`));
+  const hintIndexMap = useMemo(
+    () => new Map(hintPath.map((h, idx) => [`${h.r},${h.c}`, idx])),
+    [hintPath],
+  );
 
   const dirLabels: Record<GridDir, string> = {
     up: t('Hore'),
@@ -389,7 +431,15 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
                     : 'text-[clamp(0.75rem,2.3vw,1.1rem)] [@media(max-height:480px)]:text-xs';
 
               if (isPlayer) {
-                return <span className={cn('leading-none select-none', iconSize)} aria-hidden="true">🐻</span>;
+                return (
+                  <span
+                    key={`bear-${pos.r}-${pos.c}`}
+                    className={cn('leading-none select-none motion-safe:animate-toggle-pop', iconSize)}
+                    aria-hidden="true"
+                  >
+                    🐻
+                  </span>
+                );
               }
               if (isGoal) {
                 return <span className={cn('leading-none select-none', iconSize)} aria-hidden="true">🍓</span>;
@@ -399,13 +449,28 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
               }
               if (isGate) {
                 return (
-                  <span className={cn('leading-none select-none', iconSize)} aria-hidden="true">
+                  <span
+                    key={hasKey ? 'gate-open' : 'gate-locked'}
+                    className={cn(
+                      'leading-none select-none',
+                      hasKey && 'motion-safe:animate-cue-pop',
+                      iconSize,
+                    )}
+                    aria-hidden="true"
+                  >
                     {hasKey ? '✨' : '🔒'}
                   </span>
                 );
               }
-              if (hintSet.has(`${pos.r},${pos.c}`)) {
-                return <span className="h-2.5 w-2.5 rounded-full bg-focus/70" aria-hidden="true" />;
+              const hintIdx = hintIndexMap.get(`${pos.r},${pos.c}`);
+              if (hintIdx !== undefined) {
+                return (
+                  <span
+                    style={{ '--cue-delay': `${hintIdx * 110}ms` } as React.CSSProperties}
+                    className="h-2.5 w-2.5 rounded-full bg-focus/80 motion-safe:animate-cue-wave"
+                    aria-hidden="true"
+                  />
+                );
               }
               return null;
             }}

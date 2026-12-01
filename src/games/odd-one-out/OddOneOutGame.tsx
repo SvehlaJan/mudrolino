@@ -3,13 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import type { GameRuntimeProps } from '../../shared/gameRuntime';
 import { getPhraseClip } from '../../shared/contentRegistry';
 import { ChoicePuzzleGame } from '../../shared/game/logic/ChoicePuzzleGame';
 import type { ChoiceHintState } from '../../shared/game/logic/logicHint';
 import { formatLogicTokenLabel } from '../../shared/game/logic/logicPalette';
 import { LogicShapeToken } from '../../shared/game/logic/logicShapes';
+import { waitCueDelay } from '../../shared/game/logic/visualCueMotion';
 import { useT } from '../../shared/hooks/useT';
 import { msg } from '../../shared/i18n';
 import { cn } from '../../shared/ui';
@@ -19,11 +21,34 @@ const INSTRUCTION = msg('Ktorý obrázok sem nepatrí?');
 
 export function OddOneOutGame({ settings, onExit }: GameRuntimeProps) {
   const t = useT();
+  const shouldReduceMotion = Boolean(useReducedMotion());
+  const abortRef = useRef<AbortController | null>(null);
+  const [celebrateRound, setCelebrateRound] = useState<OddOneOutRound | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const buildRound = useCallback(
     (roundIndex: number, difficulty: GameRuntimeProps['settings']['oddOneOutDifficulty']) =>
       buildOddOneOutRound(difficulty, roundIndex),
     [],
+  );
+
+  const handleBeforeCorrectResolve = useCallback(
+    async (round: OddOneOutRound) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setCelebrateRound(round);
+      if (shouldReduceMotion) return true;
+      const waited = await waitCueDelay(380, false, controller.signal);
+      return waited && !controller.signal.aborted;
+    },
+    [shouldReduceMotion],
   );
 
   const renderPromptVisual = useCallback(
@@ -32,7 +57,7 @@ export function OddOneOutGame({ settings, onExit }: GameRuntimeProps) {
       return (
         <div
           data-testid="odd-one-out-trait-cue"
-          className="inline-flex items-center gap-2 rounded-2xl border-2 border-focus/40 bg-selected-surface px-4 py-1.5 text-sm font-black text-text-main shadow-sm"
+          className="inline-flex items-center gap-2 rounded-2xl border-2 border-focus/40 bg-selected-surface px-4 py-1.5 text-sm font-black text-text-main shadow-sm motion-safe:animate-cue-pop"
         >
           {round.traitCue.token ? (
             <LogicShapeToken token={round.traitCue.token} className="h-7 w-7" />
@@ -51,13 +76,20 @@ export function OddOneOutGame({ settings, onExit }: GameRuntimeProps) {
   const renderOption = useCallback(
     (item: OddOneOutItem, round: OddOneOutRound, hint: ChoiceHintState) => {
       const inGroup = round.groupIds.includes(item.id);
-      const showGroupRing = hint.hintLevel >= 1 && inGroup;
+      const isCelebrating = celebrateRound === round;
+      const isOddCelebrate = isCelebrating && item.id === round.oddId;
+      const showGroupBond = isCelebrating && inGroup;
+      const showGroupRing = (hint.hintLevel >= 1 && inGroup) || showGroupBond;
       return (
         <div
           data-group-hint={showGroupRing ? 'true' : undefined}
+          data-group-bond={showGroupBond ? 'true' : undefined}
+          data-odd-celebrate={isOddCelebrate ? 'true' : undefined}
           className={cn(
-            'flex h-full w-full items-center justify-center rounded-[18px] transition-all',
-            showGroupRing && 'ring-3 ring-focus/70 bg-selected-surface/40',
+            'flex h-full w-full items-center justify-center rounded-[18px] transition-all duration-200',
+            showGroupRing && 'ring-3 ring-focus/75 bg-selected-surface/45',
+            showGroupBond && 'scale-[0.97]',
+            isOddCelebrate && 'ring-4 ring-emerald-500 bg-emerald-50 motion-safe:animate-cue-pop',
           )}
         >
           {item.kind === 'emoji' ? (
@@ -73,7 +105,7 @@ export function OddOneOutGame({ settings, onExit }: GameRuntimeProps) {
         </div>
       );
     },
-    [],
+    [celebrateRound],
   );
 
   return (
@@ -91,6 +123,7 @@ export function OddOneOutGame({ settings, onExit }: GameRuntimeProps) {
       renderPromptVisual={renderPromptVisual}
       renderOption={renderOption}
       getPromptAudio={(_round, locale) => ({ clips: [getPhraseClip(locale, 'oddOneOut')] })}
+      onBeforeCorrectResolve={handleBeforeCorrectResolve}
       onExit={onExit}
     />
   );

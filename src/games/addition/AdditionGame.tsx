@@ -1,6 +1,7 @@
 /** @license SPDX-License-Identifier: Apache-2.0 */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import type { FailureSpec, NumberItem, PraiseEntry, SuccessSpec } from '../../shared/types';
 import type { GameRuntimeProps } from '../../shared/gameRuntime';
 import { useContent } from '../../shared/contexts/ContentContext';
@@ -12,6 +13,8 @@ import { additionRangeForcesNumerals } from '../../shared/settings/settingsRegis
 import { getUiCopy } from '../../shared/uiCopy';
 import { useT } from '../../shared/hooks/useT';
 import { msg } from '../../shared/i18n';
+import { cn } from '../../shared/ui';
+import { waitCueDelay } from '../../shared/game/logic/visualCueMotion';
 import { AnswerGroup, GamePrompt, GameShell, PlayTray, QuantityTray, TactilePiece, getAnswerPieceState, useGameSession, useGameSessionAudio, type GameShellCompletion, type GameShellFeedback } from '../../shared/game';
 import { buildAnswerOptions, createAdditionProblem, pairKey } from './additionLogic';
 
@@ -53,12 +56,27 @@ interface AdditionPlayfieldProps { sumRange: 5 | 10 | 20 | 100; representation: 
 function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfieldProps) {
   const { locale, praiseEntries } = useContent();
   const t = useT();
+  const shouldReduceMotion = Boolean(useReducedMotion());
   const effectiveRepresentation = additionRangeForcesNumerals(sumRange) ? 'numerals' : representation;
   const lastPairKeyRef = useRef<string | null>(null);
+  const cueAbortRef = useRef<AbortController | null>(null);
   const [round, setRound] = useState<AdditionRound>(() => createRound(sumRange, lastPairKeyRef));
+  const [merging, setMerging] = useState(false);
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [completionPraise, setCompletionPraise] = useState(() => pickPraise(praiseEntries));
-  const startNewRound = useCallback(() => { setRound(createRound(sumRange, lastPairKeyRef)); setRoundPraise(null); }, [sumRange]);
+
+  useEffect(() => {
+    return () => {
+      cueAbortRef.current?.abort();
+    };
+  }, []);
+
+  const startNewRound = useCallback(() => {
+    cueAbortRef.current?.abort();
+    setMerging(false);
+    setRound(createRound(sumRange, lastPairKeyRef));
+    setRoundPraise(null);
+  }, [sumRange]);
   const startNewSession = useCallback(() => { lastPairKeyRef.current = null; setCompletionPraise(pickPraise(praiseEntries)); startNewRound(); }, [praiseEntries, startNewRound]);
   const session = useGameSession({ maxRounds: MAX_ROUNDS, maxAttempts: MAX_ATTEMPTS, onNextRound: startNewRound, onPlayAgain: startNewSession });
   const { state, canAnswer, replaying, replayPrompt, resolveAnswer, continueAfterFeedback, playAgain } = session;
@@ -78,6 +96,13 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
     try {
       const answerId = String(option.value);
       if (option.value === round.sum.value) {
+        cueAbortRef.current?.abort();
+        const controller = new AbortController();
+        cueAbortRef.current = controller;
+        setMerging(true);
+        const waited = await waitCueDelay(400, shouldReduceMotion, controller.signal);
+        if (!waited || controller.signal.aborted) return;
+
         const praise = pickPraise(praiseEntries);
         setRoundPraise(praise);
         await resolveAnswer({ answerId, outcome: 'correct', selectionAudio: getItemAnnouncementAudio(locale, 'numbers', option.audioKey, String(option.value)), verdictAudio: getSuccessOverlayAudioSpec(locale, praise, getSuccessSpec(locale, round)) });
@@ -86,7 +111,7 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
       const exhausted = state.maxAttempts !== null && state.wrongAttempts + 1 >= state.maxAttempts;
       await resolveAnswer({ answerId, outcome: 'wrong', selectionAudio: getWrongAnswerAudio(locale, 'numbers', option.audioKey, String(option.value)), verdictAudio: exhausted ? getFailureSpec(locale, round).audioSpec : undefined });
     } finally { answerLockRef.current = false; }
-  }, [canAnswer, locale, praiseEntries, resolveAnswer, round, state.maxAttempts, state.wrongAttempts]);
+  }, [canAnswer, locale, praiseEntries, resolveAnswer, round, shouldReduceMotion, state.maxAttempts, state.wrongAttempts]);
   const handleReplay = useCallback(() => { void replayPrompt({ clips: [getPhraseClip(locale, 'howManyTogether')] }); }, [locale, replayPrompt]);
   const feedback: GameShellFeedback | null = state.feedback === 'success'
     ? { kind: 'success', title: roundPraise?.text ?? getUiCopy(locale, 'game.successTitle'), detail: getSuccessSpec(locale, round).echoLine, emoji: roundPraise?.emoji, onContinue: continueAfterFeedback }
@@ -101,13 +126,48 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
   return (
     <GameShell gameId="ADDITION" state={state} onBack={onExit} prompt={<GamePrompt instruction={t(INSTRUCTION)} replaying={replaying} onReplay={handleReplay} />} feedback={feedback} completion={completion}>
       <div className="flex min-h-0 flex-1 flex-col gap-2 [@media(max-height:480px)]:gap-1">
-        <section data-testid="addition-equation" aria-label={equationLabel} className="flex h-[min(29vh,168px)] min-h-[92px] shrink-0 items-stretch justify-center gap-2 rounded-[28px] border border-shadow/15 bg-bg-light/35 p-2 [@media(max-height:480px)]:min-h-[76px] [@media(max-height:480px)]:p-1">
-          <QuantityTray count={round.a.value} emoji={round.emoji} mode={effectiveRepresentation} label={t('Prvý sčítanec: {count} predmetov', { count: round.a.value })} className="min-w-0 flex-1 rounded-2xl bg-white/60" />
-          <span data-testid="addition-plus" aria-hidden="true" className="grid shrink-0 place-items-center font-spline text-3xl font-black text-text-main/60 sm:text-5xl">+</span>
-          <QuantityTray count={round.b.value} emoji={round.emoji} mode={effectiveRepresentation} label={t('Druhý sčítanec: {count} predmetov', { count: round.b.value })} className="min-w-0 flex-1 rounded-2xl bg-white/60" />
+        <section
+          data-testid="addition-equation"
+          data-addition-merging={merging ? 'true' : 'false'}
+          aria-label={equationLabel}
+          className={cn(
+            'flex h-[min(29vh,168px)] min-h-[92px] shrink-0 items-stretch justify-center gap-2 overflow-hidden rounded-[28px] border bg-bg-light/35 p-2 transition-colors duration-300 [@media(max-height:480px)]:min-h-[76px] [@media(max-height:480px)]:p-1',
+            merging ? 'border-emerald-400 bg-emerald-50/75' : 'border-shadow/15',
+          )}
+        >
+          <QuantityTray
+            count={round.a.value}
+            emoji={round.emoji}
+            mode={effectiveRepresentation}
+            label={t('Prvý sčítanec: {count} predmetov', { count: round.a.value })}
+            className={cn(
+              'min-w-0 flex-1 rounded-2xl bg-white/60 transition-transform duration-300 ease-out',
+              merging && 'motion-safe:translate-x-2.5 sm:motion-safe:translate-x-4',
+            )}
+          />
+          <span
+            data-testid="addition-plus"
+            aria-hidden="true"
+            className={cn(
+              'grid shrink-0 place-items-center font-spline text-3xl font-black transition-all duration-300 sm:text-5xl',
+              merging ? 'scale-125 text-emerald-600' : 'text-text-main/60',
+            )}
+          >
+            +
+          </span>
+          <QuantityTray
+            count={round.b.value}
+            emoji={round.emoji}
+            mode={effectiveRepresentation}
+            label={t('Druhý sčítanec: {count} predmetov', { count: round.b.value })}
+            className={cn(
+              'min-w-0 flex-1 rounded-2xl bg-white/60 transition-transform duration-300 ease-out',
+              merging && 'motion-safe:-translate-x-2.5 sm:motion-safe:-translate-x-4',
+            )}
+          />
         </section>
         <PlayTray label={t('Odpovede')} density="compact" sizing="content">
-          <AnswerGroup label={t(ANSWER_GROUP_LABEL)} disabled={!canAnswer} orientation="horizontal" choiceLayout="tiles">
+          <AnswerGroup label={t(ANSWER_GROUP_LABEL)} disabled={!canAnswer || merging} orientation="horizontal" choiceLayout="tiles">
             {round.options.map(option => {
               const answerId = String(option.value);
               return <TactilePiece key={answerId} as="button" material="wood" visualRole="answer" label={answerId} data-answer-id={answerId} state={getAnswerPieceState(state, answerId)} onPress={() => void chooseAnswer(option)}><span className="font-spline text-[clamp(1.5rem,calc(var(--tile-size)*0.55),4rem)] leading-none">{option.value}</span></TactilePiece>;

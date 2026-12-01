@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
 import { getPhraseClip } from '../../shared/contentRegistry';
 import { useContent } from '../../shared/contexts/ContentContext';
@@ -14,6 +15,7 @@ import { createSessionSeedOffset } from '../../shared/game/logic/gridUtils';
 import { applyChoiceMiss, createChoiceHintState, type ChoiceHintState } from '../../shared/game/logic/logicHint';
 import { formatLogicTokenLabel } from '../../shared/game/logic/logicPalette';
 import { LogicShapeToken } from '../../shared/game/logic/logicShapes';
+import { flyVisualClone, waitCueDelay } from '../../shared/game/logic/visualCueMotion';
 import { BalancePlayfield } from '../../shared/game/materials/BalancePlayfield';
 import { PlayTray } from '../../shared/game/materials/PlayTray';
 import { getAnswerPieceState } from '../../shared/game/pieceState';
@@ -52,24 +54,40 @@ export function RuleSwitchGame({ settings, onExit }: GameRuntimeProps) {
 function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; onExit(): void }) {
   const { locale, praiseEntries } = useContent();
   const t = useT();
+  const shouldReduceMotion = Boolean(useReducedMotion());
   const answerLockRef = useRef(false);
+  const cueAbortRef = useRef<AbortController | null>(null);
 
   const [sessionIndex, setSessionIndex] = useState(createSessionSeedOffset);
   const [roundIndex, setRoundIndex] = useState(0);
   const [hint, setHint] = useState<ChoiceHintState>(() => createChoiceHintState());
+  const [stimulusFlying, setStimulusFlying] = useState(false);
+  const [matchedSide, setMatchedSide] = useState<'left' | 'right' | null>(null);
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
+
+  useEffect(() => {
+    return () => {
+      cueAbortRef.current?.abort();
+    };
+  }, []);
 
   const rounds = useMemo(() => buildRuleSwitchSessionRounds(difficulty, sessionIndex), [difficulty, sessionIndex]);
   const round = rounds[Math.min(roundIndex, rounds.length - 1)]!;
 
   const startNextRound = useCallback(() => {
+    cueAbortRef.current?.abort();
+    setStimulusFlying(false);
+    setMatchedSide(null);
     setRoundPraise(null);
     setHint(createChoiceHintState());
     setRoundIndex(prev => prev + 1);
   }, []);
 
   const startNewSession = useCallback(() => {
+    cueAbortRef.current?.abort();
+    setStimulusFlying(false);
+    setMatchedSide(null);
     setRoundPraise(null);
     setHint(createChoiceHintState());
     setRoundIndex(0);
@@ -125,6 +143,32 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
       try {
         if (side === round.correctSide) {
           playTapSound();
+          cueAbortRef.current?.abort();
+          const controller = new AbortController();
+          cueAbortRef.current = controller;
+
+          if (!shouldReduceMotion && typeof document !== 'undefined') {
+            const sourceEl = document.querySelector<HTMLElement>('[data-testid="rule-switch-stimulus"]');
+            const targetEl = document.querySelector<HTMLElement>(`[data-answer-side="${side}"]`);
+            if (sourceEl && targetEl) {
+              setStimulusFlying(true);
+              const completed = await flyVisualClone({
+                sourceEl,
+                targetEl,
+                reducedMotion: false,
+                durationMs: 360,
+                arcLiftPx: 14,
+                signal: controller.signal,
+              });
+              setStimulusFlying(false);
+              if (!completed || controller.signal.aborted) return;
+            }
+          }
+
+          setMatchedSide(side);
+          const waited = await waitCueDelay(180, shouldReduceMotion, controller.signal);
+          if (!waited || controller.signal.aborted) return;
+
           playChimeSound();
           const praise = pickPraise(praiseEntries);
           setRoundPraise(praise);
@@ -147,7 +191,7 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
         answerLockRef.current = false;
       }
     },
-    [canAnswer, hint.eliminatedIds, locale, praiseEntries, resolveAnswer, round.correctSide],
+    [canAnswer, hint.eliminatedIds, locale, praiseEntries, resolveAnswer, round.correctSide, shouldReduceMotion],
   );
 
   const instruction = round.activeRule === 'color' ? t(COLOR_RULE_TEXT) : t(SHAPE_RULE_TEXT);
@@ -179,11 +223,14 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
 
   const renderTrayCard = (token: typeof round.leftTray, side: 'left' | 'right') => {
     const isSpotlight = hint.spotlightCorrect && round.correctSide === side;
+    const isMatched = matchedSide === side;
     return (
       <div
+        data-rule-matched={isMatched ? 'true' : undefined}
         className={cn(
-          'flex h-full w-full flex-col items-center justify-center gap-1 rounded-2xl p-1',
-          isSpotlight && 'ring-4 ring-accent-orange motion-safe:animate-pulse',
+          'flex h-full w-full flex-col items-center justify-center gap-1 rounded-2xl p-1 transition-all',
+          isSpotlight && !isMatched && 'ring-4 ring-accent-orange motion-safe:animate-pulse',
+          isMatched && 'ring-4 ring-emerald-500 bg-emerald-50 motion-safe:animate-cue-pop',
         )}
       >
         <LogicShapeToken token={token} className="h-[68%] w-[68%]" />
@@ -211,13 +258,14 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
           visual={
             <div className="flex flex-wrap items-center justify-center gap-3 [@media(max-height:480px)]:gap-2">
               <div
+                key={round.isSwitchRound ? `${round.id}-switch` : round.activeRule}
                 data-testid="rule-switch-banner"
                 data-active-rule={round.activeRule}
                 data-switch-round={round.isSwitchRound ? 'true' : 'false'}
                 className={cn(
                   'inline-flex items-center gap-2 rounded-2xl border-2 px-3 py-1.5 text-sm font-black shadow-sm [@media(max-height:480px)]:px-2.5 [@media(max-height:480px)]:py-1',
                   round.isSwitchRound
-                    ? 'border-amber-500 bg-amber-100 text-amber-950 motion-safe:animate-pulse'
+                    ? 'border-amber-500 bg-amber-100 text-amber-950 motion-safe:animate-cue-flip'
                     : 'border-focus/40 bg-selected-surface text-text-main',
                 )}
               >
@@ -235,7 +283,10 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
               <div
                 data-testid="rule-switch-stimulus"
                 aria-label={formatLogicTokenLabel(round.stimulus, t)}
-                className="flex h-18 w-18 items-center justify-center rounded-2xl border-2 border-border-subtle bg-white p-2 shadow-sm sm:h-22 sm:w-22 [@media(max-height:480px)]:h-13 [@media(max-height:480px)]:w-13"
+                className={cn(
+                  'flex h-18 w-18 items-center justify-center rounded-2xl border-2 border-border-subtle bg-white p-2 shadow-sm transition-opacity duration-100 sm:h-22 sm:w-22 [@media(max-height:480px)]:h-13 [@media(max-height:480px)]:w-13',
+                  stimulusFlying && 'opacity-0',
+                )}
               >
                 <LogicShapeToken token={round.stimulus} className="h-full w-full" />
               </div>
