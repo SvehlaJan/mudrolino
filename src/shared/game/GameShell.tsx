@@ -84,6 +84,7 @@ function InGameParentSettingsButton({ gameId, returnPath }: { gameId: GameId; re
     <IconButton
       label={t('Nastavenia a informácie o hre')}
       data-testid="game-parent-settings-button"
+      className="[@media(max-height:480px)]:h-12 [@media(max-height:480px)]:w-12"
       onClick={() => {
         armInGameParentReturn(gameId, returnPath);
         navigate(`/settings/games/${gameId}`);
@@ -212,28 +213,26 @@ export function GameShell({
   const activeIdleNudge =
     canArmIdleNudge && idleNudge?.scopeKey === idleNudgeScopeKey ? idleNudge.event : null;
 
-  const promptWithCompanion = React.isValidElement<{
-    onReplay?: () => void;
-    companion?: React.ReactNode;
-  }>(prompt)
-    ? React.cloneElement(prompt, {
-        companion: effectiveCompanionConfig ? (
-          <PromptCompanion
-            locale={locale}
-            gameId={gameId}
-            config={effectiveCompanionConfig}
-            resource={companionResource}
-            reducedMotion={reducedMotion}
-            stillUrl={bearStill}
-            state={state}
-            promptReplaying={promptReplaying}
-            idleNudge={activeIdleNudge}
-            disabled={contentLocked}
-            onReplay={prompt.props.onReplay}
-          />
-        ) : undefined,
-      })
-    : prompt;
+  const promptOnReplay = React.isValidElement<{ onReplay?: () => void }>(prompt)
+    ? prompt.props.onReplay
+    : undefined;
+
+  const headerCompanion = effectiveCompanionConfig ? (
+    <PromptCompanion
+      locale={locale}
+      gameId={gameId}
+      config={effectiveCompanionConfig}
+      resource={companionResource}
+      reducedMotion={reducedMotion}
+      stillUrl={bearStill}
+      state={state}
+      promptReplaying={promptReplaying}
+      idleNudge={activeIdleNudge}
+      disabled={contentLocked}
+      onReplay={promptOnReplay}
+      className="h-12 w-12 max-sm:h-12 max-sm:w-12 sm:h-16 sm:w-14 md:h-[72px] md:w-16 [@media(max-width:380px)]:h-12 [@media(max-width:380px)]:w-12 [@media(max-height:480px)]:!h-12 [@media(max-height:480px)]:!w-12"
+    />
+  ) : null;
 
   // Preserve the polite announcement even when movement has already consumed the cooldown.
   const showRetry = (feedback?.kind === 'retry' || state.phase === 'answered-incorrectly' || (state.phase === 'awaiting-answer' && state.wrongAttempts > 0)) && !isFinalRound && !transientFeedback;
@@ -249,7 +248,8 @@ export function GameShell({
           </div>
         }
         actions={
-          <div data-testid="game-critical-controls" className="flex items-center gap-2">
+          <div data-testid="game-critical-controls" className="flex items-center gap-1.5 sm:gap-2">
+            {headerCompanion}
             <RoundCounter
               completed={state.roundsPlayed}
               total={state.maxRounds}
@@ -276,7 +276,7 @@ export function GameShell({
           contentLocked && 'pointer-events-none',
         )}
       >
-        {promptWithCompanion}
+        {prompt}
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>
       </div>
 

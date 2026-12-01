@@ -28,7 +28,14 @@ export function PageHeader({
   const Heading = headingLevel;
   const titleContent = (
     <div className="min-w-0 space-y-1">
-      <Heading className="text-2xl font-black text-text-main sm:text-3xl">{title}</Heading>
+      <Heading
+        className={cn(
+          'text-2xl font-black text-text-main sm:text-3xl',
+          align === 'center' && '[@media(max-height:480px)]:text-xl',
+        )}
+      >
+        {title}
+      </Heading>
       {description && (
         <p className="text-sm font-medium text-text-muted sm:text-base">{description}</p>
       )}
