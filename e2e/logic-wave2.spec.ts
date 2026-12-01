@@ -134,6 +134,7 @@ test.describe('Logic Wave 2 (MAZE, MIRROR, CODE_PATH)', () => {
     await stubSpeechSynthesis(page);
     await startGame(page, '/code-path');
     await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.getByTestId('code-path-bear')).toBeVisible();
 
     // Step 0 moving 'up' from (0,0) collides immediately out of bounds while preserving arrows
     await page.locator('[data-code-dir="up"]').click();
@@ -147,8 +148,19 @@ test.describe('Logic Wave 2 (MAZE, MIRROR, CODE_PATH)', () => {
     expect((await readWave2State(page)).playerPos).toEqual({ r: 0, c: 0 });
     expect((await readWave2State(page)).commands).toEqual(['up', 'right']);
 
-    // Clear and run optimal BFS solution
+    // Clear and run optimal BFS solution; verify smooth glide & celebration pause before success overlay
     await page.getByTestId('code-clear').click();
-    await completeCurrentRound(page, 'CODE_PATH', 'answered-correctly');
+    const { solutionDirs = [] } = await readWave2State(page);
+    for (const dir of solutionDirs) {
+      await page.locator(`[data-code-dir=${JSON.stringify(dir)}]:visible`).click();
+    }
+    await page.getByTestId('code-run').click();
+    await expect(page.locator('[data-code-goal-reached="true"]')).toHaveCount(1);
+    // Goal celebration must be visible before the success overlay takes over
+    const phaseDuringCelebrate = await page.evaluate(
+      () => (window as unknown as { __E2E__?: { gamePhase?: string } }).__E2E__?.gamePhase,
+    );
+    expect(phaseDuringCelebrate).toBe('awaiting-answer');
+    await waitForGamePhase(page, 'answered-correctly');
   });
 });

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
 import { getPhraseClip } from '../../shared/contentRegistry';
@@ -43,6 +43,7 @@ interface CodePathPlayState {
   commands: GridDir[];
   bearPos: GridPos;
   isRunning: boolean;
+  goalReached: boolean;
   activeStepIndex: number | null;
   failedStepIndex: number | null;
   bumped: boolean;
@@ -56,6 +57,7 @@ function createCodePathState(difficulty: LogicDifficulty, roundIndex: number, se
     commands: [],
     bearPos: puzzle.start,
     isRunning: false,
+    goalReached: false,
     activeStepIndex: null,
     failedStepIndex: null,
     bumped: false,
@@ -72,10 +74,12 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   const shouldReduceMotion = useReducedMotion();
   const roundIndexRef = useRef(1);
   const runTokenRef = useRef(0);
+  const boardWrapRef = useRef<HTMLDivElement>(null);
 
   const [playState, setPlayState] = useState<CodePathPlayState>(() =>
     createCodePathState(difficulty, 0, createSessionSeedOffset()),
   );
+  const [bearBox, setBearBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
 
@@ -109,7 +113,35 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   });
   const { state, canAnswer, replaying, replayPrompt, resolveAnswer, continueAfterFeedback, playAgain } = session;
 
-  const { puzzle, commands, bearPos, isRunning, activeStepIndex, failedStepIndex, bumped } = playState;
+  const { puzzle, commands, bearPos, isRunning, goalReached, activeStepIndex, failedStepIndex, bumped } = playState;
+
+  const measureBearBox = useCallback(() => {
+    const wrap = boardWrapRef.current;
+    if (!wrap) return;
+    const cell = wrap.querySelector<HTMLElement>(`[data-grid-cell="${bearPos.r}-${bearPos.c}"]`);
+    if (!cell) return;
+    const wrapRect = wrap.getBoundingClientRect();
+    const cellRect = cell.getBoundingClientRect();
+    if (cellRect.width <= 0 || cellRect.height <= 0) return;
+    setBearBox({
+      left: cellRect.left - wrapRect.left,
+      top: cellRect.top - wrapRect.top,
+      width: cellRect.width,
+      height: cellRect.height,
+    });
+  }, [bearPos.c, bearPos.r]);
+
+  useLayoutEffect(() => {
+    measureBearBox();
+  }, [measureBearBox, puzzle.id]);
+
+  useEffect(() => {
+    const wrap = boardWrapRef.current;
+    if (!wrap || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => measureBearBox());
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, [measureBearBox]);
 
   useEffect(() => {
     setE2EState({
@@ -183,31 +215,45 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
     if (!canAnswer || isRunning || commands.length === 0) return;
     const token = ++runTokenRef.current;
     const sim = simulateCodePath(puzzle, commands);
-    const stepMs = shouldReduceMotion ? 30 : 560;
+    const glideMs = shouldReduceMotion ? 0 : 440;
+    const stepBeatMs = shouldReduceMotion ? 30 : 120;
+    const stepTotalMs = glideMs + stepBeatMs;
+    const goalCelebrateMs = shouldReduceMotion ? 120 : 950;
     const pauseMs = shouldReduceMotion ? 160 : 1150;
 
     setPlayState(prev => ({
       ...prev,
       bearPos: puzzle.start,
       isRunning: true,
+      goalReached: false,
       activeStepIndex: null,
       failedStepIndex: null,
       bumped: false,
     }));
 
-    for (let i = 1; i < sim.path.length; i += 1) {
-      await new Promise(resolve => window.setTimeout(resolve, stepMs));
+    // Let the smooth transition become active on the start square before gliding to step 0
+    if (!shouldReduceMotion) {
+      await new Promise(resolve => window.setTimeout(resolve, 40));
       if (runTokenRef.current !== token) return;
+    }
+
+    for (let i = 1; i < sim.path.length; i += 1) {
       playStepSound();
       setPlayState(prev => ({
         ...prev,
         bearPos: sim.path[i]!,
         activeStepIndex: i - 1,
       }));
+      await new Promise(resolve => window.setTimeout(resolve, stepTotalMs));
+      if (runTokenRef.current !== token) return;
     }
 
     if (sim.reachedGoal) {
       playChimeSound();
+      setPlayState(prev => ({ ...prev, goalReached: true, activeStepIndex: null }));
+      await new Promise(resolve => window.setTimeout(resolve, goalCelebrateMs));
+      if (runTokenRef.current !== token) return;
+
       const praise = pickPraise(praiseEntries);
       setRoundPraise(praise);
       setPlayState(prev => ({ ...prev, isRunning: false, activeStepIndex: null }));
@@ -234,6 +280,7 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
       ...prev,
       bearPos: puzzle.start,
       isRunning: false,
+      goalReached: false,
       activeStepIndex: null,
       bumped: false,
     }));
@@ -266,6 +313,12 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   };
 
   const obstacleMap = new Map(puzzle.obstacles.map(o => [`${o.pos.r},${o.pos.c}`, o.kind]));
+  const cellEmojiSize =
+    puzzle.rows === 3
+      ? 'text-[clamp(1.25rem,4vw,1.9rem)] [@media(max-height:480px)]:text-lg'
+      : puzzle.rows === 4
+        ? 'text-[clamp(1.1rem,3.4vw,1.6rem)] [@media(max-height:480px)]:text-base'
+        : 'text-[clamp(0.95rem,2.9vw,1.35rem)] [@media(max-height:480px)]:text-sm';
 
   return (
     <GameShell
@@ -288,8 +341,10 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
         className="gap-2.5 [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-4"
       >
         <div
+          ref={boardWrapRef}
+          data-code-goal-reached={goalReached ? 'true' : 'false'}
           className={cn(
-            'transition-transform duration-150',
+            'relative transition-transform duration-150',
             bumped && 'motion-safe:translate-x-1',
           )}
         >
@@ -316,6 +371,7 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
               const isBear = samePos(pos, bearPos);
               const isGoal = samePos(pos, puzzle.goal);
               if (obs) return 'bg-stone-200 border border-stone-400';
+              if (isGoal && goalReached) return 'bg-emerald-100 border-2 border-emerald-500 ring-2 ring-emerald-400/70';
               if (isGoal) return 'bg-emerald-50 border-2 border-emerald-400';
               if (isBear) return bumped ? 'bg-red-100 border-2 border-red-500' : 'bg-selected-surface border-2 border-focus';
               return 'bg-[#fbf7f0] border border-border-subtle/50';
@@ -324,20 +380,44 @@ function CodePathPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
               const obs = obstacleMap.get(`${pos.r},${pos.c}`);
               const isBear = samePos(pos, bearPos);
               const isGoal = samePos(pos, puzzle.goal);
-              const textSize =
-                puzzle.rows === 3
-                  ? 'text-[clamp(1.25rem,4vw,1.9rem)] [@media(max-height:480px)]:text-lg'
-                  : puzzle.rows === 4
-                    ? 'text-[clamp(1.1rem,3.4vw,1.6rem)] [@media(max-height:480px)]:text-base'
-                    : 'text-[clamp(0.95rem,2.9vw,1.35rem)] [@media(max-height:480px)]:text-sm';
 
-              if (isBear) return <span className={cn('leading-none select-none', textSize)} aria-hidden="true">🐻</span>;
-              if (isGoal) return <span className={cn('leading-none select-none', textSize)} aria-hidden="true">🍓</span>;
-              if (obs === 'rock') return <span className={cn('leading-none select-none', textSize)} aria-hidden="true">🪨</span>;
-              if (obs === 'puddle') return <span className={cn('leading-none select-none', textSize)} aria-hidden="true">💧</span>;
+              if (isBear && !bearBox) return <span className={cn('leading-none select-none', cellEmojiSize)} aria-hidden="true">🐻</span>;
+              if (isGoal && !goalReached) return <span className={cn('leading-none select-none', cellEmojiSize)} aria-hidden="true">🍓</span>;
+              if (obs === 'rock') return <span className={cn('leading-none select-none', cellEmojiSize)} aria-hidden="true">🪨</span>;
+              if (obs === 'puddle') return <span className={cn('leading-none select-none', cellEmojiSize)} aria-hidden="true">💧</span>;
               return null;
             }}
           />
+
+          {bearBox && (
+            <div
+              data-testid="code-path-bear"
+              aria-hidden="true"
+              style={{
+                left: 0,
+                top: 0,
+                width: bearBox.width,
+                height: bearBox.height,
+                transform: `translate3d(${bearBox.left}px, ${bearBox.top}px, 0)`,
+                transition:
+                  isRunning && !shouldReduceMotion
+                    ? 'transform 440ms cubic-bezier(0.35, 0.05, 0.25, 1)'
+                    : 'none',
+              }}
+              className="pointer-events-none absolute z-10 flex items-center justify-center will-change-transform"
+            >
+              <span
+                key={goalReached ? 'celebrate' : 'walk'}
+                className={cn(
+                  'leading-none select-none drop-shadow-sm',
+                  cellEmojiSize,
+                  goalReached && 'motion-safe:animate-cue-pop',
+                )}
+              >
+                🐻
+              </span>
+            </div>
+          )}
         </div>
 
         <div
