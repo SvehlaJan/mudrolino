@@ -5,72 +5,72 @@
   "screenshots": [
     {
       "file": "home.png",
-      "sha256": "202f7574410e032a2e9ff426f634734de9dba98ee4111a8b1a437c2ef16625fa",
-      "bytes": 119210,
+      "sha256": "253b05cb51e041939ea1e20473ea3375e1f88af875e3309d165f4dab412cd0a7",
+      "bytes": 121607,
       "width": 1280,
       "height": 900,
-      "capturedAt": "2026-11-11T20:07:06.055Z",
+      "capturedAt": "2026-12-01T11:29:37.932Z",
       "scene": "home",
       "viewport": "desktop",
       "seed": 42,
       "reducedMotion": "reduce",
-      "commit": "0351e002d994a916e5db457899b555a2a6d1582d",
-      "fingerprint": "614ab7a8525e2835c5658eb2cfae4cc64c77d334f9aef78ecc8d8e2202707482",
+      "commit": "756099437d1058f350ee83349856ce2edb3d67c6",
+      "fingerprint": "83b6b7e193a89aeef863f1a9bfa223308ed26390c532a0def7e5638284ccafe4",
       "build": {
         "mode": "production",
-        "commit": "0351e002d994a916e5db457899b555a2a6d1582d",
-        "fingerprint": "614ab7a8525e2835c5658eb2cfae4cc64c77d334f9aef78ecc8d8e2202707482"
+        "commit": "756099437d1058f350ee83349856ce2edb3d67c6",
+        "fingerprint": "83b6b7e193a89aeef863f1a9bfa223308ed26390c532a0def7e5638284ccafe4"
       },
       "consoleErrors": [],
       "failedSameOriginRequests": [],
-      "captureManifest": "artifacts/verification/readme-screenshots-2026-11-11-production-v1/manifest.json",
+      "captureManifest": "artifacts/verification/readme-screenshots-2026-12-01-production/manifest.json",
       "captureCommand": "npm run shots -- --base=http://127.0.0.1:4183 --seed=42 --scene=home --viewport=desktop --output=<new-directory>"
     },
     {
       "file": "syllable-assembly.png",
-      "sha256": "9a1fd58bb7a153b9ab986b7d49f92bd131f84d042d5a42b14ced6e1b50102da6",
-      "bytes": 35016,
+      "sha256": "f3dc2a7dc4aaa3cba5413858a96b8da7bad0223fc6be6d2e91f6633f642a740e",
+      "bytes": 32643,
       "width": 390,
       "height": 844,
-      "capturedAt": "2026-11-11T20:00:21.908Z",
+      "capturedAt": "2026-12-01T11:29:43.275Z",
       "scene": "assembly-placed",
       "viewport": "phonePortrait",
       "seed": 42,
       "reducedMotion": "reduce",
-      "commit": "0351e002d994a916e5db457899b555a2a6d1582d",
-      "fingerprint": "614ab7a8525e2835c5658eb2cfae4cc64c77d334f9aef78ecc8d8e2202707482",
+      "commit": "756099437d1058f350ee83349856ce2edb3d67c6",
+      "fingerprint": "83b6b7e193a89aeef863f1a9bfa223308ed26390c532a0def7e5638284ccafe4",
       "build": {
         "mode": "test",
-        "commit": "0351e002d994a916e5db457899b555a2a6d1582d",
-        "fingerprint": "94f46ad81bbfb19625a92557d32758ac415f3f800d293879e3bdf5f80f5741ee"
+        "commit": "756099437d1058f350ee83349856ce2edb3d67c6",
+        "fingerprint": "160bce37e356a6855025fcb513da9e4d7a420c04ccac9c4d0809fcb6f68a5f08"
       },
       "consoleErrors": [],
       "failedSameOriginRequests": [],
-      "captureManifest": "artifacts/verification/readme-screenshots-2026-11-11-v1/manifest.json",
-      "captureCommand": "npm run shots -- --base=http://127.0.0.1:4173 --seed=42 --scene=assembly-placed --viewport=phonePortrait --output=<new-directory>"
+      "captureManifest": "artifacts/verification/readme-screenshots-2026-12-01-test/manifest.json",
+      "captureCommand": "npm run shots -- --base=http://127.0.0.1:4184 --seed=42 --scene=assembly-placed --viewport=phonePortrait --output=<new-directory>"
     },
     {
       "file": "parent-recordings.png",
-      "sha256": "08bbc7fd492efaa3527103d3538902e9f93473e2adc3547fec405d8a184f7038",
-      "bytes": 57538,
+      "sha256": "c7731371250bc9e9484d076fa2a1da5ecfe5a83dd19785c399b349052674bcce",
+      "bytes": 52844,
       "width": 390,
       "height": 844,
-      "capturedAt": "2026-11-11T20:00:21.908Z",
+      "capturedAt": "2026-12-01T11:29:43.275Z",
       "scene": "content-praise",
       "viewport": "phonePortrait",
       "seed": 42,
       "reducedMotion": "reduce",
-      "commit": "0351e002d994a916e5db457899b555a2a6d1582d",
-      "fingerprint": "614ab7a8525e2835c5658eb2cfae4cc64c77d334f9aef78ecc8d8e2202707482",
+      "commit": "756099437d1058f350ee83349856ce2edb3d67c6",
+      "fingerprint": "83b6b7e193a89aeef863f1a9bfa223308ed26390c532a0def7e5638284ccafe4",
       "build": {
         "mode": "test",
-        "commit": "0351e002d994a916e5db457899b555a2a6d1582d",
-        "fingerprint": "94f46ad81bbfb19625a92557d32758ac415f3f800d293879e3bdf5f80f5741ee"
+        "commit": "756099437d1058f350ee83349856ce2edb3d67c6",
+        "fingerprint": "160bce37e356a6855025fcb513da9e4d7a420c04ccac9c4d0809fcb6f68a5f08"
       },
       "consoleErrors": [],
       "failedSameOriginRequests": [],
-      "captureManifest": "artifacts/verification/readme-screenshots-2026-11-11-v1/manifest.json",
-      "captureCommand": "npm run shots -- --base=http://127.0.0.1:4173 --seed=42 --scene=content-praise --viewport=phonePortrait --output=<new-directory>"
+      "captureManifest": "artifacts/verification/readme-screenshots-2026-12-01-test/manifest.json",
+      "captureCommand": "npm run shots -- --base=http://127.0.0.1:4184 --seed=42 --scene=content-praise --viewport=phonePortrait --output=<new-directory>"
     }
   ]
 }

@@ -14,7 +14,7 @@ We try to limit our children's screen time. When a screen is part of the day, I 
 
 ## A look inside
 
-<img src="docs/images/home.png" alt="Mudrolíno home screen with eleven games grouped into literacy and numeracy, alongside the bear companion" width="900">
+<img src="docs/images/home.png" alt="Mudrolíno home screen with twenty-one games grouped into literacy, numeracy, and logic, alongside the bear companion" width="900">
 
 | Build a word from syllables | Record familiar encouragement |
 | --- | --- |
