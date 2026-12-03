@@ -19,6 +19,13 @@ export const DIR_DELTAS: Record<GridDir, { dr: number; dc: number }> = {
   right: { dr: 0, dc: 1 },
 };
 
+export const OPPOSITE_DIR: Record<GridDir, GridDir> = {
+  up: 'down',
+  down: 'up',
+  left: 'right',
+  right: 'left',
+};
+
 export function createSeededRng(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
@@ -65,13 +72,15 @@ export function findShortestPath({
   cols,
   start,
   goal,
-  isBlocked,
+  isBlocked = () => false,
+  canStep,
 }: {
   rows: number;
   cols: number;
   start: GridPos;
   goal: GridPos;
-  isBlocked: (pos: GridPos) => boolean;
+  isBlocked?: (pos: GridPos) => boolean;
+  canStep?: (from: GridPos, to: GridPos, dir: GridDir) => boolean;
 }): GridPos[] | null {
   if (!inBounds(start, rows, cols) || !inBounds(goal, rows, cols)) return null;
   if (isBlocked(start) || isBlocked(goal)) return null;
@@ -96,6 +105,7 @@ export function findShortestPath({
     for (const dir of GRID_DIRS) {
       const next = stepPos(current, dir);
       if (!inBounds(next, rows, cols) || isBlocked(next)) continue;
+      if (canStep && !canStep(current, next, dir)) continue;
       const key = posKey(next);
       if (cameFrom.has(key)) continue;
       cameFrom.set(key, current);
@@ -118,32 +128,39 @@ export function pathToDirs(path: readonly GridPos[]): GridDir[] {
 /**
  * Walks step-by-step from `from` toward `to` along a straight cardinal corridor.
  * Returns the sequence of intermediate positions ending at `to`, or `[]` if
- * `to` is not aligned on a row/col, equals `from`, or hits any blocked cell.
+ * `to` is not aligned on a row/col, equals `from`, hits any blocked cell, or is
+ * blocked by `canStep`.
  */
 export function traceStraightLine({
   rows,
   cols,
   from,
   to,
-  isBlocked,
+  isBlocked = () => false,
+  canStep,
 }: {
   rows: number;
   cols: number;
   from: GridPos;
   to: GridPos;
-  isBlocked: (pos: GridPos) => boolean;
+  isBlocked?: (pos: GridPos) => boolean;
+  canStep?: (from: GridPos, to: GridPos, dir: GridDir) => boolean;
 }): GridPos[] {
   if (samePos(from, to) || !inBounds(to, rows, cols)) return [];
   const dr = Math.sign(to.r - from.r);
   const dc = Math.sign(to.c - from.c);
   if (dr !== 0 && dc !== 0) return [];
 
+  const dir: GridDir = dr === -1 ? 'up' : dr === 1 ? 'down' : dc === -1 ? 'left' : 'right';
   const steps: GridPos[] = [];
   let cursor = { ...from };
   while (!samePos(cursor, to)) {
-    cursor = { r: cursor.r + dr, c: cursor.c + dc };
-    if (!inBounds(cursor, rows, cols) || isBlocked(cursor)) return [];
-    steps.push(cursor);
+    const prev = cursor;
+    const next = { r: cursor.r + dr, c: cursor.c + dc };
+    if (!inBounds(next, rows, cols) || isBlocked(next)) return [];
+    if (canStep && !canStep(prev, next, dir)) return [];
+    cursor = next;
+    steps.push(next);
   }
   return steps;
 }

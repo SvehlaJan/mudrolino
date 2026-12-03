@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DIR_DELTAS,
+  OPPOSITE_DIR,
   createSessionSeedOffset,
   findShortestPath,
   inBounds,
@@ -105,5 +106,61 @@ describe('gridUtils', () => {
     expect(Number.isInteger(sample)).toBe(true);
     expect(sample).toBeGreaterThanOrEqual(0);
     expect(sample).toBeLessThan(100_000);
+  });
+
+  it('maps opposite directions and supports edge-only walls via canStep', () => {
+    expect(OPPOSITE_DIR).toEqual({
+      up: 'down',
+      down: 'up',
+      left: 'right',
+      right: 'left',
+    });
+
+    // Wall on the right edge of col 0 in rows 0 and 1, open only at row 2.
+    const blockedRight = new Set(['0,0', '1,0']);
+    const canStep = (from: { r: number; c: number }, to: { r: number; c: number }, dir: 'up' | 'down' | 'left' | 'right') => {
+      if (dir === 'right' && blockedRight.has(posKey(from))) return false;
+      if (dir === 'left' && blockedRight.has(posKey(to))) return false;
+      return true;
+    };
+
+    const path = findShortestPath({
+      rows: 3,
+      cols: 2,
+      start: { r: 0, c: 0 },
+      goal: { r: 0, c: 1 },
+      canStep,
+    });
+    expect(path).toEqual([
+      { r: 0, c: 0 },
+      { r: 1, c: 0 },
+      { r: 2, c: 0 },
+      { r: 2, c: 1 },
+      { r: 1, c: 1 },
+      { r: 0, c: 1 },
+    ]);
+
+    expect(
+      traceStraightLine({
+        rows: 3,
+        cols: 3,
+        from: { r: 0, c: 0 },
+        to: { r: 0, c: 2 },
+        canStep,
+      }),
+    ).toEqual([]);
+
+    expect(
+      traceStraightLine({
+        rows: 3,
+        cols: 3,
+        from: { r: 2, c: 0 },
+        to: { r: 2, c: 2 },
+        canStep,
+      }),
+    ).toEqual([
+      { r: 2, c: 1 },
+      { r: 2, c: 2 },
+    ]);
   });
 });

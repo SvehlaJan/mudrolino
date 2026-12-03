@@ -1,12 +1,15 @@
 import { expect, test, type Page } from './support/fixtures';
 import { startGame } from './support/gameEntry';
 import { completeCurrentRound, stubSpeechSynthesis, waitForGamePhase } from './support/gameHarness';
+import { expectNoHorizontalOverflow } from './support/layoutAssertions';
 import { unlockParentGate } from './support/parentGate';
+import { seedLocalStorage } from './support/persistenceFixtures';
+import { CANONICAL_VIEWPORTS } from './support/viewports';
 
 interface Wave2E2EState {
   playerPos?: { r: number; c: number };
   keyPos?: { r: number; c: number } | null;
-  gatePos?: { r: number; c: number } | null;
+  gateEdge?: { from: { r: number; c: number }; dir: string } | null;
   hasKey?: boolean;
   solutionDirs?: string[];
   targetCells?: Array<{ r: number; c: number; color: string }>;
@@ -23,11 +26,12 @@ async function readWave2State(page: Page): Promise<Wave2E2EState> {
 }
 
 test.describe('Logic Wave 2 (MAZE, MIRROR, CODE_PATH)', () => {
-  test('MAZE supports D-pad & corridor dragging on easy and key-before-gate 9x9 on hard', async ({ page }) => {
+  test('MAZE supports D-pad & corridor dragging on easy 4x4 and key-before-gate 6x6 on hard', async ({ page }) => {
     await stubSpeechSynthesis(page);
     await startGame(page, '/maze');
     await waitForGamePhase(page, 'awaiting-answer');
-    await expect(page.getByTestId('grid-board')).toHaveAttribute('data-grid-rows', '5');
+    await expect(page.getByTestId('grid-board')).toHaveAttribute('data-grid-rows', '4');
+    await expect(page.getByTestId('grid-board')).toHaveAttribute('data-grid-cols', '4');
 
     // Global keyboard arrow control works immediately without focusing the grid first
     const initial = await readWave2State(page);
@@ -64,19 +68,41 @@ test.describe('Logic Wave 2 (MAZE, MIRROR, CODE_PATH)', () => {
       await expect.poll(async () => (await readWave2State(page)).playerPos).not.toEqual(startPos);
     }
 
-    // Switch MAZE to hard (9x9 + key/gate) via Parent settings
+    // Switch MAZE to hard (6x6 + key/edge-gate) via Parent settings
     await page.goto('/settings/games/MAZE');
     await unlockParentGate(page);
     await page.getByRole('radio', { name: /Ťažká/ }).click();
 
     await startGame(page, '/maze');
     await waitForGamePhase(page, 'awaiting-answer');
-    await expect(page.getByTestId('grid-board')).toHaveAttribute('data-grid-rows', '9');
+    await expect(page.getByTestId('grid-board')).toHaveAttribute('data-grid-rows', '6');
+    await expect(page.getByTestId('grid-board')).toHaveAttribute('data-grid-cols', '6');
     await expect(page.getByTestId('maze-key')).toHaveCount(1);
     await expect(page.getByTestId('maze-gate')).toHaveCount(1);
 
     await completeCurrentRound(page, 'MAZE', 'answered-correctly');
     await expect.poll(async () => (await readWave2State(page)).hasKey).toBe(true);
+  });
+
+  test('MAZE hard 6x6 board and D-pad stay completely unclipped inside PlayTray at 320x568', async ({ page }) => {
+    await stubSpeechSynthesis(page);
+    await seedLocalStorage(page, { 'hrave-ucenie-settings': { mazeDifficulty: 'hard' } });
+    await page.setViewportSize(CANONICAL_VIEWPORTS.narrowPhone);
+    await startGame(page, '/maze');
+    await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.getByTestId('grid-board')).toHaveAttribute('data-grid-rows', '6');
+
+    const trayBox = await page.getByTestId('play-tray').boundingBox();
+    const boardBox = await page.getByTestId('grid-board').boundingBox();
+    const dpadBox = await page.getByTestId('maze-dpad').boundingBox();
+    expect(trayBox && boardBox && dpadBox).toBeTruthy();
+
+    expect(boardBox!.width).toBeGreaterThanOrEqual(150);
+    expect(boardBox!.height).toBeGreaterThanOrEqual(150);
+    expect(boardBox!.y).toBeGreaterThanOrEqual(trayBox!.y - 1);
+    expect(boardBox!.y + boardBox!.height).toBeLessThanOrEqual(dpadBox!.y + 1);
+    expect(dpadBox!.y + dpadBox!.height).toBeLessThanOrEqual(trayBox!.y + trayBox!.height + 1);
+    await expectNoHorizontalOverflow(page);
   });
 
   test('MIRROR flashes wrong cell + left counterpart without failing, supports color picker, and completes round', async ({ page }) => {

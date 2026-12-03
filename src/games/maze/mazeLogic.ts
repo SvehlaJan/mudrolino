@@ -5,6 +5,8 @@
 
 import type { LogicDifficulty } from '../../shared/types';
 import {
+  GRID_DIRS,
+  OPPOSITE_DIR,
   createSeededRng,
   findShortestPath,
   inBounds,
@@ -12,10 +14,21 @@ import {
   posKey,
   samePos,
   stepPos,
-  traceStraightLine,
   type GridDir,
   type GridPos,
 } from '../../shared/game/logic/gridUtils';
+
+export interface CellWalls {
+  up: boolean;
+  right: boolean;
+  down: boolean;
+  left: boolean;
+}
+
+export interface MazeEdge {
+  from: GridPos;
+  dir: GridDir;
+}
 
 export interface MazePuzzle {
   id: string;
@@ -23,132 +36,387 @@ export interface MazePuzzle {
   cols: number;
   start: GridPos;
   goal: GridPos;
-  walls: GridPos[];
+  /** walls[r][c][dir] === true means a solid wooden wall blocks stepping from (r,c) in dir. Outer borders are always true. */
+  walls: CellWalls[][];
   keyPos: GridPos | null;
-  gatePos: GridPos | null;
+  /** Open doorway locked by a gate on hard difficulty until hasKey === true. Underlying walls entry is false on both sides. */
+  gateEdge: MazeEdge | null;
 }
 
-function shuffled<T>(items: readonly T[], rng: () => number): T[] {
-  const next = [...items];
-  for (let i = next.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    [next[i], next[j]] = [next[j]!, next[i]!];
+export function canonicalEdgeKey(pos: GridPos, dir: GridDir): string {
+  switch (dir) {
+    case 'right':
+      return `v:${pos.r},${pos.c}`;
+    case 'left':
+      return `v:${pos.r},${pos.c - 1}`;
+    case 'down':
+      return `h:${pos.r},${pos.c}`;
+    case 'up':
+      return `h:${pos.r - 1},${pos.c}`;
   }
-  return next;
 }
 
-function carveSpanningTreeMaze(
-  roomRows: number,
-  roomCols: number,
-  rng: () => number,
-  excludedRoom?: GridPos,
-): Set<string> {
-  const open = new Set<string>();
-  const visitedRooms = new Set<string>();
-  const excludedKey = excludedRoom ? posKey(excludedRoom) : null;
-
-  function dfs(rr: number, cc: number) {
-    visitedRooms.add(`${rr},${cc}`);
-    open.add(`${rr * 2},${cc * 2}`);
-    const neighbors = shuffled(
-      [
-        { rr: rr - 1, cc },
-        { rr: rr + 1, cc },
-        { rr, cc: cc - 1 },
-        { rr, cc: cc + 1 },
-      ],
-      rng,
-    );
-    for (const next of neighbors) {
-      if (next.rr < 0 || next.rr >= roomRows || next.cc < 0 || next.cc >= roomCols) continue;
-      const nKey = `${next.rr},${next.cc}`;
-      if (nKey === excludedKey || visitedRooms.has(nKey)) continue;
-      open.add(`${rr + next.rr},${cc + next.cc}`);
-      dfs(next.rr, next.cc);
-    }
-  }
-
-  dfs(0, 0);
-  return open;
+export function sameMazeEdge(a: MazeEdge, b: MazeEdge): boolean {
+  return canonicalEdgeKey(a.from, a.dir) === canonicalEdgeKey(b.from, b.dir);
 }
 
-function buildEasyOpenSet(rng: () => number): Set<string> {
-  const roomRows = 3;
-  const roomCols = 3;
-  const target: GridPos = { r: 2, c: 2 };
-  const visited = new Set<string>(['0,0']);
-  const spine: GridPos[] = [{ r: 0, c: 0 }];
+export function isGateEdge(maze: MazePuzzle, from: GridPos, dir: GridDir): boolean {
+  return Boolean(maze.gateEdge && canonicalEdgeKey(from, dir) === canonicalEdgeKey(maze.gateEdge.from, maze.gateEdge.dir));
+}
 
-  function walk(curr: GridPos): boolean {
-    if (samePos(curr, target)) return true;
-    const dirs = shuffled(
-      [
-        { r: curr.r - 1, c: curr.c },
-        { r: curr.r + 1, c: curr.c },
-        { r: curr.r, c: curr.c - 1 },
-        { r: curr.r, c: curr.c + 1 },
-      ],
-      rng,
-    );
-    for (const next of dirs) {
-      if (next.r < 0 || next.r >= roomRows || next.c < 0 || next.c >= roomCols) continue;
-      const k = posKey(next);
-      if (visited.has(k)) continue;
-      visited.add(k);
-      spine.push(next);
-      if (walk(next)) return true;
-      spine.pop();
-      visited.delete(k);
-    }
+function canStepWalls(
+  walls: readonly (readonly CellWalls[])[],
+  rows: number,
+  cols: number,
+  from: GridPos,
+  dir: GridDir,
+  hasKey: boolean,
+  gateEdge: MazeEdge | null,
+): boolean {
+  if (!inBounds(from, rows, cols)) return false;
+  const to = stepPos(from, dir);
+  if (!inBounds(to, rows, cols)) return false;
+  if (walls[from.r]![from.c]![dir]) return false;
+  if (!hasKey && gateEdge && canonicalEdgeKey(from, dir) === canonicalEdgeKey(gateEdge.from, gateEdge.dir)) {
     return false;
   }
+  return true;
+}
 
-  walk({ r: 0, c: 0 });
-  const open = new Set<string>();
-  for (let i = 0; i < spine.length; i += 1) {
-    const cur = spine[i]!;
-    open.add(`${cur.r * 2},${cur.c * 2}`);
-    if (i > 0) {
-      const prev = spine[i - 1]!;
-      open.add(`${cur.r + prev.r},${cur.c + prev.c}`);
+export function canStepMaze(maze: MazePuzzle, from: GridPos, dir: GridDir, hasKey: boolean): boolean {
+  return canStepWalls(maze.walls, maze.rows, maze.cols, from, dir, hasKey, maze.gateEdge);
+}
+
+function createSolidWalls(rows: number, cols: number): CellWalls[][] {
+  return Array.from({ length: rows }, () =>
+    Array.from({ length: cols }, () => ({
+      up: true,
+      right: true,
+      down: true,
+      left: true,
+    })),
+  );
+}
+
+function openWallBetween(walls: CellWalls[][], from: GridPos, dir: GridDir): void {
+  const to = stepPos(from, dir);
+  walls[from.r]![from.c]![dir] = false;
+  walls[to.r]![to.c]![OPPOSITE_DIR[dir]] = false;
+}
+
+/**
+ * Carves a spanning-tree labyrinth using the Growing Tree algorithm.
+ * Higher `newestWeight` favors longer winding corridors (DFS-like), while
+ * lower weights introduce more branching intersections (Prim-like).
+ */
+function carveGrowingTree(
+  rows: number,
+  cols: number,
+  rng: () => number,
+  newestWeight: number,
+  excluded?: GridPos,
+): CellWalls[][] {
+  const walls = createSolidWalls(rows, cols);
+  const visited = Array.from({ length: rows }, () => Array<boolean>(cols).fill(false));
+  const excludedKey = excluded ? posKey(excluded) : null;
+
+  const start: GridPos = excluded && samePos(excluded, { r: 0, c: 0 }) ? { r: 0, c: 1 } : { r: 0, c: 0 };
+  visited[start.r]![start.c] = true;
+  const active: GridPos[] = [start];
+
+  while (active.length > 0) {
+    const pickNewest = rng() < newestWeight;
+    const index = pickNewest ? active.length - 1 : Math.floor(rng() * active.length);
+    const curr = active[index]!;
+
+    const neighbors: Array<{ dir: GridDir; next: GridPos }> = [];
+    for (const dir of GRID_DIRS) {
+      const next = stepPos(curr, dir);
+      if (!inBounds(next, rows, cols)) continue;
+      if (excludedKey && posKey(next) === excludedKey) continue;
+      if (visited[next.r]![next.c]) continue;
+      neighbors.push({ dir, next });
+    }
+
+    if (neighbors.length === 0) {
+      active.splice(index, 1);
+      continue;
+    }
+
+    const chosen = neighbors[Math.floor(rng() * neighbors.length)]!;
+    openWallBetween(walls, curr, chosen.dir);
+    visited[chosen.next.r]![chosen.next.c] = true;
+    active.push(chosen.next);
+  }
+
+  return walls;
+}
+
+function countTurns(path: readonly GridPos[]): number {
+  const dirs = pathToDirs(path);
+  let turns = 0;
+  for (let i = 1; i < dirs.length; i += 1) {
+    if (dirs[i] !== dirs[i - 1]) turns += 1;
+  }
+  return turns;
+}
+
+function countOpenNeighbors(
+  walls: readonly (readonly CellWalls[])[],
+  pos: GridPos,
+  gateEdge: MazeEdge | null = null,
+): number {
+  const cell = walls[pos.r]![pos.c]!;
+  let open = 0;
+  for (const dir of GRID_DIRS) {
+    if (!cell[dir]) {
+      if (gateEdge && canonicalEdgeKey(pos, dir) === canonicalEdgeKey(gateEdge.from, gateEdge.dir)) continue;
+      open += 1;
     }
   }
-
-  // Add at most 1 short dead-end branch off an interior spine room so deadEnds <= 1.
-  const candidates: Array<{ from: GridPos; branch: GridPos }> = [];
-  for (let i = 1; i < spine.length - 1; i += 1) {
-    const from = spine[i]!;
-    for (const next of [
-      { r: from.r - 1, c: from.c },
-      { r: from.r + 1, c: from.c },
-      { r: from.r, c: from.c - 1 },
-      { r: from.r, c: from.c + 1 },
-    ]) {
-      if (next.r < 0 || next.r >= roomRows || next.c < 0 || next.c >= roomCols) continue;
-      if (!visited.has(posKey(next))) {
-        candidates.push({ from, branch: next });
-      }
-    }
-  }
-  if (candidates.length > 0) {
-    const picked = candidates[Math.floor(rng() * candidates.length)]!;
-    open.add(`${picked.from.r + picked.branch.r},${picked.from.c + picked.branch.c}`);
-    open.add(`${picked.branch.r * 2},${picked.branch.c * 2}`);
-  }
-
   return open;
 }
 
-function wallsFromOpenSet(rows: number, cols: number, open: Set<string>): GridPos[] {
-  const walls: GridPos[] = [];
+function countDeadEnds(
+  rows: number,
+  cols: number,
+  walls: readonly (readonly CellWalls[])[],
+  start: GridPos,
+  goal: GridPos,
+): number {
+  let deadEnds = 0;
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
-      if (!open.has(`${r},${c}`)) {
-        walls.push({ r, c });
+      const pos = { r, c };
+      if (samePos(pos, start) || samePos(pos, goal)) continue;
+      if (countOpenNeighbors(walls, pos) <= 1) {
+        deadEnds += 1;
       }
     }
   }
-  return walls;
+  return deadEnds;
+}
+
+function computeDistanceMap(
+  rows: number,
+  cols: number,
+  origin: GridPos,
+  walls: readonly (readonly CellWalls[])[],
+  gateEdge: MazeEdge | null,
+  hasKey: boolean,
+): Map<string, number> {
+  const dist = new Map<string, number>([[posKey(origin), 0]]);
+  const queue: GridPos[] = [origin];
+  let head = 0;
+
+  while (head < queue.length) {
+    const curr = queue[head++]!;
+    const currDist = dist.get(posKey(curr))!;
+    for (const dir of GRID_DIRS) {
+      if (!canStepWalls(walls, rows, cols, curr, dir, hasKey, gateEdge)) continue;
+      const next = stepPos(curr, dir);
+      const nextKey = posKey(next);
+      if (dist.has(nextKey)) continue;
+      dist.set(nextKey, currDist + 1);
+      queue.push(next);
+    }
+  }
+
+  return dist;
+}
+
+function buildEasyMaze(rng: () => number, id: string): MazePuzzle {
+  const rows = 4;
+  const cols = 4;
+  const start: GridPos = { r: 0, c: 0 };
+  const goal: GridPos = { r: 3, c: 3 };
+
+  let bestWalls: CellWalls[][] | null = null;
+  let bestScore = -Infinity;
+
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const walls = carveGrowingTree(rows, cols, rng, 0.72);
+    const path = findShortestPath({
+      rows,
+      cols,
+      start,
+      goal,
+      canStep: (from, _to, dir) => canStepWalls(walls, rows, cols, from, dir, true, null),
+    });
+    if (!path) continue;
+    const turns = countTurns(path);
+    const deadEnds = countDeadEnds(rows, cols, walls, start, goal);
+
+    if (path.length >= 9 && turns >= 3 && deadEnds >= 1 && deadEnds <= 4) {
+      return { id, rows, cols, start, goal, walls, keyPos: null, gateEdge: null };
+    }
+
+    const deadEndPenalty = deadEnds === 0 ? -12 : deadEnds > 4 ? -(deadEnds - 4) * 3 : 0;
+    const score = path.length * 2 + turns * 3 + deadEndPenalty;
+    if (score > bestScore) {
+      bestScore = score;
+      bestWalls = walls;
+    }
+  }
+
+  return {
+    id,
+    rows,
+    cols,
+    start,
+    goal,
+    walls: bestWalls ?? carveGrowingTree(rows, cols, rng, 0.72),
+    keyPos: null,
+    gateEdge: null,
+  };
+}
+
+function buildMediumMaze(rng: () => number, id: string): MazePuzzle {
+  const rows = 5;
+  const cols = 5;
+  const start: GridPos = { r: 0, c: 0 };
+  const goal: GridPos = { r: 4, c: 4 };
+
+  let bestWalls: CellWalls[][] | null = null;
+  let bestScore = -Infinity;
+
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const walls = carveGrowingTree(rows, cols, rng, 0.65);
+    const path = findShortestPath({
+      rows,
+      cols,
+      start,
+      goal,
+      canStep: (from, _to, dir) => canStepWalls(walls, rows, cols, from, dir, true, null),
+    });
+    if (!path) continue;
+    const turns = countTurns(path);
+    const deadEnds = countDeadEnds(rows, cols, walls, start, goal);
+
+    if (path.length >= 11 && turns >= 5 && deadEnds >= 3) {
+      return { id, rows, cols, start, goal, walls, keyPos: null, gateEdge: null };
+    }
+
+    const score = path.length * 2 + turns * 3 + Math.min(deadEnds, 6) * 2;
+    if (score > bestScore) {
+      bestScore = score;
+      bestWalls = walls;
+    }
+  }
+
+  return {
+    id,
+    rows,
+    cols,
+    start,
+    goal,
+    walls: bestWalls ?? carveGrowingTree(rows, cols, rng, 0.65),
+    keyPos: null,
+    gateEdge: null,
+  };
+}
+
+function pickHardKeyPos(
+  rows: number,
+  cols: number,
+  start: GridPos,
+  goal: GridPos,
+  walls: readonly (readonly CellWalls[])[],
+  gateEdge: MazeEdge,
+): GridPos {
+  const distFromStart = computeDistanceMap(rows, cols, start, walls, gateEdge, false);
+  const distFromGate = computeDistanceMap(rows, cols, gateEdge.from, walls, gateEdge, false);
+
+  let preferredKey: GridPos | null = null;
+  let preferredScore = -Infinity;
+  let fallbackKey: GridPos = { r: 0, c: cols - 1 };
+  let fallbackScore = -Infinity;
+
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const pos = { r, c };
+      if (samePos(pos, start) || samePos(pos, goal)) continue;
+      const key = posKey(pos);
+      const dStart = distFromStart.get(key);
+      const dGate = distFromGate.get(key);
+      if (dStart === undefined || dGate === undefined) continue;
+
+      const isDeadEnd = countOpenNeighbors(walls, pos, gateEdge) === 1;
+      const score = dStart + dGate + (isDeadEnd ? 4 : 0);
+
+      if (dStart >= 5 && dGate >= 3 && score > preferredScore) {
+        preferredScore = score;
+        preferredKey = pos;
+      }
+      if (score > fallbackScore) {
+        fallbackScore = score;
+        fallbackKey = pos;
+      }
+    }
+  }
+
+  return preferredKey ?? fallbackKey;
+}
+
+function buildHardMaze(rng: () => number, id: string): MazePuzzle {
+  const rows = 6;
+  const cols = 6;
+  const start: GridPos = { r: 0, c: 0 };
+  const goal: GridPos = { r: 5, c: 5 };
+  const gateChoices: readonly MazeEdge[] = [
+    { from: { r: 5, c: 4 }, dir: 'right' },
+    { from: { r: 4, c: 5 }, dir: 'down' },
+  ];
+
+  let bestCandidate: { walls: CellWalls[][]; gateEdge: MazeEdge; keyPos: GridPos; score: number } | null = null;
+
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    // Keep goal room detached first so the locked gateEdge is the sole bridge to goal.
+    const walls = carveGrowingTree(rows, cols, rng, 0.65, goal);
+    const gateEdge = gateChoices[Math.floor(rng() * gateChoices.length)]!;
+    openWallBetween(walls, gateEdge.from, gateEdge.dir);
+
+    const toGatePath = findShortestPath({
+      rows,
+      cols,
+      start,
+      goal: gateEdge.from,
+      canStep: (from, _to, dir) => canStepWalls(walls, rows, cols, from, dir, false, gateEdge),
+    });
+    if (!toGatePath) continue;
+
+    const turns = countTurns(toGatePath);
+    const dStartToGate = toGatePath.length - 1;
+    const keyPos = pickHardKeyPos(rows, cols, start, goal, walls, gateEdge);
+
+    if (dStartToGate >= 9 && turns >= 5) {
+      return { id, rows, cols, start, goal, walls, keyPos, gateEdge };
+    }
+
+    const score = dStartToGate * 2 + turns * 3;
+    if (!bestCandidate || score > bestCandidate.score) {
+      bestCandidate = { walls, gateEdge, keyPos, score };
+    }
+  }
+
+  if (bestCandidate) {
+    return {
+      id,
+      rows,
+      cols,
+      start,
+      goal,
+      walls: bestCandidate.walls,
+      keyPos: bestCandidate.keyPos,
+      gateEdge: bestCandidate.gateEdge,
+    };
+  }
+
+  const walls = carveGrowingTree(rows, cols, rng, 0.65, goal);
+  const gateEdge = gateChoices[Math.floor(rng() * gateChoices.length)]!;
+  openWallBetween(walls, gateEdge.from, gateEdge.dir);
+  const keyPos = pickHardKeyPos(rows, cols, start, goal, walls, gateEdge);
+  return { id, rows, cols, start, goal, walls, keyPos, gateEdge };
 }
 
 export function buildMazePuzzle(
@@ -158,88 +426,11 @@ export function buildMazePuzzle(
 ): MazePuzzle {
   const seed = (roundIndex + 1) * 7919 + seedOffset * 131 + difficulty.length * 997;
   const rng = createSeededRng(seed);
+  const id = `maze-${difficulty}-${roundIndex}-${seedOffset}`;
 
-  if (difficulty === 'easy') {
-    const open = buildEasyOpenSet(rng);
-    return {
-      id: `maze-easy-${roundIndex}-${seedOffset}`,
-      rows: 5,
-      cols: 5,
-      start: { r: 0, c: 0 },
-      goal: { r: 4, c: 4 },
-      walls: wallsFromOpenSet(5, 5, open),
-      keyPos: null,
-      gatePos: null,
-    };
-  }
-
-  if (difficulty === 'medium') {
-    const open = carveSpanningTreeMaze(4, 4, rng);
-    return {
-      id: `maze-medium-${roundIndex}-${seedOffset}`,
-      rows: 7,
-      cols: 7,
-      start: { r: 0, c: 0 },
-      goal: { r: 6, c: 6 },
-      walls: wallsFromOpenSet(7, 7, open),
-      keyPos: null,
-      gatePos: null,
-    };
-  }
-
-  // Hard 9x9: keep goal room (4,4) detached first, then link via 1 gate corridor.
-  const open = carveSpanningTreeMaze(5, 5, rng, { r: 4, c: 4 });
-  const gateChoices: Array<{ room: GridPos; gate: GridPos }> = [
-    { room: { r: 8, c: 6 }, gate: { r: 8, c: 7 } },
-    { room: { r: 6, c: 8 }, gate: { r: 7, c: 8 } },
-  ];
-  const chosenGate = gateChoices[Math.floor(rng() * gateChoices.length)]!;
-  open.add(posKey(chosenGate.gate));
-  open.add('8,8');
-
-  const walls = wallsFromOpenSet(9, 9, open);
-  const wallSet = new Set(walls.map(posKey));
-  const lockedKey = posKey(chosenGate.gate);
-
-  // Choose the farthest room cell reachable from start while gate is locked.
-  let keyPos: GridPos = { r: 0, c: 8 };
-  let bestDist = -1;
-  for (let rr = 0; rr < 5; rr += 1) {
-    for (let cc = 0; cc < 5; cc += 1) {
-      if (rr === 0 && cc === 0) continue;
-      if (rr === 4 && cc === 4) continue;
-      const candidate = { r: rr * 2, c: cc * 2 };
-      const path = findShortestPath({
-        rows: 9,
-        cols: 9,
-        start: { r: 0, c: 0 },
-        goal: candidate,
-        isBlocked: pos => wallSet.has(posKey(pos)) || posKey(pos) === lockedKey,
-      });
-      if (path && path.length > bestDist) {
-        bestDist = path.length;
-        keyPos = candidate;
-      }
-    }
-  }
-
-  return {
-    id: `maze-hard-${roundIndex}-${seedOffset}`,
-    rows: 9,
-    cols: 9,
-    start: { r: 0, c: 0 },
-    goal: { r: 8, c: 8 },
-    walls,
-    keyPos,
-    gatePos: chosenGate.gate,
-  };
-}
-
-export function isMazeBlocked(maze: MazePuzzle, pos: GridPos, hasKey: boolean): boolean {
-  if (!inBounds(pos, maze.rows, maze.cols)) return true;
-  if (maze.walls.some(wall => samePos(wall, pos))) return true;
-  if (!hasKey && maze.gatePos && samePos(maze.gatePos, pos)) return true;
-  return false;
+  if (difficulty === 'easy') return buildEasyMaze(rng, id);
+  if (difficulty === 'medium') return buildMediumMaze(rng, id);
+  return buildHardMaze(rng, id);
 }
 
 export function moveMazePlayer(
@@ -247,42 +438,97 @@ export function moveMazePlayer(
   pos: GridPos,
   hasKey: boolean,
   dir: GridDir,
-): { pos: GridPos; hasKey: boolean; pickedKey: boolean; bumped: boolean } {
-  const next = stepPos(pos, dir);
-  if (isMazeBlocked(maze, next, hasKey)) {
-    return { pos, hasKey, pickedKey: false, bumped: true };
+): { pos: GridPos; hasKey: boolean; pickedKey: boolean; bumped: boolean; bumpedEdge: MazeEdge | null } {
+  if (!canStepMaze(maze, pos, dir, hasKey)) {
+    return { pos, hasKey, pickedKey: false, bumped: true, bumpedEdge: { from: pos, dir } };
   }
+  const next = stepPos(pos, dir);
   const pickedKey = Boolean(!hasKey && maze.keyPos && samePos(next, maze.keyPos));
   return {
     pos: next,
     hasKey: hasKey || pickedKey,
     pickedKey,
     bumped: false,
+    bumpedEdge: null,
   };
 }
 
-export function stepMazeAlongCorridor(
+function tryWalkDirs(
+  maze: MazePuzzle,
+  start: GridPos,
+  initialHasKey: boolean,
+  dirs: readonly GridDir[],
+): { ok: true; steps: GridPos[]; hasKey: boolean; pickedKey: boolean } | { ok: false; bumpedEdge: MazeEdge | null } {
+  const steps: GridPos[] = [];
+  let cursor = start;
+  let currentHasKey = initialHasKey;
+  let pickedKey = false;
+
+  for (const dir of dirs) {
+    const res = moveMazePlayer(maze, cursor, currentHasKey, dir);
+    if (res.bumped) {
+      return { ok: false, bumpedEdge: res.bumpedEdge };
+    }
+    cursor = res.pos;
+    currentHasKey = res.hasKey;
+    if (res.pickedKey) pickedKey = true;
+    steps.push(cursor);
+  }
+
+  return { ok: true, steps, hasKey: currentHasKey, pickedKey };
+}
+
+/**
+ * Resolves pointer tap/drag from `pos` to `target`:
+ * - straight cardinal corridors walk step-by-step (returning the blocking edge on wall contact),
+ * - single diagonal steps round open 90° L-corners without ever cutting through walls.
+ */
+export function stepMazeToTarget(
   maze: MazePuzzle,
   pos: GridPos,
   hasKey: boolean,
   target: GridPos,
-): { steps: GridPos[]; hasKey: boolean; pickedKey: boolean } {
-  const line = traceStraightLine({
-    rows: maze.rows,
-    cols: maze.cols,
-    from: pos,
-    to: target,
-    isBlocked: candidate => isMazeBlocked(maze, candidate, hasKey),
-  });
-  if (line.length === 0) {
-    return { steps: [], hasKey, pickedKey: false };
+): { steps: GridPos[]; hasKey: boolean; pickedKey: boolean; bumpedEdge: MazeEdge | null } {
+  if (!inBounds(target, maze.rows, maze.cols) || samePos(pos, target)) {
+    return { steps: [], hasKey, pickedKey: false, bumpedEdge: null };
   }
-  const pickedKey = Boolean(!hasKey && maze.keyPos && line.some(cell => samePos(cell, maze.keyPos!)));
-  return {
-    steps: line,
-    hasKey: hasKey || pickedKey,
-    pickedKey,
-  };
+
+  const dr = target.r - pos.r;
+  const dc = target.c - pos.c;
+
+  if (dr === 0 || dc === 0) {
+    const dir: GridDir = dr < 0 ? 'up' : dr > 0 ? 'down' : dc < 0 ? 'left' : 'right';
+    const count = Math.abs(dr) + Math.abs(dc);
+    const dirs = Array.from({ length: count }, () => dir);
+    const walked = tryWalkDirs(maze, pos, hasKey, dirs);
+    if (!walked.ok) {
+      return { steps: [], hasKey, pickedKey: false, bumpedEdge: walked.bumpedEdge };
+    }
+    return {
+      steps: walked.steps,
+      hasKey: walked.hasKey,
+      pickedKey: walked.pickedKey,
+      bumpedEdge: null,
+    };
+  }
+
+  if (Math.abs(dr) === 1 && Math.abs(dc) === 1) {
+    const dirH: GridDir = dc > 0 ? 'right' : 'left';
+    const dirV: GridDir = dr > 0 ? 'down' : 'up';
+    for (const pair of [[dirH, dirV], [dirV, dirH]] as const) {
+      const walked = tryWalkDirs(maze, pos, hasKey, pair);
+      if (walked.ok) {
+        return {
+          steps: walked.steps,
+          hasKey: walked.hasKey,
+          pickedKey: walked.pickedKey,
+          bumpedEdge: null,
+        };
+      }
+    }
+  }
+
+  return { steps: [], hasKey, pickedKey: false, bumpedEdge: null };
 }
 
 export function getMazeHintPath(
@@ -297,7 +543,7 @@ export function getMazeHintPath(
     cols: maze.cols,
     start: pos,
     goal: target,
-    isBlocked: cell => isMazeBlocked(maze, cell, hasKey),
+    canStep: (from, _to, dir) => canStepMaze(maze, from, dir, hasKey),
   });
   if (!path || path.length <= 1) return [];
   return path.slice(1, 1 + maxSteps);
@@ -314,14 +560,14 @@ export function getMazeSolutionDirs(
       cols: maze.cols,
       start: pos,
       goal: maze.keyPos,
-      isBlocked: cell => isMazeBlocked(maze, cell, false),
+      canStep: (from, _to, dir) => canStepMaze(maze, from, dir, false),
     });
     const toGoal = findShortestPath({
       rows: maze.rows,
       cols: maze.cols,
       start: maze.keyPos,
       goal: maze.goal,
-      isBlocked: cell => isMazeBlocked(maze, cell, true),
+      canStep: (from, _to, dir) => canStepMaze(maze, from, dir, true),
     });
     if (!toKey || !toGoal) return [];
     return [...pathToDirs(toKey), ...pathToDirs(toGoal)];
@@ -331,7 +577,7 @@ export function getMazeSolutionDirs(
     cols: maze.cols,
     start: pos,
     goal: maze.goal,
-    isBlocked: cell => isMazeBlocked(maze, cell, hasKey),
+    canStep: (from, _to, dir) => canStepMaze(maze, from, dir, hasKey),
   });
   return path ? pathToDirs(path) : [];
 }

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
 import { getPhraseClip } from '../../shared/contentRegistry';
@@ -11,10 +11,9 @@ import { useContent } from '../../shared/contexts/ContentContext';
 import { pickPraise } from '../../shared/praise';
 import { GamePrompt } from '../../shared/game/GamePrompt';
 import { GameShell, type GameShellCompletion, type GameShellFeedback } from '../../shared/game/GameShell';
-import { GridBoard, GridDirectionArrow } from '../../shared/game/logic/GridBoard';
+import { GridDirectionArrow } from '../../shared/game/logic/GridBoard';
 import {
   createSessionSeedOffset,
-  deltaToDir,
   samePos,
   type GridDir,
   type GridPos,
@@ -32,13 +31,14 @@ import { setE2EState } from '../../shared/services/e2eState';
 import { playBumpSound, playChimeSound, playStepSound } from '../../shared/services/gameSfx';
 import type { LogicDifficulty, PraiseEntry } from '../../shared/types';
 import { cn } from '../../shared/ui';
+import { MazeBoard } from './MazeBoard';
 import {
   buildMazePuzzle,
   getMazeHintPath,
   getMazeSolutionDirs,
-  isMazeBlocked,
   moveMazePlayer,
-  stepMazeAlongCorridor,
+  stepMazeToTarget,
+  type MazeEdge,
   type MazePuzzle,
 } from './mazeLogic';
 
@@ -51,8 +51,9 @@ interface MazePlayState {
   playerPos: GridPos;
   hasKey: boolean;
   visited: Set<string>;
+  trail: GridPos[];
   hintPath: GridPos[];
-  bumped: boolean;
+  bumpedEdge: MazeEdge | null;
 }
 
 function createMazePlayState(difficulty: LogicDifficulty, roundIndex: number, seedOffset: number): MazePlayState {
@@ -63,9 +64,17 @@ function createMazePlayState(difficulty: LogicDifficulty, roundIndex: number, se
     playerPos: puzzle.start,
     hasKey: false,
     visited: new Set([`${puzzle.start.r},${puzzle.start.c}`]),
+    trail: [puzzle.start],
     hintPath: [],
-    bumped: false,
+    bumpedEdge: null,
   };
+}
+
+function advanceTrail(trail: readonly GridPos[], step: GridPos): GridPos[] {
+  if (trail.length >= 2 && samePos(trail[trail.length - 2]!, step)) {
+    return trail.slice(0, -1);
+  }
+  return [...trail, step];
 }
 
 export function MazeGame({ settings, onExit }: GameRuntimeProps) {
@@ -119,7 +128,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
   });
   const { state, canAnswer, replaying, replayPrompt, resolveAnswer, continueAfterFeedback, playAgain } = session;
 
-  const { puzzle, playerPos, hasKey, visited, hintPath, bumped } = playState;
+  const { puzzle, playerPos, hasKey, visited, trail, hintPath, bumpedEdge } = playState;
 
   useEffect(() => {
     const solutionDirs = getMazeSolutionDirs(puzzle, playerPos, hasKey);
@@ -131,7 +140,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
       playerPos,
       goalPos: puzzle.goal,
       keyPos: puzzle.keyPos,
-      gatePos: puzzle.gatePos,
+      gateEdge: puzzle.gateEdge,
       hasKey,
       hintPath,
       solutionDirs,
@@ -189,13 +198,13 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
     });
   }, [locale, praiseEntries, resolveAnswer]);
 
-  const triggerBump = useCallback(() => {
+  const triggerBump = useCallback((edge: MazeEdge | null) => {
     playBumpSound();
-    setPlayState(prev => ({ ...prev, bumped: true }));
+    setPlayState(prev => ({ ...prev, bumpedEdge: edge }));
     if (bumpTimerRef.current !== null) window.clearTimeout(bumpTimerRef.current);
     bumpTimerRef.current = window.setTimeout(() => {
-      setPlayState(prev => ({ ...prev, bumped: false }));
-    }, 240);
+      setPlayState(prev => ({ ...prev, bumpedEdge: null }));
+    }, 260);
   }, []);
 
   const triggerKeyUnlockFlight = useCallback(() => {
@@ -227,7 +236,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
       if (!canAnswer || completingRef.current) return;
       const result = moveMazePlayer(puzzle, playerPos, hasKey, dir);
       if (result.bumped) {
-        triggerBump();
+        triggerBump(result.bumpedEdge);
         return;
       }
       if (result.pickedKey) {
@@ -244,8 +253,9 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
           playerPos: result.pos,
           hasKey: result.hasKey,
           visited: nextVisited,
+          trail: advanceTrail(prev.trail, result.pos),
           hintPath: [],
-          bumped: false,
+          bumpedEdge: null,
         };
       });
       if (samePos(result.pos, puzzle.goal)) {
@@ -259,44 +269,42 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
     (target: GridPos) => {
       if (!canAnswer || completingRef.current) return;
       if (samePos(target, playerPos)) return;
-      const adjDir = deltaToDir(playerPos, target);
-      if (adjDir) {
-        stepDirection(adjDir);
-        return;
-      }
-      const lineResult = stepMazeAlongCorridor(puzzle, playerPos, hasKey, target);
-      if (lineResult.steps.length === 0) {
-        if (isMazeBlocked(puzzle, target, hasKey)) {
-          triggerBump();
+      const result = stepMazeToTarget(puzzle, playerPos, hasKey, target);
+      if (result.steps.length === 0) {
+        if (result.bumpedEdge) {
+          triggerBump(result.bumpedEdge);
         }
         return;
       }
-      if (lineResult.pickedKey) {
+      if (result.pickedKey) {
         playChimeSound();
         triggerKeyUnlockFlight();
       } else {
         playStepSound();
       }
-      const finalPos = lineResult.steps[lineResult.steps.length - 1]!;
+      const finalPos = result.steps[result.steps.length - 1]!;
       setPlayState(prev => {
         const nextVisited = new Set(prev.visited);
-        for (const step of lineResult.steps) {
+        let nextTrail = prev.trail;
+        for (const step of result.steps) {
           nextVisited.add(`${step.r},${step.c}`);
+          nextTrail = advanceTrail(nextTrail, step);
         }
         return {
           ...prev,
           playerPos: finalPos,
-          hasKey: lineResult.hasKey,
+          hasKey: result.hasKey,
           visited: nextVisited,
+          trail: nextTrail,
           hintPath: [],
-          bumped: false,
+          bumpedEdge: null,
         };
       });
       if (samePos(finalPos, puzzle.goal)) {
         void completeMaze();
       }
     },
-    [canAnswer, completeMaze, hasKey, playerPos, puzzle, stepDirection, triggerBump, triggerKeyUnlockFlight],
+    [canAnswer, completeMaze, hasKey, playerPos, puzzle, triggerBump, triggerKeyUnlockFlight],
   );
 
   useEffect(() => {
@@ -341,13 +349,6 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
     onHome: onExit,
   };
 
-  const wallSet = new Set(puzzle.walls.map(w => `${w.r},${w.c}`));
-  const hintSet = new Set(hintPath.map(h => `${h.r},${h.c}`));
-  const hintIndexMap = useMemo(
-    () => new Map(hintPath.map((h, idx) => [`${h.r},${h.c}`, idx])),
-    [hintPath],
-  );
-
   const dirLabels: Record<GridDir, string> = {
     up: t('Hore'),
     down: t('Dole'),
@@ -377,113 +378,29 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
       >
         <div
           className={cn(
-            'transition-transform duration-150',
-            bumped && 'motion-safe:translate-x-1',
+            'flex min-h-0 min-w-0 w-full flex-1 items-center justify-center [container-type:size] [@media(max-height:480px)]:h-full',
+            puzzle.rows === 4 && 'max-h-[280px] max-w-[280px] [@media(max-height:480px)]:max-h-[172px] [@media(max-height:480px)]:max-w-[172px]',
+            puzzle.rows === 5 && 'max-h-[306px] max-w-[306px] [@media(max-height:480px)]:max-h-[176px] [@media(max-height:480px)]:max-w-[176px]',
+            puzzle.rows === 6 && 'max-h-[332px] max-w-[332px] [@media(max-height:480px)]:max-h-[180px] [@media(max-height:480px)]:max-w-[180px]',
           )}
         >
-          <GridBoard
-            rows={puzzle.rows}
-            cols={puzzle.cols}
+          <MazeBoard
+            puzzle={puzzle}
+            playerPos={playerPos}
+            hasKey={hasKey}
+            visited={visited}
+            trail={trail}
+            hintPath={hintPath}
+            bumpedEdge={bumpedEdge}
+            shouldReduceMotion={shouldReduceMotion}
             label={t('Bludisko')}
-            tabIndex={0}
             onCellTap={handleGridMoveTo}
             onCellDragEnter={handleGridMoveTo}
-            className={cn(
-              'aspect-square',
-              puzzle.rows === 5 && 'h-[min(56vw,40vh,260px)] w-[min(56vw,40vh,260px)] [@media(max-height:480px)]:h-[168px] [@media(max-height:480px)]:w-[168px]',
-              puzzle.rows === 7 && 'h-[min(68vw,42vh,300px)] w-[min(68vw,42vh,300px)] [@media(max-height:480px)]:h-[176px] [@media(max-height:480px)]:w-[176px]',
-              puzzle.rows === 9 && 'h-[min(78vw,44vh,330px)] w-[min(78vw,44vh,330px)] [@media(max-height:480px)]:h-[180px] [@media(max-height:480px)]:w-[180px]',
-            )}
-            cellDataTestId={pos => {
-              if (samePos(pos, playerPos)) return 'maze-player';
-              if (samePos(pos, puzzle.goal)) return 'maze-goal';
-              if (puzzle.keyPos && !hasKey && samePos(pos, puzzle.keyPos)) return 'maze-key';
-              if (puzzle.gatePos && samePos(pos, puzzle.gatePos)) return 'maze-gate';
-              return undefined;
-            }}
-            cellAriaLabel={pos => {
-              if (samePos(pos, playerPos)) return t('Medvedík');
-              if (samePos(pos, puzzle.goal)) return t('Cieľ');
-              if (puzzle.keyPos && !hasKey && samePos(pos, puzzle.keyPos)) return t('Kľúč');
-              if (puzzle.gatePos && samePos(pos, puzzle.gatePos)) return hasKey ? t('Otvorená brána') : t('Zamknutá brána');
-              return wallSet.has(`${pos.r},${pos.c}`) ? t('Stena') : t('Chodba');
-            }}
-            cellClassName={pos => {
-              const key = `${pos.r},${pos.c}`;
-              const isWall = wallSet.has(key);
-              const isGoal = samePos(pos, puzzle.goal);
-              const isPlayer = samePos(pos, playerPos);
-              const isHint = hintSet.has(key);
-              const isVisited = visited.has(key);
-              const isGate = Boolean(puzzle.gatePos && samePos(pos, puzzle.gatePos));
-              if (isWall) return 'bg-[#8d6b53] border border-[#6e523e]';
-              if (isGate && !hasKey) return 'bg-amber-100 border-2 border-amber-500';
-              if (isGoal) return 'bg-emerald-50 border-2 border-emerald-400';
-              if (isPlayer) return 'bg-selected-surface border-2 border-focus shadow-sm';
-              if (isHint) return 'bg-sky-100 ring-2 ring-focus motion-safe:animate-pulse';
-              if (isVisited) return 'bg-amber-50/70';
-              return 'bg-[#fbf7f0] border border-border-subtle/50';
-            }}
-            renderCell={pos => {
-              const isPlayer = samePos(pos, playerPos);
-              const isGoal = samePos(pos, puzzle.goal);
-              const isKey = Boolean(puzzle.keyPos && !hasKey && samePos(pos, puzzle.keyPos));
-              const isGate = Boolean(puzzle.gatePos && samePos(pos, puzzle.gatePos));
-              const iconSize =
-                puzzle.rows === 5
-                  ? 'text-[clamp(1.1rem,3.6vw,1.7rem)] [@media(max-height:480px)]:text-base'
-                  : puzzle.rows === 7
-                    ? 'text-[clamp(0.95rem,2.9vw,1.35rem)] [@media(max-height:480px)]:text-sm'
-                    : 'text-[clamp(0.75rem,2.3vw,1.1rem)] [@media(max-height:480px)]:text-xs';
-
-              if (isPlayer) {
-                return (
-                  <span
-                    key={`bear-${pos.r}-${pos.c}`}
-                    className={cn('leading-none select-none motion-safe:animate-toggle-pop', iconSize)}
-                    aria-hidden="true"
-                  >
-                    🐻
-                  </span>
-                );
-              }
-              if (isGoal) {
-                return <span className={cn('leading-none select-none', iconSize)} aria-hidden="true">🍓</span>;
-              }
-              if (isKey) {
-                return <span className={cn('leading-none select-none', iconSize)} aria-hidden="true">🗝️</span>;
-              }
-              if (isGate) {
-                return (
-                  <span
-                    key={hasKey ? 'gate-open' : 'gate-locked'}
-                    className={cn(
-                      'leading-none select-none',
-                      hasKey && 'motion-safe:animate-cue-pop',
-                      iconSize,
-                    )}
-                    aria-hidden="true"
-                  >
-                    {hasKey ? '✨' : '🔒'}
-                  </span>
-                );
-              }
-              const hintIdx = hintIndexMap.get(`${pos.r},${pos.c}`);
-              if (hintIdx !== undefined) {
-                return (
-                  <span
-                    style={{ '--cue-delay': `${hintIdx * 160}ms` } as React.CSSProperties}
-                    className="h-2.5 w-2.5 rounded-full bg-focus/80 motion-safe:animate-cue-wave"
-                    aria-hidden="true"
-                  />
-                );
-              }
-              return null;
-            }}
+            className="h-[100cqmin] w-[100cqmin]"
           />
         </div>
 
-        <div data-testid="game-answer-region">
+        <div data-testid="game-answer-region" className="shrink-0">
           <div
             data-testid="maze-dpad"
             className="grid grid-cols-3 gap-1.5 [@media(max-height:480px)]:gap-1"

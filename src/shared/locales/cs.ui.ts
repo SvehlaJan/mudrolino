@@ -451,7 +451,6 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'Kľúč': 'Klíč',
   'Otvorená brána': 'Otevřená brána',
   'Zamknutá brána': 'Zamčená brána',
-  'Stena': 'Zeď',
   'Chodba': 'Chodba',
   'Šípky na pohyb': 'Šipky pro pohyb',
   'Hore': 'Nahoru',
