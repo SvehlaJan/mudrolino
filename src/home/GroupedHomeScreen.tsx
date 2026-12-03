@@ -16,6 +16,10 @@ import { AppScreen } from '../shared/ui/AppScreen';
 import { IconButton } from '../shared/ui/IconButton';
 import { PwaHomeControl } from '../pwa/PwaHomeControl';
 import { HomeCompanion } from '../avatar/HomeCompanion';
+import {
+  consumeReturnFocusToSettings,
+  hasReturnFocusToSettings,
+} from '../shared/navigation/navigationHistory';
 import { GameCard } from './GameCard';
 
 export interface GroupedHomeScreenProps {
@@ -37,8 +41,12 @@ export function GroupedHomeScreen({
   // The Parent area replaces this screen, so its opener is gone by the time an adult leaves it.
   // Leaving says so in the location state, and keyboard focus comes back to the gear.
   useEffect(() => {
-    if ((location.state as { returnFocus?: unknown } | null)?.returnFocus === 'settings') {
+    if (
+      hasReturnFocusToSettings() ||
+      (location.state as { returnFocus?: unknown } | null)?.returnFocus === 'settings'
+    ) {
       settingsButtonRef.current?.focus({ preventScroll: true });
+      consumeReturnFocusToSettings();
     }
   }, [location.state]);
 

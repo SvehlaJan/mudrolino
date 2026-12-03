@@ -3,11 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef } from 'react';
+import { Link, useNavigationType } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import type { GameSettings } from '../shared/types';
 import { GAME_CATEGORIES, GAME_DEFINITIONS } from '../shared/gameCatalog';
+import {
+  consumeReturnFocusGameSetting,
+  hasReturnFocusGameSetting,
+} from '../shared/navigation/navigationHistory';
+import { useSafeBack } from '../shared/navigation/useSafeBack';
 import { SETTINGS_BY_ID } from '../shared/settings/settingsRegistry';
 import { getUiCopy } from '../shared/uiCopy';
 import { useContentLocale } from '../shared/contexts/ContentContext';
@@ -25,15 +30,16 @@ const GAMES_BY_CATEGORY = [...GAME_CATEGORIES]
 
 interface GameSettingsListProps {
   settings: GameSettings;
+  navRef: React.RefObject<HTMLElement | null>;
 }
 
 /** Categorized list of all 21 games linking to each game's unified settings + guide screen. */
-function GameSettingsList({ settings }: GameSettingsListProps) {
+function GameSettingsList({ settings, navRef }: GameSettingsListProps) {
   const locale = useContentLocale();
   const t = useT();
 
   return (
-    <nav aria-label={t('Nastavenia hier')} className="space-y-6">
+    <nav ref={navRef} aria-label={t('Nastavenia hier')} className="space-y-6">
       {GAMES_BY_CATEGORY.map(({ category, games }) => (
         <section key={category.id} aria-labelledby={`parent-category-${category.id}`} className="space-y-2.5">
           <h2
@@ -55,6 +61,7 @@ function GameSettingsList({ settings }: GameSettingsListProps) {
               <Link
                 key={game.id}
                 to={`/settings/games/${game.id}`}
+                data-game-id={game.id}
                 className={cn(
                   uiTokens.card,
                   'flex items-center justify-between gap-3 text-text-main transition-all hover:scale-[1.01] active:translate-y-1 active:shadow-block-pressed focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-focus',
@@ -86,18 +93,30 @@ interface GameSettingsOverviewScreenProps {
 }
 
 export function GameSettingsOverviewScreen({ settings }: GameSettingsOverviewScreenProps) {
-  const navigate = useNavigate();
+  const handleBack = useSafeBack('/settings');
+  const navigationType = useNavigationType();
+  const navRef = useRef<HTMLElement | null>(null);
   const t = useT();
+
+  useEffect(() => {
+    if (!hasReturnFocusGameSetting()) return;
+    const gameId = consumeReturnFocusGameSetting();
+    if (navigationType === 'POP' && gameId) {
+      navRef.current
+        ?.querySelector<HTMLAnchorElement>(`a[data-game-id="${CSS.escape(gameId)}"]`)
+        ?.focus({ preventScroll: true });
+    }
+  }, [navigationType]);
 
   return (
     <AppScreen mode="parent" height="content" scroll="vertical" maxWidth="narrow">
-      <TopBar left={<BackButton onClick={() => navigate('/settings')} />} />
+      <TopBar left={<BackButton onClick={handleBack} />} />
       <PageHeader
         title={t('Nastavenia hier')}
         description={t('Obtiažnosť, ako jednotlivé hry rozvíjajú dieťa a overené vedecké zdroje.')}
       />
       <div className="mt-5 space-y-6 sm:mt-6">
-        <GameSettingsList settings={settings} />
+        <GameSettingsList settings={settings} navRef={navRef} />
         <MethodologyOverviewSection />
       </div>
     </AppScreen>

@@ -15,7 +15,11 @@ export function PwaHomeControl({ className }: PwaHomeControlProps) {
   const app = { app: pwaBrand.shortName };
   const [showIosHelp, setShowIosHelp] = useState(false);
 
-  if (!pwa.canInstall && !pwa.needRefresh && !pwa.offlineReady && !pwa.registrationError && !showIosHelp) {
+  const showUpdateBanner = pwa.updateStatus !== 'idle' || pwa.needRefresh;
+  const isApplying = pwa.updateStatus === 'applying';
+  const isInstallingOnly = pwa.updateStatus === 'installing' && !pwa.needRefresh;
+
+  if (!pwa.canInstall && !showUpdateBanner && !pwa.offlineReady && !pwa.registrationError && !showIosHelp) {
     return null;
   }
 
@@ -33,15 +37,32 @@ export function PwaHomeControl({ className }: PwaHomeControlProps) {
     <div
       className={`fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] left-4 right-4 z-40 mx-auto max-w-sm space-y-2 sm:left-auto sm:right-6 sm:w-80 sm:max-w-none ${className ?? ''}`}
     >
-      {pwa.needRefresh && (
-        <Card className="w-full !rounded-2xl !p-3 text-left !shadow-sm">
+      {showUpdateBanner && (
+        <Card className="w-full !rounded-2xl !p-3 text-left !shadow-sm" data-testid="pwa-update-banner">
           <div className="flex items-start gap-2">
-            <RefreshCw size={18} className="mt-1 shrink-0 text-primary" />
+            <RefreshCw
+              size={18}
+              className={
+                isApplying || isInstallingOnly
+                  ? 'mt-1 shrink-0 animate-spin text-primary motion-reduce:animate-none'
+                  : 'mt-1 shrink-0 text-primary'
+              }
+            />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-text-main">{t('Nová verzia je pripravená.')}</p>
+              <p className="text-sm font-bold text-text-main">
+                {isInstallingOnly || (isApplying && !pwa.needRefresh)
+                  ? t('Nová verzia sa sťahuje…')
+                  : t('Nová verzia je pripravená.')}
+              </p>
               <div className="mt-2 flex gap-2">
-                <Button tone="primary" size="parent" density="compact" onClick={() => void pwa.updateApp()}>
-                  {t('Aktualizovať')}
+                <Button
+                  tone="primary"
+                  size="parent"
+                  density="compact"
+                  disabled={isApplying}
+                  onClick={() => void pwa.updateApp()}
+                >
+                  {isApplying ? t('Aktualizujem…') : t('Aktualizovať')}
                 </Button>
                 <Button tone="quiet" size="parent" density="compact" onClick={pwa.dismissUpdate}>
                   {t('Neskôr')}
@@ -52,7 +73,7 @@ export function PwaHomeControl({ className }: PwaHomeControlProps) {
         </Card>
       )}
 
-      {pwa.offlineReady && !pwa.needRefresh && (
+      {pwa.offlineReady && !showUpdateBanner && (
         <Card className="w-full !rounded-2xl !p-3 text-left !shadow-sm">
           <div className="flex items-start gap-2">
             <CheckCircle2 size={18} className="mt-1 shrink-0 text-green-600" />
@@ -64,7 +85,7 @@ export function PwaHomeControl({ className }: PwaHomeControlProps) {
         </Card>
       )}
 
-      {pwa.canInstall && !pwa.needRefresh && (
+      {pwa.canInstall && !showUpdateBanner && (
         <button
           type="button"
           aria-label={t('Pridať {app}', app)}

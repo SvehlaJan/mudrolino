@@ -43,6 +43,8 @@ import { useAutosaveStatus, type AutosaveStatus } from '../hooks/useAutosaveStat
 import type { SaveResult } from '../services/appSettingsStore';
 import { useContentLocale } from '../contexts/ContentContext';
 import { useT } from '../hooks/useT';
+import { navigationHistory } from '../navigation/navigationHistory';
+import { useSafeBack } from '../navigation/useSafeBack';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -708,6 +710,8 @@ function AutosaveStatusDemo() {
 
 export function UiKitScreen() {
   const locale = useContentLocale();
+  const canPop = useCallback(() => navigationHistory.canPopBack(), []);
+  const handleBack = useSafeBack('/', canPop);
   const params = new URLSearchParams(window.location.search);
   if (params.get('example') === 'game-shell') {
     const requestedState = params.get('state');
@@ -725,7 +729,7 @@ export function UiKitScreen() {
     <AppScreen fixedHeight={false} scrollable maxWidth="wide" contentClassName="gap-8 pb-8">
       <TopBar
         data-testid="ui-kit-topbar"
-        left={<BackButton onClick={() => window.history.back()} />}
+        left={<BackButton onClick={handleBack} />}
         center={<RoundCounter completed={2} total={5} />}
         right={<IconButton label="Nastavenia"><Settings size={24} /></IconButton>}
       />

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { isProtectedParentPath } from './services/parentAccessLogic';
 import type { GameId } from './types';
 
 /**
@@ -12,6 +13,10 @@ import type { GameId } from './types';
  */
 let armedGameId: GameId | null = null;
 let inGameParentReturn: { gameId: GameId; path: string } | null = null;
+
+function normalizePath(pathname: string): string {
+  return pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+}
 
 export function armSessionEntry(gameId: GameId): void {
   armedGameId = gameId;
@@ -51,9 +56,27 @@ export function clearInGameParentReturn(): void {
 
 // A tap that arms but never navigates (a ctrl- or cmd-click opens a new tab) must not leave the entry
 // armed for a later Forward. A card tap uses pushState and fires no popstate; Back, Forward and a
-// game's exit do. The guard keeps Node (Vitest) able to import this module.
+// game's exit do. When returning directly from in-game parent settings (either via in-app Back or
+// browser/Android hardware Back), consume the one-shot return token and arm that exact game; when
+// popping between protected parent routes (e.g. /content -> /settings/games/WORDS), keep the token
+// intact. The guard keeps Node (Vitest) able to import this module.
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
+    const rawPath = window.location?.pathname ?? '';
+    const currentPath = normalizePath(rawPath);
+
+    if (currentPath && isProtectedParentPath(currentPath)) {
+      disarmSessionEntry();
+      return;
+    }
+
+    if (inGameParentReturn && currentPath === normalizePath(inGameParentReturn.path)) {
+      const ret = inGameParentReturn;
+      inGameParentReturn = null;
+      armedGameId = ret.gameId;
+      return;
+    }
+
     disarmSessionEntry();
     clearInGameParentReturn();
   });

@@ -5,8 +5,9 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Download, Printer, RefreshCw } from 'lucide-react';
+import { useSafeBack } from '../shared/navigation/useSafeBack';
 import {
   AppScreen,
   BackButton,
@@ -45,7 +46,7 @@ function readSeed(value: string | null): number | null {
 }
 
 export function WorksheetScreen({ settings }: { settings: GameSettings }) {
-  const navigate = useNavigate();
+  const handleBack = useSafeBack('/settings');
   const t = useT();
   const { locale, letterItems, wordItems, syllableItems } = useContent();
   const [searchParams] = useSearchParams();
@@ -129,7 +130,7 @@ export function WorksheetScreen({ settings }: { settings: GameSettings }) {
 
   return (
     <AppScreen mode="parent" height="content" scroll="vertical" maxWidth="narrow">
-      <TopBar left={<BackButton onClick={() => navigate('/settings')} />} />
+      <TopBar left={<BackButton onClick={handleBack} />} />
       <PageHeader
         title={t('Pracovné listy')}
         description={t('Vytlačte úlohy z hier na papier, aby sa dalo hrať aj bez obrazovky. Úlohy sa riadia nastaveniami hier.')}

@@ -54,7 +54,9 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'Skúsiť znova': 'Zkusit znovu',
 
   // Install and update prompts
+  'Nová verzia sa sťahuje…': 'Stahuje se nová verze…',
   'Nová verzia je pripravená.': 'Nová verze je připravená.',
+  'Aktualizujem…': 'Aktualizuji…',
   'Aktualizovať': 'Aktualizovat',
   'Neskôr': 'Později',
   '{app} je pripravený aj offline.': '{app} je připravený i offline.',

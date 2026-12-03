@@ -4,11 +4,18 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Edit3, EyeOff, Trash2 } from 'lucide-react';
 import { useContent } from '../shared/contexts/ContentContext';
 import { getLocaleContent } from '../shared/contentRegistry';
 import { audioOverrideStore } from '../shared/services/audioOverrideStore';
+import { isProtectedParentPath } from '../shared/services/parentAccessLogic';
+import {
+  getSavedContentSection,
+  saveContentSection,
+  type HistoryEntry,
+} from '../shared/navigation/navigationHistory';
+import { useSafeBack } from '../shared/navigation/useSafeBack';
 import { useAppScreenLayout } from '../shared/ui/appScreenLayout';
 import {
   AlertDialogShell,
@@ -43,6 +50,10 @@ const SECTION_LABELS: Record<Section, string> = {
 };
 
 const SECTIONS: Section[] = ['letters', 'numbers', 'phrases', 'words', 'praise'];
+
+function parseSection(value: string | null): Section | null {
+  return value && (SECTIONS as readonly string[]).includes(value) ? (value as Section) : null;
+}
 
 const FULLSCREEN_DIALOG_CLASS =
   'left-0 top-0 h-[100svh] max-h-[100svh] w-screen max-w-none translate-x-0 translate-y-0 rounded-none';
@@ -129,7 +140,10 @@ export function CustomContentScreen() {
     setDefaultPraiseEnabled,
     restoreAllDefaultPraises,
   } = useContent();
-  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const canPopToParent = useCallback((prev: HistoryEntry) => isProtectedParentPath(prev.pathname), []);
+  const handleBack = useSafeBack('/settings', canPopToParent);
   const t = useT();
   const { layout } = useAppScreenLayout();
   const isMediumWidth = useMediaQuery('(min-width: 768px)');
@@ -138,14 +152,43 @@ export function CustomContentScreen() {
     layout === 'short' || !isMediumWidth ? 'compact' : 'medium';
   const navOrientation = layoutMode === 'compact' ? 'horizontal' : 'vertical';
 
-  const [activeSection, setActiveSection] = useState<Section>('letters');
+  const [activeSection, setActiveSection] = useState<Section>(() => (
+    parseSection(searchParams.get('section'))
+    ?? parseSection(getSavedContentSection(location.key))
+    ?? 'letters'
+  ));
   const [editor, setEditor] = useState<EditorTarget | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const [undoNotice, setUndoNotice] = useState<UndoNotice | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const contentContainerRef = useRef<HTMLDivElement | null>(null);
   const editorRestoreFocusRef = useRef<HTMLElement | null>(null);
   const deleteRestoreFocusRef = useRef<HTMLElement | null>(null);
+
+  const requestedSection = parseSection(searchParams.get('section'));
+  const [prevRequestedSection, setPrevRequestedSection] = useState(requestedSection);
+  if (requestedSection !== prevRequestedSection) {
+    setPrevRequestedSection(requestedSection);
+    if (requestedSection) {
+      setActiveSection(requestedSection);
+    }
+  }
+
+  useEffect(() => {
+    saveContentSection(location.key, activeSection);
+  }, [location.key, activeSection]);
+
+  const handleSectionChange = useCallback((next: Section) => {
+    setActiveSection(next);
+    saveContentSection(location.key, next);
+    if (searchParams.has('section')) {
+      setSearchParams(next === 'letters' ? {} : { section: next }, { replace: true });
+    }
+    if (contentContainerRef.current && contentContainerRef.current.getBoundingClientRect().top < 0) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
+  }, [location.key, searchParams, setSearchParams]);
 
   useEffect(() => () => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
@@ -474,7 +517,7 @@ export function CustomContentScreen() {
 
   return (
     <AppScreen mode="parent" height="content" scroll="vertical" maxWidth="narrow">
-      <TopBar left={<BackButton onClick={() => navigate(-1)} />} />
+      <TopBar left={<BackButton onClick={handleBack} />} />
       <PageHeader title={t('Vlastný obsah')} description={t('Nahrajte vlastný hlas a upravte slová a pochvaly.')} />
 
       {actionNotice && (
@@ -484,12 +527,13 @@ export function CustomContentScreen() {
       )}
 
       <div
+        ref={contentContainerRef}
         className={cn(
           'mt-5 sm:mt-6',
           layoutMode === 'medium' && 'grid grid-cols-[220px_minmax(0,1fr)] items-start gap-6',
         )}
       >
-        <ContentCategoryNav items={sections} value={activeSection} onValueChange={setActiveSection} orientation={navOrientation}>
+        <ContentCategoryNav items={sections} value={activeSection} onValueChange={handleSectionChange} orientation={navOrientation}>
           <TabPanel value="letters">
             <ContentItemList rows={buildSystemRows(locale, 'letters')} searchLabel={t('Hľadať písmeno')} emptyMessage={t('Žiadne písmená.')} />
           </TabPanel>

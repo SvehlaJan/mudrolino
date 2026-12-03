@@ -134,6 +134,7 @@ export const appComponentInventory = [
   {"name":"ProtectedParentRoute","source":"src/shared/components/ProtectedParentRoute.tsx","category":"game-shell","exported":true,"usages":["src/App.tsx"]},
   {"name":"PublicationListItem","source":"src/parent/GameGuideSection.tsx","category":"parent","exported":false,"usages":["src/parent/GameGuideSection.tsx"]},
   {"name":"PwaHomeControl","source":"src/pwa/PwaHomeControl.tsx","category":"home","exported":true,"usages":["src/home/GroupedHomeScreen.tsx"]},
+  {"name":"PwaProvider","source":"src/pwa/PwaProvider.tsx","category":"home","exported":true,"usages":["src/App.tsx"]},
   {"name":"QuantityTray","source":"src/shared/game/materials/QuantityTray.tsx","category":"materials","exported":true,"usages":["src/games/addition/AdditionGame.tsx","src/games/compare/CompareQuantitiesGame.tsx","src/games/counting/CountingItemsGame.tsx"]},
   {"name":"RadioGroupControl","source":"src/shared/ui/RadioGroup.tsx","category":"ui","exported":true,"usages":["src/parent/AppSettingsScreen.tsx","src/parent/FeedbackForm.tsx","src/parent/SettingField.tsx","src/shared/ui/FormControls.tsx","src/worksheets/WorksheetScreen.tsx"]},
   {"name":"ReadyAvatarScene","source":"src/avatar/AvatarScene.tsx","category":"avatar","exported":false,"usages":["src/avatar/AvatarScene.tsx"]},

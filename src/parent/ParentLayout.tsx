@@ -6,7 +6,8 @@
 import React, { useCallback, useMemo } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { useParentAccess } from '../shared/contexts/useParentAccess';
-import { RETURN_FOCUS_TO_SETTINGS } from '../shared/services/parentAccessLogic';
+import { navigateBackToHome } from '../shared/navigation/useSafeBack';
+import { clearInGameParentReturn } from '../shared/sessionEntry';
 import { ParentZoneContext, type ParentZoneValue } from './ParentZoneContext';
 
 /**
@@ -18,9 +19,9 @@ export function ParentLayout() {
   const { lock } = useParentAccess();
   const navigate = useNavigate();
 
-  const closeToChild = useCallback((options?: { replace?: boolean }) => {
-    lock();
-    navigate('/', { replace: options?.replace ?? false, state: RETURN_FOCUS_TO_SETTINGS });
+  const closeToChild = useCallback(() => {
+    clearInGameParentReturn();
+    navigateBackToHome(navigate, lock);
   }, [lock, navigate]);
 
   const value = useMemo<ParentZoneValue>(() => ({ closeToChild }), [closeToChild]);

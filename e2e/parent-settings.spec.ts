@@ -227,7 +227,7 @@ test.describe('Parent dashboard and game settings', () => {
     expectNoFailedRequests(failedRequests);
   });
 
-  test('closing the dashboard replaces history so browser back cannot reopen it', async ({ page }) => {
+  test('closing the dashboard pops back to Home so browser back exits the app cleanly', async ({ page }) => {
     const errors = trackConsoleErrors(page);
     const failedRequests = trackFailedRequests(page);
 
@@ -240,10 +240,7 @@ test.describe('Parent dashboard and game settings', () => {
     await expect(page.getByRole('heading', { name: 'Mudrolíno' })).toBeVisible();
 
     await page.goBack();
-    await expect(page).not.toHaveURL(/\/settings$/);
-    await expect(page.getByRole('heading', { name: 'Mudrolíno' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Rodičovská zóna' })).not.toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Pre rodičov' })).not.toBeVisible();
+    await expect.poll(() => page.url()).toBe('about:blank');
 
     expectNoConsoleErrors(errors);
     expectNoFailedRequests(failedRequests);

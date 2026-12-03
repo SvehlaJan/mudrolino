@@ -11,6 +11,11 @@ import { getUiCopy } from '../shared/uiCopy';
 import { useContentLocale } from '../shared/contexts/ContentContext';
 import { useParentAccess } from '../shared/contexts/useParentAccess';
 import {
+  markReturnFocusGameSetting,
+  navigationHistory,
+  normalizePath,
+} from '../shared/navigation/navigationHistory';
+import {
   armSessionEntry,
   clearInGameParentReturn,
   consumeInGameParentReturn,
@@ -46,11 +51,26 @@ export function GameSettingsScreen({ settings, onUpdate }: GameSettingsScreenPro
   const canReturnToGame = Boolean(definition && pendingReturn && pendingReturn.gameId === definition.id);
 
   const handleBack = () => {
-    const ret = consumeInGameParentReturn();
+    const ret = getInGameParentReturn();
     if (definition && ret && ret.gameId === definition.id) {
+      const prev = navigationHistory.getPreviousEntry();
+      if (prev && prev.pathname === normalizePath(ret.path)) {
+        // Defer lock to ParentAccessProvider on route exit so ParentsGate never flashes mid-popstate.
+        navigate(-1);
+        return;
+      }
+      consumeInGameParentReturn();
       lock();
       armSessionEntry(ret.gameId);
       navigate(ret.path, { replace: true });
+      return;
+    }
+    if (definition) {
+      markReturnFocusGameSetting(definition.id);
+    }
+    const prev = navigationHistory.getPreviousEntry();
+    if (prev && prev.pathname === '/settings/games') {
+      navigate(-1);
       return;
     }
     navigate('/settings/games', { replace: true });
@@ -107,34 +127,36 @@ export function GameSettingsScreen({ settings, onUpdate }: GameSettingsScreenPro
             {t('Nastavenia hry')}
           </p>
           <PageHeader title={getUiCopy(locale, definition.titleKey)} description={headerDescription} />
-          {notice && (
-            <p
-              role="status"
-              aria-live="polite"
-              data-testid="setting-dependency-notice"
-              className="mt-3 rounded-2xl bg-accent-blue/15 px-4 py-3 text-sm font-bold text-text-main"
-            >
-              {t(notice)}
-            </p>
-          )}
         </div>
 
         {hasSettings ? (
-          <SettingsRenderer
-            gameId={definition.id}
-            settings={settings}
-            onUpdate={(next, noticeText) => {
-              onUpdate(next);
-              setNotice(noticeText ?? null);
-            }}
-          />
+          <div className="space-y-3">
+            <SettingsRenderer
+              gameId={definition.id}
+              settings={settings}
+              onUpdate={(next, noticeText) => {
+                onUpdate(next);
+                setNotice(noticeText ?? null);
+              }}
+            />
+            {notice && (
+              <p
+                role="status"
+                aria-live="polite"
+                data-testid="setting-dependency-notice"
+                className="rounded-2xl bg-accent-blue/15 px-4 py-3 text-sm font-bold text-text-main"
+              >
+                {t(notice)}
+              </p>
+            )}
+          </div>
         ) : (
           <div className={cn(uiTokens.card, 'space-y-2')}>
             <p className="text-sm font-semibold text-text-muted sm:text-base">
               {t('Táto hra nemá dodatočné nastavenia obtiažnosti — používa slová a nahrávky zo sekcie Vlastný obsah.')}
             </p>
             <Link
-              to="/content"
+              to="/content?section=words"
               className="inline-flex text-sm font-bold text-focus underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-focus"
             >
               {t('Upraviť slová vo Vlastnom obsahu')}
@@ -148,6 +170,7 @@ export function GameSettingsScreen({ settings, onUpdate }: GameSettingsScreenPro
           <div className="flex justify-center pt-1">
             <Link
               to="/settings/games"
+              replace
               onClick={() => clearInGameParentReturn()}
               className="text-sm font-bold text-focus underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-focus"
             >

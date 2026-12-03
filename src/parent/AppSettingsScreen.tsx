@@ -4,8 +4,8 @@
  */
 
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
 import { AppScreen, BackButton, Card, PageHeader, RadioGroupControl, TopBar } from '../shared/ui';
+import { useSafeBack } from '../shared/navigation/useSafeBack';
 import { applyFontFamily, type AppFontFamily, type AppSettings, type CompanionMode } from '../shared/services/appSettingsStore';
 import { useContentLocale } from '../shared/contexts/ContentContext';
 import { getUiCopy, type UiCopyKey } from '../shared/uiCopy';
@@ -50,7 +50,7 @@ const LANGUAGE_OPTIONS: { value: SupportedLocale; label: React.ReactNode }[] = [
 ];
 
 export function AppSettingsScreen({ appSettings, onUpdate, onDataRestored }: AppSettingsScreenProps) {
-  const navigate = useNavigate();
+  const handleBack = useSafeBack('/settings');
   const t = useT();
   const fontOptions: { value: AppFontFamily; label: React.ReactNode }[] = [
     { value: 'nunito', label: <span style={{ fontFamily: '"Nunito", sans-serif' }}>{t('Zaoblené (Nunito)')}</span> },
@@ -64,7 +64,7 @@ export function AppSettingsScreen({ appSettings, onUpdate, onDataRestored }: App
 
   return (
     <AppScreen mode="parent" height="content" scroll="vertical" maxWidth="narrow">
-      <TopBar left={<BackButton onClick={() => navigate('/settings')} />} />
+      <TopBar left={<BackButton onClick={handleBack} />} />
       <PageHeader title={t('Rodičovská zóna')} description={t('Aplikácia a vzhľad')} />
       <Card className="mt-5 sm:mt-6">
         <h3 className="text-xl font-bold sm:text-2xl">{t('Jazyk')}</h3>

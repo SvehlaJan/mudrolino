@@ -114,7 +114,7 @@ export function ParentDashboardScreen() {
 
   return (
     <AppScreen mode="parent" height="content" scroll="vertical" maxWidth="narrow">
-      <TopBar left={<BackButton onClick={() => closeToChild({ replace: true })} />} />
+      <TopBar left={<BackButton onClick={() => closeToChild()} />} />
       <PageHeader title={t('Rodičovská zóna')} description={t('Nastavenia, obsah a pomoc pre rodičov.')} />
       <nav aria-label={t('Rodičovská zóna')} className="mt-5 space-y-3 sm:mt-6">
         {DESTINATIONS.map(destination => (

@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback, useDeferredValue, useLayoutEffect, useRef } from 'react';
-import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useDeferredValue, useLayoutEffect } from 'react';
+import { Routes, Route, Navigate, useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { audioManager } from './shared/services/audioManager';
 import { loadSettings, saveSettings } from './shared/services/settingsService';
 import { loadAppSettings, saveAppSettings, AppSettings, applyFontFamily } from './shared/services/appSettingsStore';
@@ -12,6 +12,10 @@ import { GameSettings } from './shared/types';
 import { ProtectedParentRoute } from './shared/components/ProtectedParentRoute';
 import { ErrorBoundary } from './shared/components/ErrorBoundary';
 import { GameRoute } from './shared/components/GameRoute';
+import { useParentAccess } from './shared/contexts/useParentAccess';
+import { resolveDocumentTitle } from './shared/navigation/documentTitle';
+import { navigationHistory, readHistoryIdx } from './shared/navigation/navigationHistory';
+import { useScrollRestoration } from './shared/navigation/useScrollRestoration';
 import { ParentLayout } from './parent/ParentLayout';
 import { ParentDashboardScreen } from './parent/ParentDashboardScreen';
 import { GameSettingsOverviewScreen } from './parent/GameSettingsOverviewScreen';
@@ -25,6 +29,7 @@ import { AvatarPreviewScreen } from './avatar/AvatarPreviewScreen';
 import { AVATAR_POC_ENABLED } from './avatar/avatarConstants';
 import { CompanionStageProvider } from './avatar/CompanionStageContext';
 import { CustomContentScreen } from './content/CustomContentScreen';
+import { PwaProvider } from './pwa/PwaProvider';
 import { useAutosaveStatus, type AutosaveStatus } from './shared/hooks/useAutosaveStatus';
 import { useT } from './shared/hooks/useT';
 
@@ -50,16 +55,18 @@ function AutosaveNotice({ status }: { status: AutosaveStatus }) {
       : t('Nastavenia sa nepodarilo uložiť. Skontrolujte úložisko prehliadača.');
 
   return (
-    <p
-      aria-live="polite"
-      className={status === 'error'
-        ? 'mx-auto mt-3 max-w-md rounded-2xl bg-red-100 px-4 py-3 text-center text-sm font-bold text-red-800'
-        : 'mx-auto mt-3 max-w-md text-center text-sm font-bold text-text-muted'}
-      data-testid="autosave-status"
-      role="status"
-    >
-      {message}
-    </p>
+    <div className="pointer-events-none fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex justify-center">
+      <p
+        aria-live="polite"
+        className={status === 'error'
+          ? 'max-w-md rounded-2xl bg-action-danger px-4 py-2.5 text-center text-sm font-bold text-white shadow-modal'
+          : 'max-w-md rounded-2xl bg-text-main px-4 py-2.5 text-center text-sm font-bold text-white shadow-modal'}
+        data-testid="autosave-status"
+        role="status"
+      >
+        {message}
+      </p>
+    </div>
   );
 }
 
@@ -68,9 +75,10 @@ export default function App() {
   const [appSettings, setAppSettings] = useState<AppSettings>(loadAppSettings);
   const locale = appSettings.locale;
   const location = useLocation();
+  const navigationType = useNavigationType();
   const renderedLocation = useDeferredValue(location);
   const rawNavigate = useNavigate();
-  const homeScrollRef = useRef<number>(0);
+  const { unlocked } = useParentAccess();
 
   const navigate = useCallback((to: string) => {
     rawNavigate(to);
@@ -92,12 +100,21 @@ export default function App() {
     applyFontFamily(appSettings.fontFamily);
   }, [appSettings.fontFamily]);
 
-  // Restore scroll when returning to home
+  // Mirror React Router's session history for this tab so Back buttons pop safely.
   useLayoutEffect(() => {
-    if (renderedLocation.pathname === '/') {
-      window.scrollTo(0, homeScrollRef.current);
-    }
-  }, [renderedLocation.pathname]);
+    navigationHistory.recordLocation(
+      {
+        key: location.key,
+        idx: readHistoryIdx(),
+        pathname: location.pathname,
+        search: location.search,
+      },
+      navigationType,
+    );
+  }, [location.key, location.pathname, location.search, navigationType]);
+
+  // Manage scroll restoration manually after deferred route commits.
+  useScrollRestoration(location, renderedLocation);
 
   // Sync locale with AudioManager and the document, so screen readers and
   // hyphenation use the family's language.
@@ -107,6 +124,9 @@ export default function App() {
   useLayoutEffect(() => {
     document.documentElement.lang = appSettings.locale;
   }, [appSettings.locale]);
+  useEffect(() => {
+    document.title = resolveDocumentTitle(renderedLocation.pathname, locale, unlocked);
+  }, [renderedLocation.pathname, locale, unlocked]);
 
   // Audio unlocker for browsers that require a user gesture
   useEffect(() => {
@@ -132,11 +152,11 @@ export default function App() {
   }, []);
 
   const handleOpenSettings = useCallback(() => {
-    homeScrollRef.current = window.scrollY;
     navigate('/settings');
   }, [navigate]);
 
   return (
+    <PwaProvider>
     <ContentProvider locale={locale}>
     <CompanionStageProvider companionMode={appSettings.companionMode}>
     <div className="min-h-screen bg-bg-light font-app text-text-main relative">
@@ -149,9 +169,6 @@ export default function App() {
               <GroupedHomeScreen
                 settings={settings}
                 onOpenSettings={handleOpenSettings}
-                onSelectGame={() => {
-                  homeScrollRef.current = window.scrollY;
-                }}
                 locale={locale}
               />
             }
@@ -220,10 +237,11 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </React.Suspense>
-        {renderedLocation.pathname.startsWith('/settings') && <AutosaveNotice status={autosaveStatus} />}
+        {renderedLocation.pathname.startsWith('/settings') && unlocked && <AutosaveNotice status={autosaveStatus} />}
       </div>
     </div>
     </CompanionStageProvider>
     </ContentProvider>
+    </PwaProvider>
   );
 }

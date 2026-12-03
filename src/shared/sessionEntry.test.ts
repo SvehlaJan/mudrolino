@@ -63,4 +63,59 @@ describe('session entry and history navigation', () => {
     armSessionEntry('NUMBERS');
     expect(isSessionEntryArmed('NUMBERS')).toBe(true);
   });
+
+  it('preserves in-game parent return while popping between protected parent routes', async () => {
+    const fakeWindow = Object.assign(new EventTarget(), {
+      location: { pathname: '/settings/games/WORDS' },
+    });
+    vi.stubGlobal('window', fakeWindow);
+    const {
+      armInGameParentReturn,
+      getInGameParentReturn,
+    } = await loadSessionEntry();
+
+    armInGameParentReturn('WORDS', '/words');
+    // Popping from /content back to /settings/games/WORDS must keep the game return intact.
+    fakeWindow.dispatchEvent(new Event('popstate'));
+    expect(getInGameParentReturn()).toEqual({ gameId: 'WORDS', path: '/words' });
+  });
+
+  it('arms the originating game and consumes the return token on popstate back to that game', async () => {
+    const fakeWindow = Object.assign(new EventTarget(), {
+      location: { pathname: '/patterns' },
+    });
+    vi.stubGlobal('window', fakeWindow);
+    const {
+      armInGameParentReturn,
+      getInGameParentReturn,
+      isSessionEntryArmed,
+    } = await loadSessionEntry();
+
+    armInGameParentReturn('PATTERNS', '/patterns');
+    fakeWindow.dispatchEvent(new Event('popstate'));
+
+    expect(isSessionEntryArmed('PATTERNS')).toBe(true);
+    expect(getInGameParentReturn()).toBeNull();
+  });
+
+  it('clears in-game return and disarms when popstate lands on Home or another game', async () => {
+    const fakeWindow = Object.assign(new EventTarget(), {
+      location: { pathname: '/' },
+    });
+    vi.stubGlobal('window', fakeWindow);
+    const {
+      armInGameParentReturn,
+      armSessionEntry,
+      getInGameParentReturn,
+      isSessionEntryArmed,
+    } = await loadSessionEntry();
+
+    armSessionEntry('ALPHABET');
+    armInGameParentReturn('PATTERNS', '/patterns');
+    fakeWindow.dispatchEvent(new Event('popstate'));
+
+    expect(isSessionEntryArmed('ALPHABET')).toBe(false);
+    expect(isSessionEntryArmed('PATTERNS')).toBe(false);
+    expect(getInGameParentReturn()).toBeNull();
+  });
 });
