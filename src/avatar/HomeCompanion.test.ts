@@ -105,28 +105,34 @@ describe('HomeCompanion state machine', () => {
       expect(state.settled).toBe(false);
     }
 
-    // Completing the 5th tap clip settles directly on 'bow' without going through 'idle_breathe'
+    // Completing the 5th tap clip settles directly on 'happy_spin' without going through 'idle_breathe'
     const settledAfterTap = homeCompanionReducer(state, { type: 'playbackComplete', nowMs: 2500 });
     expect(settledAfterTap).toMatchObject({
       phase: 'tap',
-      activeClip: 'bow',
+      activeClip: 'happy_spin',
       eventKey: 'tap:5',
       settled: true,
     });
 
-    // Taps 6..11 finish the 10-clip cycle and wrap back to 'peekaboo'
+    // Taps 6..14 finish the 13-clip cycle and wrap back to 'peekaboo'
     const tap6 = homeCompanionReducer(settledAfterTap, { type: 'tap', nowMs: 3000 });
-    expect(tap6.activeClip).toBe('search');
+    expect(tap6.activeClip).toBe('clap');
     const tap7 = homeCompanionReducer(tap6, { type: 'tap', nowMs: 3100 });
-    expect(tap7.activeClip).toBe('listen');
+    expect(tap7.activeClip).toBe('wiggle');
     const tap8 = homeCompanionReducer(tap7, { type: 'tap', nowMs: 3200 });
-    expect(tap8.activeClip).toBe('talk_explain');
+    expect(tap8.activeClip).toBe('bow');
     const tap9 = homeCompanionReducer(tap8, { type: 'tap', nowMs: 3300 });
-    expect(tap9.activeClip).toBe('point_down');
+    expect(tap9.activeClip).toBe('search');
     const tap10 = homeCompanionReducer(tap9, { type: 'tap', nowMs: 3400 });
-    expect(tap10.activeClip).toBe('count_one_two_three');
+    expect(tap10.activeClip).toBe('listen');
     const tap11 = homeCompanionReducer(tap10, { type: 'tap', nowMs: 3500 });
-    expect(tap11.activeClip).toBe('peekaboo');
-    expect(tap11.eventKey).toBe('tap:11');
+    expect(tap11.activeClip).toBe('talk_explain');
+    const tap12 = homeCompanionReducer(tap11, { type: 'tap', nowMs: 3600 });
+    expect(tap12.activeClip).toBe('point_down');
+    const tap13 = homeCompanionReducer(tap12, { type: 'tap', nowMs: 3700 });
+    expect(tap13.activeClip).toBe('count_one_two_three');
+    const tap14 = homeCompanionReducer(tap13, { type: 'tap', nowMs: 3800 });
+    expect(tap14.activeClip).toBe('peekaboo');
+    expect(tap14.eventKey).toBe('tap:14');
   });
 });

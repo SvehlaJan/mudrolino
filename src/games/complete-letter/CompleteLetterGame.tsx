@@ -374,6 +374,7 @@ function CompleteLetterPlayfield({ eligibleWords, activeLetters, missingCountMod
     <GameShell
       gameId="COMPLETE_LETTER"
       state={state}
+      companionStepProgress={filledCount}
       onBack={handleExit}
       onRetryError={retryAfterError}
       prompt={

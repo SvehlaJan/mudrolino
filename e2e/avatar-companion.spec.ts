@@ -110,7 +110,7 @@ for (const id of ['ALPHABET', 'ASSEMBLY'] as const) {
     await stubAudioPlayback(page, { holdPraise: true });
     await start(page, id === 'ALPHABET' ? '/alphabet' : '/assembly');
     await observeEvents(page);
-    const expectedClips = ['celebrate', 'wave', 'clap', 'jump', 'finale'] as const;
+    const expectedClips = ['celebrate', 'wave', 'clap', 'jump', 'perfect_crown'] as const;
     for (let round = 0; round < 5; round += 1) {
       await completeCurrentRound(page, id);
       await waitForGamePhase(page, 'answered-correctly');
@@ -124,7 +124,7 @@ for (const id of ['ALPHABET', 'ASSEMBLY'] as const) {
     await releasePraise(page);
     await waitForGamePhase(page, 'session-complete');
     await expect(page.getByTestId('learning-companion')).toHaveAttribute('data-celebration-key', key!);
-    await expect(page.getByTestId('learning-companion')).toHaveAttribute('data-companion-animation', 'finale');
+    await expect(page.getByTestId('learning-companion')).toHaveAttribute('data-companion-animation', 'perfect_crown');
     expect(await eventKeys(page)).toHaveLength(5);
     await page.getByRole('button', { name: 'Hrať znova' }).click();
     await waitForGamePhase(page, 'awaiting-answer');
@@ -208,7 +208,7 @@ test('exhausted round failure and 0/5 session-complete show empathetic encourage
   // Round 5 exhausted failure advances directly to session-complete
   await waitForGamePhase(page, 'session-complete');
   await expect(page.getByTestId('learning-companion')).toBeVisible();
-  await expect(page.getByTestId('learning-companion')).toHaveAttribute('data-companion-animation', 'encourage');
+  await expect(page.getByTestId('learning-companion')).toHaveAttribute('data-companion-animation', 'warm_hug');
   await expect(page.getByRole('button', { name: 'Hrať znova' })).toBeVisible();
 });
 

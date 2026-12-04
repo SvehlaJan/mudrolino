@@ -188,8 +188,9 @@ describe('resolveCompanionClipName', () => {
     expect(resolveCompanionClipName('idle_breathe', v7Clips)).toBe('idle_breathe');
   });
 
-  it('falls back cleanly from idle_breathe and v8 clips to v7 equivalents', () => {
+  it('falls back cleanly from v8/v9/v10 clips across multi-hop chains to older bundles', () => {
     const v7Clips = [...CELEBRATION_V6_CLIPS, 'idle_breathe'];
+    const v9Clips = [...v7Clips, 'walk', 'point_down', 'gentle_try_again', 'talk_explain', 'count_one_two_three', 'sleepy_yawn'];
     expect(CELEBRATION_V6_CLIPS).toHaveLength(17);
     expect(resolveCompanionClipName('idle_breathe', CELEBRATION_V6_CLIPS)).toBe('idle');
     expect(resolveCompanionClipName('walk', v7Clips)).toBe('march');
@@ -198,6 +199,21 @@ describe('resolveCompanionClipName', () => {
     expect(resolveCompanionClipName('talk_explain', v7Clips)).toBe('listen');
     expect(resolveCompanionClipName('count_one_two_three', v7Clips)).toBe('clap');
     expect(resolveCompanionClipName('sleepy_yawn', v7Clips)).toBe('stretch');
+
+    // v10 clips resolve to exact v9 intermediate clip first, then chain cleanly to v6
+    expect(resolveCompanionClipName('hint_spotlight', v9Clips)).toBe('point_down');
+    expect(resolveCompanionClipName('hint_spotlight', CELEBRATION_V6_CLIPS)).toBe('search');
+    expect(resolveCompanionClipName('sort_sequence', v9Clips)).toBe('count_one_two_three');
+    expect(resolveCompanionClipName('sort_sequence', CELEBRATION_V6_CLIPS)).toBe('clap');
+    expect(resolveCompanionClipName('compare_tilt', CELEBRATION_V6_CLIPS)).toBe('think');
+    expect(resolveCompanionClipName('navigate_step', CELEBRATION_V6_CLIPS)).toBe('march');
+    expect(resolveCompanionClipName('rule_surprise', CELEBRATION_V6_CLIPS)).toBe('peekaboo');
+    expect(resolveCompanionClipName('perfect_crown', CELEBRATION_V6_CLIPS)).toBe('finale');
+    expect(resolveCompanionClipName('happy_spin', CELEBRATION_V6_CLIPS)).toBe('celebrate');
+    expect(resolveCompanionClipName('high_five', CELEBRATION_V6_CLIPS)).toBe('wave');
+    expect(resolveCompanionClipName('warm_hug', CELEBRATION_V6_CLIPS)).toBe('encourage');
+    expect(resolveCompanionClipName('tickle_giggle', CELEBRATION_V6_CLIPS)).toBe('wiggle');
+    expect(resolveCompanionClipName('mini_nod', CELEBRATION_V6_CLIPS)).toBe('clap');
   });
 
   it('falls back to case-insensitive idle clip, then first clip, or undefined when empty', () => {

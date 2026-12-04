@@ -17,6 +17,17 @@ const CLIP_FALLBACKS: Record<string, string> = {
   talk_explain: 'listen',
   count_one_two_three: 'clap',
   sleepy_yawn: 'stretch',
+  hint_spotlight: 'point_down',
+  compare_tilt: 'think',
+  navigate_step: 'march',
+  rule_surprise: 'peekaboo',
+  sort_sequence: 'count_one_two_three',
+  perfect_crown: 'finale',
+  happy_spin: 'celebrate',
+  high_five: 'wave',
+  warm_hug: 'encourage',
+  tickle_giggle: 'wiggle',
+  mini_nod: 'clap',
 };
 
 export function shouldPauseAvatarFrameloop({
@@ -44,8 +55,13 @@ export function resolveCompanionClipName(
   if (available.length === 0) return undefined;
   if (requested && available.includes(requested)) return requested;
   if (requested) {
-    const fallback = CLIP_FALLBACKS[requested];
-    if (fallback && available.includes(fallback)) return fallback;
+    let candidate = requested;
+    for (let hop = 0; hop < 4; hop += 1) {
+      const fallback = CLIP_FALLBACKS[candidate];
+      if (!fallback) break;
+      if (available.includes(fallback)) return fallback;
+      candidate = fallback;
+    }
   }
   return (
     available.find((name) => name.toLowerCase() === 'idle') ??

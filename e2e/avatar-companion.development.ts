@@ -42,7 +42,7 @@ test('home companion survives development effect replay and plays tapped clips',
       everyNthFrame: 1,
     });
 
-    for (const clip of ['peekaboo', 'stretch', 'clap']) {
+    for (const clip of ['peekaboo', 'stretch', 'tickle_giggle']) {
       await bear.click();
       await expect(bear).toHaveAttribute('data-companion-animation', clip);
 

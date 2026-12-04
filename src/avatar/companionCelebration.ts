@@ -25,6 +25,17 @@ export const COMPANION_CLIP_NAMES = [
   'talk_explain',
   'count_one_two_three',
   'sleepy_yawn',
+  'hint_spotlight',
+  'compare_tilt',
+  'navigate_step',
+  'rule_surprise',
+  'sort_sequence',
+  'perfect_crown',
+  'happy_spin',
+  'high_five',
+  'warm_hug',
+  'tickle_giggle',
+  'mini_nod',
 ] as const;
 export type CompanionClipName = (typeof COMPANION_CLIP_NAMES)[number];
 export const CELEBRATION_CLIPS: readonly CompanionClipName[] = [
@@ -37,6 +48,9 @@ export const CELEBRATION_CLIPS: readonly CompanionClipName[] = [
   'bow',
   'march',
   'wiggle',
+  'perfect_crown',
+  'happy_spin',
+  'high_five',
 ];
 export const ROUND_CELEBRATION_CLIPS: readonly CompanionClipName[] = [
   'celebrate',
@@ -47,11 +61,16 @@ export const ROUND_CELEBRATION_CLIPS: readonly CompanionClipName[] = [
   'bow',
   'march',
   'wiggle',
+  'happy_spin',
+  'high_five',
 ];
 
 export const HOME_TAP_CLIPS = [
   'peekaboo',
   'stretch',
+  'tickle_giggle',
+  'high_five',
+  'happy_spin',
   'clap',
   'wiggle',
   'bow',
@@ -65,6 +84,7 @@ export const HOME_TAP_CLIPS = [
 export const IDLE_NUDGE_CLIPS = [
   'think',
   'search',
+  'compare_tilt',
   'listen',
   'point_down',
 ] as const satisfies readonly CompanionClipName[];
@@ -170,9 +190,12 @@ export interface CelebrationEvent {
 export function selectCelebrationClip(observation: CelebrationObservation, offset = 0): CompanionClipName {
   const maxRounds = observation.maxRounds ?? 5;
   if (observation.phase === 'session-complete') {
-    return observation.correctRounds === 0 ? 'encourage' : 'finale';
+    if (observation.correctRounds === 0) return 'warm_hug';
+    if (observation.correctRounds >= maxRounds) return 'perfect_crown';
+    return 'finale';
   }
   if (observation.roundsPlayed >= maxRounds) {
+    if (observation.correctRounds >= maxRounds) return 'perfect_crown';
     return 'finale';
   }
   const index =
@@ -272,8 +295,9 @@ export function celebrationReducer(
   if (key === next.handledKey) {
     return next;
   }
+  const failureClips: readonly CompanionClipName[] = ['encourage', 'warm_hug', 'gentle_try_again'];
   const animationName: CompanionClipName = observation.phase === 'answered-incorrectly'
-    ? ((observation.roundsPlayed + next.run) % 2 === 1 ? 'encourage' : 'shrug')
+    ? failureClips[((observation.roundsPlayed - 1 + next.run) % failureClips.length + failureClips.length) % failureClips.length]
     : selectCelebrationClip(observation, next.offset);
 
   return {

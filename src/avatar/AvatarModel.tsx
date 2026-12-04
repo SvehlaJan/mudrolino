@@ -310,7 +310,10 @@ function LoadedAvatarModel({
       ),
     [animationClips],
   );
-  const accessoryOptions = useMemo(() => ({ alwaysShowBrows: names.includes('walk') }), [names]);
+  const accessoryOptions = useMemo(
+    () => ({ alwaysShowBrows: names.includes('idle_breathe') || names.includes('walk') }),
+    [names],
+  );
   useLayoutEffect(() => {
     onPlaybackCompleteRef.current = onPlaybackComplete;
     onModelReadyRef.current = onModelReady;

@@ -6,6 +6,7 @@ import {
   Group,
   Mesh,
   MeshStandardMaterial,
+  OctahedronGeometry,
   Object3D,
   Quaternion,
   SphereGeometry,
@@ -29,6 +30,80 @@ const BROW_RIGHT_YAW_RAD = -0.38;
 const BROW_LEFT_OFFSET: [number, number, number] = [17.3, 41.2, 36.2];
 const BROW_RIGHT_OFFSET: [number, number, number] = [-17.3, 40.4, 37.65];
 
+// Measured Head-local cm face Z(y, x) on Bear_fixed_outfit:
+// y rows: 28.0, 30.5, 33.0, 35.5, 38.0, 40.5, 43.0, 45.5, 48.0
+// x cols: -32..32 step 4 (17 columns)
+const FACE_Y_MIN = 28.0;
+const FACE_Y_STEP = 2.5;
+const FACE_X_MIN = -32.0;
+const FACE_X_STEP = 4.0;
+const FACE_Z_GRID: readonly (readonly number[])[] = [
+  [35.75, 37.35, 38.56, 39.39, 46.14, 51.87, 55.18, 59.56, 60.39, 60.00, 58.26, 53.68, 49.05, 39.68, 38.49, 37.24, 34.98],
+  [33.69, 35.30, 36.13, 36.21, 37.37, 49.62, 53.30, 59.22, 59.95, 59.73, 57.88, 51.65, 45.35, 36.49, 36.07, 35.33, 33.38],
+  [32.29, 33.89, 34.99, 36.69, 38.27, 39.02, 49.56, 51.74, 56.38, 55.97, 50.92, 46.91, 36.78, 35.07, 33.75, 33.19, 31.72],
+  [31.47, 33.24, 34.60, 36.72, 38.20, 38.90, 40.77, 41.78, 47.23, 46.42, 40.45, 38.34, 37.16, 35.68, 33.07, 31.72, 30.05],
+  [30.61, 32.59, 34.21, 35.25, 37.15, 39.06, 40.68, 41.62, 41.90, 41.44, 40.28, 38.34, 36.67, 34.99, 32.90, 31.04, 28.64],
+  [29.12, 31.91, 33.75, 35.19, 36.72, 39.08, 40.56, 41.41, 41.63, 41.20, 40.07, 38.28, 34.22, 33.33, 32.29, 30.31, 27.28],
+  [28.12, 30.92, 33.31, 35.49, 36.95, 39.02, 40.39, 41.16, 41.35, 40.97, 39.90, 38.01, 35.77, 33.66, 31.54, 29.11, 25.91],
+  [27.15, 30.38, 33.21, 35.44, 36.83, 38.87, 40.09, 40.82, 40.97, 40.50, 39.47, 37.55, 35.39, 33.59, 31.11, 28.10, 24.83],
+  [25.81, 29.40, 32.56, 35.02, 36.72, 38.53, 39.48, 40.29, 40.40, 39.98, 39.00, 37.09, 34.95, 33.00, 30.57, 27.46, 23.40],
+];
+
+// Measured skull perimeter ring (x, z) at y = 35.5 cm every 15 deg from front (+Z toward +X)
+const STRAP_RING_Y355: readonly [number, number][] = [
+  [0.0, 47.23],
+  [10.51, 39.24],
+  [20.41, 35.36],
+  [30.54, 30.54],
+  [40.49, 23.37],
+  [45.17, 12.10],
+  [45.76, 0.0],
+  [43.73, -11.72],
+  [38.77, -22.39],
+  [30.92, -30.92],
+  [21.25, -36.81],
+  [10.69, -39.91],
+  [0.0, -41.03],
+  [-10.77, -40.19],
+  [-21.42, -37.10],
+  [-31.55, -31.55],
+  [-39.80, -22.98],
+  [-45.10, -12.08],
+  [-47.02, 0.0],
+  [-45.83, 12.28],
+  [-41.23, 23.81],
+  [-31.63, 31.63],
+  [-20.78, 35.99],
+  [-10.64, 39.69],
+];
+
+const MASK_PIVOT: [number, number, number] = [0, 36.2, 36.0];
+const THINK_BULB_POS: [number, number, number] = [-30.0, 82.5, 22.0];
+const BOW_HAT_REST_POS: [number, number, number] = [0.0, 75.5, 0.5];
+const BOW_HAT_REST_ROT_X = -0.04;
+const PERFECT_CROWN_POS: [number, number, number] = [0.0, 74.2, 1.0];
+const PERFECT_CROWN_ROT_X = -0.03;
+const MOUTH_PIVOT_Y = 18.0;
+
+// Measured Head-local cm muzzle Z(y, x) on Bear_fixed_outfit:
+// y rows: 10.0, 11.5, 13.0, 14.5, 16.0, 17.5, 19.0, 20.5, 22.0
+// x cols: -12, -8, -4, 0, 4, 8, 12
+const MUZZLE_Y_MIN = 10.0;
+const MUZZLE_Y_STEP = 1.5;
+const MUZZLE_X_MIN = -12.0;
+const MUZZLE_X_STEP = 4.0;
+const MUZZLE_Z_GRID: readonly (readonly number[])[] = [
+  [48.29, 50.22, 51.68, 52.33, 51.72, 50.71, 48.45],
+  [49.13, 51.05, 52.55, 53.25, 52.98, 51.48, 49.38],
+  [49.96, 51.75, 53.24, 53.82, 53.54, 52.01, 50.09],
+  [50.76, 52.36, 53.50, 54.24, 53.87, 52.53, 50.78],
+  [51.43, 52.66, 55.83, 56.56, 56.08, 54.35, 51.29],
+  [52.17, 54.29, 57.09, 57.37, 57.04, 55.60, 51.76],
+  [52.74, 55.18, 57.51, 57.77, 57.59, 56.35, 52.53],
+  [53.50, 55.88, 57.46, 57.64, 57.62, 56.81, 53.82],
+  [53.81, 56.20, 57.36, 57.51, 57.29, 56.66, 54.54],
+];
+
 const EXPRESSIVE_BLINK_CLIPS = new Set([
   'wave',
   'encourage',
@@ -37,12 +112,27 @@ const EXPRESSIVE_BLINK_CLIPS = new Set([
   'listen',
   'gentle_try_again',
   'talk_explain',
+  'hint_spotlight',
+  'compare_tilt',
+  'sort_sequence',
+  'warm_hug',
 ]);
 
 export interface BrowPose {
   liftY: number;
   leftTiltRad: number;
   rightTiltRad: number;
+}
+
+export interface MouthPose {
+  open: number;
+  wide: number;
+}
+
+export interface BowHatPose {
+  position: [number, number, number];
+  rotation: [number, number, number];
+  scale: number;
 }
 
 export interface CompanionAccessorySyncOptions {
@@ -55,6 +145,10 @@ const BROW_POSE_BY_CLIP: Record<string, BrowPose> = {
   celebrate: { liftY: 1.5, leftTiltRad: 0.09, rightTiltRad: -0.09 },
   jump: { liftY: 1.5, leftTiltRad: 0.09, rightTiltRad: -0.09 },
   finale: { liftY: 1.5, leftTiltRad: 0.09, rightTiltRad: -0.09 },
+  perfect_crown: { liftY: 1.6, leftTiltRad: 0.10, rightTiltRad: -0.10 },
+  happy_spin: { liftY: 1.5, leftTiltRad: 0.09, rightTiltRad: -0.09 },
+  high_five: { liftY: 1.45, leftTiltRad: 0.08, rightTiltRad: -0.08 },
+  tickle_giggle: { liftY: 1.55, leftTiltRad: 0.11, rightTiltRad: -0.11 },
   peekaboo: { liftY: 1.4, leftTiltRad: 0.08, rightTiltRad: -0.08 },
   clap: { liftY: 1.1, leftTiltRad: 0.06, rightTiltRad: -0.06 },
   wave: { liftY: 1.1, leftTiltRad: 0.06, rightTiltRad: -0.06 },
@@ -63,12 +157,19 @@ const BROW_POSE_BY_CLIP: Record<string, BrowPose> = {
   march: { liftY: 1.0, leftTiltRad: 0.06, rightTiltRad: -0.06 },
   walk: { liftY: 0.65, leftTiltRad: 0.04, rightTiltRad: -0.04 },
   stretch: { liftY: 1.0, leftTiltRad: 0.05, rightTiltRad: -0.05 },
-  encourage: { liftY: 0.85, leftTiltRad: -0.1, rightTiltRad: 0.1 },
+  warm_hug: { liftY: 0.9, leftTiltRad: -0.06, rightTiltRad: 0.06 },
+  encourage: { liftY: 0.85, leftTiltRad: -0.10, rightTiltRad: 0.10 },
   gentle_try_again: { liftY: 0.75, leftTiltRad: -0.09, rightTiltRad: 0.09 },
-  shrug: { liftY: 0.85, leftTiltRad: -0.1, rightTiltRad: 0.1 },
-  think: { liftY: 1.0, leftTiltRad: -0.04, rightTiltRad: 0.1 },
-  search: { liftY: 1.0, leftTiltRad: -0.04, rightTiltRad: 0.1 },
-  listen: { liftY: 1.0, leftTiltRad: -0.04, rightTiltRad: 0.1 },
+  shrug: { liftY: 0.85, leftTiltRad: -0.10, rightTiltRad: 0.10 },
+  think: { liftY: 1.0, leftTiltRad: -0.04, rightTiltRad: 0.10 },
+  search: { liftY: 1.0, leftTiltRad: -0.04, rightTiltRad: 0.10 },
+  listen: { liftY: 1.0, leftTiltRad: -0.04, rightTiltRad: 0.10 },
+  hint_spotlight: { liftY: 1.15, leftTiltRad: -0.03, rightTiltRad: 0.11 },
+  compare_tilt: { liftY: 0.95, leftTiltRad: -0.06, rightTiltRad: 0.10 },
+  navigate_step: { liftY: 0.9, leftTiltRad: 0.04, rightTiltRad: -0.04 },
+  rule_surprise: { liftY: 1.75, leftTiltRad: 0.12, rightTiltRad: -0.12 },
+  sort_sequence: { liftY: 0.9, leftTiltRad: 0.04, rightTiltRad: -0.04 },
+  mini_nod: { liftY: 0.65, leftTiltRad: 0.05, rightTiltRad: -0.05 },
   point_down: { liftY: 0.85, leftTiltRad: -0.02, rightTiltRad: 0.09 },
   talk_explain: { liftY: 0.95, leftTiltRad: 0.05, rightTiltRad: -0.05 },
   count_one_two_three: { liftY: 1.15, leftTiltRad: 0.06, rightTiltRad: -0.06 },
@@ -99,7 +200,9 @@ interface SharedAccessoryResources {
   bulbTipMat: MeshStandardMaterial;
 
   maskGeo: BufferGeometry;
+  maskStrapGeo: BufferGeometry;
   maskMat: MeshStandardMaterial;
+  maskStrapMat: MeshStandardMaterial;
 
   hatBrimGeo: CylinderGeometry;
   hatBandGeo: CylinderGeometry;
@@ -123,29 +226,93 @@ interface SharedAccessoryResources {
   maracaStripeMat: MeshStandardMaterial;
   maracaTealMat: MeshStandardMaterial;
 
+  crownBandGeo: BufferGeometry;
+  crownJewelGeo: OctahedronGeometry;
+  crownGoldMat: MeshStandardMaterial;
+  jewelRubyMat: MeshStandardMaterial;
+  jewelSapphireMat: MeshStandardMaterial;
+  jewelEmeraldMat: MeshStandardMaterial;
+  jewelAmethystMat: MeshStandardMaterial;
+
   eyelidGeo: SphereGeometry;
   eyelidMat: MeshStandardMaterial;
   browGeo: TorusGeometry;
   browMat: MeshStandardMaterial;
+  mouthCavityGeo: BufferGeometry;
+  mouthTongueGeo: BufferGeometry;
+  mouthCavityMat: MeshStandardMaterial;
+  mouthTongueMat: MeshStandardMaterial;
 }
 
 interface AccessoryNodes {
   searchGlass: Group;
   thinkBulb: Group;
+  thinkRayGroup: Group;
   flexMask: Group;
   bowHat: Group;
+  bowHatVisual: Group;
   marchFlag: Group;
   wiggleLeftMaraca: Group;
   wiggleRightMaraca: Group;
+  perfectCrown: Group;
   facialGroup: Group;
   leftEyelid: Mesh;
   rightEyelid: Mesh;
   leftBrow: Mesh;
   rightBrow: Mesh;
+  mouthGroup: Group;
 }
 
 let sharedResources: SharedAccessoryResources | null = null;
 const sceneAccessoryCache = new WeakMap<Object3D, AccessoryNodes>();
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+function smooth5(u: number): number {
+  const c = clamp01(u);
+  return c * c * c * (10 + c * (-15 + 6 * c));
+}
+
+export function computePropScale(progress: number, fadeIn = 0.14, fadeOut = 0.14): number {
+  if (!Number.isFinite(progress) || progress <= 0 || progress >= 1) return 0;
+  if (fadeIn > 0 && progress < fadeIn) {
+    return Math.sin(0.5 * Math.PI * (progress / fadeIn));
+  }
+  if (fadeOut > 0 && progress > 1 - fadeOut) {
+    return Math.sin(0.5 * Math.PI * ((1 - progress) / fadeOut));
+  }
+  return 1;
+}
+
+function sampleFaceZ(x: number, y: number): number {
+  const clampedX = Math.max(-32, Math.min(32, x));
+  const fx = (clampedX - FACE_X_MIN) / FACE_X_STEP;
+  const fy = Math.max(0, Math.min(8, (y - FACE_Y_MIN) / FACE_Y_STEP));
+  const ix0 = Math.min(15, Math.max(0, Math.floor(fx)));
+  const iy0 = Math.min(7, Math.max(0, Math.floor(fy)));
+  const tx = fx - ix0;
+  const ty = fy - iy0;
+  const z00 = FACE_Z_GRID[iy0][ix0];
+  const z10 = FACE_Z_GRID[iy0][ix0 + 1];
+  const z01 = FACE_Z_GRID[iy0 + 1][ix0];
+  const z11 = FACE_Z_GRID[iy0 + 1][ix0 + 1];
+  const zEdge = (z00 * (1 - tx) + z10 * tx) * (1 - ty) + (z01 * (1 - tx) + z11 * tx) * ty;
+  const extraX = Math.max(0, Math.abs(x) - 32);
+  return zEdge - 0.58 * extraX;
+}
+
+function sampleStrapRing(deg: number): [number, number] {
+  const wrapped = ((deg % 360) + 360) % 360;
+  const step = 15;
+  const idx = Math.floor(wrapped / step) % 24;
+  const next = (idx + 1) % 24;
+  const t = (wrapped - idx * step) / step;
+  const [x0, z0] = STRAP_RING_Y355[idx];
+  const [x1, z1] = STRAP_RING_Y355[next];
+  return [x0 * (1 - t) + x1 * t, z0 * (1 - t) + z1 * t];
+}
 
 function orientGroupYAlong(group: Group, origin: [number, number, number], yAxis: [number, number, number]) {
   group.position.set(origin[0], origin[1], origin[2]);
@@ -154,48 +321,70 @@ function orientGroupYAlong(group: Group, origin: [number, number, number], yAxis
   group.quaternion.copy(q);
 }
 
-function maskPoint(sideSign: number, theta: number, v: number): [number, number, number] {
-  const cx = sideSign * (16.2 + 0.8 * v);
-  const cy = 36.2 + 0.8 * v;
-  const rx = 5.2 + v * 13.8;
-  const ry = 4.6 + v * 4.4;
-  const rawX = cx + rx * Math.cos(theta);
-  const rawY = cy + ry * Math.sin(theta);
-  const x = sideSign < 0 ? Math.min(0.0, rawX) : Math.max(0.0, rawX);
-  const outerDist = Math.max(0.0, Math.abs(x) - 18.0) / 15.0;
-  const wingLift = 2.8 * v * (outerDist ** 1.4) * (Math.sin(theta) > -0.2 ? 1.0 : 0.3);
-  const bridgeArch = 3.2 * v * Math.exp(-(x * x) / 55.0) * (Math.sin(theta) < 0 ? 1.0 : 0.0);
-  const minYFloor = 31.4 + 4.4 * Math.exp(-(x * x) / 150.0);
-  const y = Math.max(minYFloor, rawY + wingLift + bridgeArch);
-  const snoutDrop = Math.max(0.0, 38.0 - y);
-  const snoutBulge = 21.5 * (1.0 - Math.exp(-((snoutDrop / 3.1) ** 2))) * Math.exp(-((x / 16.2) ** 2));
-  const z = 43.5 + snoutBulge - 0.0096 * x * x - 0.012 * ((y - 38.0) ** 2);
+function maskSurfacePoint(sideSign: number, theta: number, v: number, dz: number): [number, number, number] {
+  // Asymmetric inner eye holes (v=0) over exact measured pupils:
+  // Left eye (17.6, 36.7), Right eye (-17.4, 35.5) converging smoothly at shared bridge for v -> 1.
+  const eyeCx = sideSign < 0 ? -17.4 : 17.6;
+  const eyeCy = sideSign < 0 ? 35.5 : 36.7;
+  const cx = eyeCx * (1 - 0.1 * v) + sideSign * 18.0 * (0.1 * v);
+  const cy = eyeCy * (1 - v) + 37.6 * v;
+  const rx = 5.4 + v * 12.8;
+  const ry = 4.9 + v * 3.8;
+  const sinT = Math.sin(theta);
+  const cosT = Math.cos(theta);
+  const rawX = cx + rx * cosT;
+  const rawY = cy + ry * sinT;
+  const x = sideSign < 0 ? Math.min(0, rawX) : Math.max(0, rawX);
+  const outerDist = Math.max(0, Math.abs(x) - 19.0) / 14.0;
+  const wingLift = 2.6 * v * (outerDist ** 1.35) * (sinT > -0.25 ? 1.0 : 0.25);
+  // Arch cleanly over cream snout around |x|<=13 while hugging cheeks outside |x|>14
+  const minYFloor = 31.8 + 5.8 * Math.exp(-(x * x) / 155.0);
+  const y = Math.max(minYFloor, rawY + wingLift);
+  const faceZ = sampleFaceZ(x, y);
+  // Extra clearance over rounded snout/cheek bulge keeps 0 BVH penetrations across full mask shell
+  const snoutClear = 1.65 * Math.exp(-(x * x) / 180.0) * Math.exp(-(((y - 33.5) / 3.8) ** 2));
+  const leftSnoutShoulder = 1.55 * Math.exp(-(((x - 8.5) / 3.8) ** 2)) * Math.exp(-(((y - 34.8) / 2.4) ** 2));
+  const z = faceZ + 2.1 + snoutClear + leftSnoutShoulder + dz;
   return [x, y, z];
 }
 
 function buildSuperheroMaskGeometry(): BufferGeometry {
-  const rings = 12;
+  // 10-point manifold beveled closed shell cross-section per theta slice
+  const profile: readonly [number, number][] = [
+    [0.04, 2.0],
+    [0.50, 2.1],
+    [0.95, 2.0],
+    [1.00, 1.45],
+    [1.00, 0.45],
+    [0.96, 0.0],
+    [0.50, 0.0],
+    [0.04, 0.0],
+    [0.00, 0.45],
+    [0.00, 1.45],
+  ];
   const segs = 56;
+  const pLen = profile.length;
   const positions: number[] = [];
   const indices: number[] = [];
 
   for (const sideSign of [-1, 1]) {
     const baseIdx = positions.length / 3;
-    for (let r = 0; r <= rings; r++) {
-      const v = r / rings;
+    for (let k = 0; k < pLen; k++) {
+      const [v, dz] = profile[k];
       for (let s = 0; s < segs; s++) {
         const theta = (2 * Math.PI * s) / segs;
-        const [x, y, z] = maskPoint(sideSign, theta, v);
+        const [x, y, z] = maskSurfacePoint(sideSign, theta, v, dz);
         positions.push(x, y, z);
       }
     }
-    for (let r = 0; r < rings; r++) {
+    for (let k = 0; k < pLen; k++) {
+      const kn = (k + 1) % pLen;
       for (let s = 0; s < segs; s++) {
         const sn = (s + 1) % segs;
-        const a = baseIdx + r * segs + s;
-        const b = baseIdx + r * segs + sn;
-        const c = baseIdx + (r + 1) * segs + sn;
-        const d = baseIdx + (r + 1) * segs + s;
+        const a = baseIdx + k * segs + s;
+        const b = baseIdx + k * segs + sn;
+        const c = baseIdx + kn * segs + sn;
+        const d = baseIdx + kn * segs + s;
         indices.push(a, b, c, a, c, d);
       }
     }
@@ -208,20 +397,203 @@ function buildSuperheroMaskGeometry(): BufferGeometry {
   return geo;
 }
 
-function buildPennantGeometry(): BufferGeometry {
-  const flagGeo = new BufferGeometry();
-  const verts = new Float32Array([
-    0, 42.5, 0.5,
-    0, 26.5, 0.5,
-    21, 34.5, 0.5,
-    0, 42.5, -0.5,
-    21, 34.5, -0.5,
-    0, 26.5, -0.5,
-  ]);
-  flagGeo.setAttribute('position', new BufferAttribute(verts, 3));
-  flagGeo.setIndex([0, 1, 2, 3, 4, 5]);
-  flagGeo.computeVertexNormals();
-  return flagGeo;
+function buildMaskStrapGeometry(): BufferGeometry {
+  // Wrap-around elastic strap encircling back skull at y ~ 36.0 cm cleanly under ears (y >= 48)
+  const degSteps = 32;
+  const degStart = 42;
+  const degEnd = 318;
+  const cross: readonly [number, number][] = [
+    [-1.35, -0.15],
+    [1.35, -0.15],
+    [1.35, 1.05],
+    [-1.35, 1.05],
+  ];
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= degSteps; i++) {
+    const u = i / degSteps;
+    const deg = degStart + (degEnd - degStart) * u;
+    const [sx, sz] = sampleStrapRing(deg);
+    const len = Math.hypot(sx, sz) || 1;
+    const nx = sx / len;
+    const nz = sz / len;
+    // Slightly higher near temple wings (36.8), settling cleanly at 35.5 at back skull
+    const templeLift = 1.2 * (Math.abs(u - 0.5) * 2) ** 2;
+    const yMid = 35.5 + templeLift;
+    for (const [dy, dr] of cross) {
+      positions.push(sx + nx * (1.2 + dr), yMid + dy, sz + nz * (1.2 + dr));
+    }
+  }
+
+  const stride = 4;
+  for (let i = 0; i < degSteps; i++) {
+    for (let c = 0; c < stride; c++) {
+      const cn = (c + 1) % stride;
+      const a = i * stride + c;
+      const b = (i + 1) * stride + c;
+      const d = i * stride + cn;
+      const e = (i + 1) * stride + cn;
+      indices.push(a, b, e, a, e, d);
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildWavyPennantGeometry(): BufferGeometry {
+  // 12-segment chunky wavy pennant streaming back/inward so it fits inside tight portrait frames
+  const segsX = 12;
+  const length = 18.0;
+  const yaw = 2.35;
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const halfThick = 0.45;
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  const pushSide = (zSide: number) => {
+    const start = positions.length / 3;
+    for (let i = 0; i <= segsX; i++) {
+      const u = i / segsX;
+      const xRaw = u * length;
+      const yTop = 41.2 - 3.8 * u + 1.1 * Math.sin(u * Math.PI * 1.8);
+      const yBot = 25.0 + 5.2 * u + 1.1 * Math.sin(u * Math.PI * 1.8);
+      const wave = 2.8 * Math.sin(u * Math.PI * 2.1) * (u ** 0.85) + zSide * halfThick;
+      const xrTop = xRaw * cosY - wave * sinY;
+      const zrTop = xRaw * sinY + wave * cosY;
+      positions.push(xrTop, yTop, zrTop);
+      positions.push(xrTop, yBot, zrTop);
+    }
+    for (let i = 0; i < segsX; i++) {
+      const a = start + i * 2;
+      const b = start + i * 2 + 1;
+      const c = start + (i + 1) * 2 + 1;
+      const d = start + (i + 1) * 2;
+      if (zSide > 0) {
+        indices.push(a, b, c, a, c, d);
+      } else {
+        indices.push(a, c, b, a, d, c);
+      }
+    }
+  };
+
+  pushSide(1);
+  pushSide(-1);
+
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildScallopedCrownGeometry(): BufferGeometry {
+  // 5-point scalloped royal gold band centered at local base Y=0 (height 10 cm, r=12.6..14.5 cm)
+  const segs = 60;
+  const rInner = 12.2;
+  const rOuterBase = 13.6;
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i < segs; i++) {
+    const theta = (2 * Math.PI * i) / segs;
+    const lobe = 0.5 + 0.5 * Math.cos(5 * theta);
+    const pointBoost = lobe ** 1.75;
+    const h = 4.0 + 6.2 * pointBoost;
+    const flare = 1.6 * pointBoost;
+    const rOutTop = rOuterBase + flare;
+    const rInTop = rInner + flare * 0.85;
+    const c = Math.cos(theta);
+    const s = Math.sin(theta);
+    // 4-ring cross section: outer-bot, outer-top, inner-top, inner-bot
+    positions.push(rOuterBase * c, 0.0, rOuterBase * s);
+    positions.push(rOutTop * c, h, rOutTop * s);
+    positions.push(rInTop * c, h, rInTop * s);
+    positions.push(rInner * c, 0.0, rInner * s);
+  }
+
+  for (let i = 0; i < segs; i++) {
+    const inx = (i + 1) % segs;
+    for (let k = 0; k < 4; k++) {
+      const kn = (k + 1) % 4;
+      const a = i * 4 + k;
+      const b = i * 4 + kn;
+      const c = inx * 4 + kn;
+      const d = inx * 4 + k;
+      indices.push(a, d, c, a, c, b);
+    }
+  }
+
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function sampleMuzzleZ(x: number, yHead: number): number {
+  const clampedX = Math.max(-12, Math.min(12, x));
+  const fx = (clampedX - MUZZLE_X_MIN) / MUZZLE_X_STEP;
+  const fy = Math.max(0, Math.min(8, (yHead - MUZZLE_Y_MIN) / MUZZLE_Y_STEP));
+  const ix0 = Math.min(5, Math.max(0, Math.floor(fx)));
+  const iy0 = Math.min(7, Math.max(0, Math.floor(fy)));
+  const tx = fx - ix0;
+  const ty = fy - iy0;
+  const z00 = MUZZLE_Z_GRID[iy0][ix0];
+  const z10 = MUZZLE_Z_GRID[iy0][ix0 + 1];
+  const z01 = MUZZLE_Z_GRID[iy0 + 1][ix0];
+  const z11 = MUZZLE_Z_GRID[iy0 + 1][ix0 + 1];
+  return (z00 * (1 - tx) + z10 * tx) * (1 - ty) + (z01 * (1 - tx) + z11 * tx) * ty;
+}
+
+function buildCurvedMouthShellGeometry(
+  rx: number,
+  topOffset: number,
+  botOffset: number,
+  zOffset: number,
+): BufferGeometry {
+  // Curved D-shaped mouth patch whose vertices lie flush along muzzle Z curvature
+  const rings = 5;
+  const segs = 28;
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  positions.push(0, (topOffset + botOffset) * 0.5, sampleMuzzleZ(0, MOUTH_PIVOT_Y + (topOffset + botOffset) * 0.5) + zOffset);
+  for (let r = 1; r <= rings; r++) {
+    const t = r / rings;
+    for (let s = 0; s < segs; s++) {
+      const a = (2 * Math.PI * s) / segs;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const x = rx * t * ca;
+      const yOff = sa >= 0 ? topOffset * t * sa : botOffset * t * (-sa);
+      const z = sampleMuzzleZ(x, MOUTH_PIVOT_Y + yOff) + zOffset;
+      positions.push(x, yOff, z);
+    }
+  }
+
+  for (let s = 0; s < segs; s++) {
+    const sn = (s + 1) % segs;
+    indices.push(0, 1 + s, 1 + sn);
+  }
+  for (let r = 0; r < rings - 1; r++) {
+    const b0 = 1 + r * segs;
+    const b1 = 1 + (r + 1) * segs;
+    for (let s = 0; s < segs; s++) {
+      const sn = (s + 1) % segs;
+      indices.push(b0 + s, b1 + s, b1 + sn, b0 + s, b1 + sn, b0 + sn);
+    }
+  }
+
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 function getSharedAccessoryResources(): SharedAccessoryResources {
@@ -246,7 +618,7 @@ function getSharedAccessoryResources(): SharedAccessoryResources {
     bulbNeckGeo: new CylinderGeometry(6.2, 3.8, 4.6, 20),
     bulbScrewGeo: new CylinderGeometry(3.8, 3.4, 3.8, 20),
     bulbTipGeo: new SphereGeometry(2.2, 16, 12),
-    bulbRayGeo: new CylinderGeometry(0.85, 0.85, 3.0, 10),
+    bulbRayGeo: new CylinderGeometry(0.85, 0.85, 3.2, 10),
     bulbGlassMat: new MeshStandardMaterial({
       color: '#fde047',
       emissive: '#facc15',
@@ -257,22 +629,27 @@ function getSharedAccessoryResources(): SharedAccessoryResources {
     bulbTipMat: new MeshStandardMaterial({ color: '#1e293b', roughness: 0.5 }),
 
     maskGeo: buildSuperheroMaskGeometry(),
+    maskStrapGeo: buildMaskStrapGeometry(),
     maskMat: new MeshStandardMaterial({
       color: '#e11d48',
       roughness: 0.38,
       metalness: 0.08,
-      side: DoubleSide,
+    }),
+    maskStrapMat: new MeshStandardMaterial({
+      color: '#9f1239',
+      roughness: 0.55,
+      metalness: 0.05,
     }),
 
-    hatBrimGeo: new CylinderGeometry(19.5, 19.5, 2.0, 32),
-    hatBandGeo: new CylinderGeometry(13.5, 13.5, 3.8, 32),
-    hatCrownGeo: new CylinderGeometry(14.5, 13.0, 19.5, 32),
+    hatBrimGeo: new CylinderGeometry(20.6, 20.8, 2.2, 32),
+    hatBandGeo: new CylinderGeometry(14.6, 14.6, 4.2, 32),
+    hatCrownGeo: new CylinderGeometry(16.2, 14.1, 20.8, 32),
     hatBodyMat: new MeshStandardMaterial({ color: '#1e293b', roughness: 0.45, metalness: 0.1 }),
     hatBandMat: new MeshStandardMaterial({ color: '#e11d48', roughness: 0.35, metalness: 0.1 }),
 
-    flagPoleGeo: new CylinderGeometry(1.5, 1.5, 46, 14),
+    flagPoleGeo: new CylinderGeometry(1.5, 1.5, 42, 14),
     flagFinialGeo: new SphereGeometry(2.8, 16, 12),
-    flagPennantGeo: buildPennantGeometry(),
+    flagPennantGeo: buildWavyPennantGeometry(),
     flagWoodMat: new MeshStandardMaterial({ color: '#92400e', roughness: 0.55 }),
     flagGoldMat: new MeshStandardMaterial({ color: '#facc15', roughness: 0.3, metalness: 0.5 }),
     flagClothMat: new MeshStandardMaterial({
@@ -281,19 +658,37 @@ function getSharedAccessoryResources(): SharedAccessoryResources {
       side: DoubleSide,
     }),
 
-    maracaHandleGeo: new CylinderGeometry(1.6, 2.0, 22, 14),
-    maracaGourdGeo: new SphereGeometry(8.5, 22, 16),
-    maracaBand1Geo: new CylinderGeometry(8.7, 8.7, 2.0, 22),
-    maracaBand2Geo: new CylinderGeometry(7.6, 7.6, 1.6, 22),
+    maracaHandleGeo: new CylinderGeometry(1.8, 2.2, 24, 14),
+    maracaGourdGeo: new SphereGeometry(9.4, 22, 16),
+    maracaBand1Geo: new CylinderGeometry(9.6, 9.6, 2.2, 22),
+    maracaBand2Geo: new CylinderGeometry(8.4, 8.4, 1.8, 22),
     maracaWoodMat: new MeshStandardMaterial({ color: '#b45309', roughness: 0.5 }),
     maracaGourdMat: new MeshStandardMaterial({ color: '#f97316', roughness: 0.35 }),
     maracaStripeMat: new MeshStandardMaterial({ color: '#facc15', roughness: 0.35 }),
     maracaTealMat: new MeshStandardMaterial({ color: '#14b8a6', roughness: 0.35 }),
 
+    crownBandGeo: buildScallopedCrownGeometry(),
+    crownJewelGeo: new OctahedronGeometry(1.7, 1),
+    crownGoldMat: new MeshStandardMaterial({
+      color: '#facc15',
+      emissive: '#d97706',
+      emissiveIntensity: 0.25,
+      roughness: 0.22,
+      metalness: 0.78,
+    }),
+    jewelRubyMat: new MeshStandardMaterial({ color: '#e11d48', roughness: 0.18, metalness: 0.15 }),
+    jewelSapphireMat: new MeshStandardMaterial({ color: '#2563eb', roughness: 0.18, metalness: 0.15 }),
+    jewelEmeraldMat: new MeshStandardMaterial({ color: '#10b981', roughness: 0.18, metalness: 0.15 }),
+    jewelAmethystMat: new MeshStandardMaterial({ color: '#9333ea', roughness: 0.18, metalness: 0.15 }),
+
     eyelidGeo: new SphereGeometry(6.4, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52),
     eyelidMat: new MeshStandardMaterial({ color: '#c9823b', roughness: 0.72 }),
     browGeo: new TorusGeometry(4.6, 1.05, 8, 16, BROW_ARC_RAD),
     browMat: new MeshStandardMaterial({ color: '#4a2811', roughness: 0.75 }),
+    mouthCavityGeo: buildCurvedMouthShellGeometry(7.6, 1.4, -6.0, 0.75),
+    mouthTongueGeo: buildCurvedMouthShellGeometry(4.0, -2.2, -5.0, 0.96),
+    mouthCavityMat: new MeshStandardMaterial({ color: '#3b1710', roughness: 0.85, side: DoubleSide }),
+    mouthTongueMat: new MeshStandardMaterial({ color: '#fb7185', roughness: 0.45, side: DoubleSide }),
   };
 
   return sharedResources;
@@ -309,7 +704,7 @@ function createAccessoryRoot(accessoryId: string): Group {
 function createMagnifyingGlass(res: SharedAccessoryResources): Group {
   const root = createAccessoryRoot('searchGlass');
   const holder = new Group();
-  orientGroupYAlong(holder, [0, 12.0, 2.0], [0.3764, 0.5170, 0.7688]);
+  orientGroupYAlong(holder, [-2.2, 12.0, -2.0], [0.38, 0.52, 0.765]);
   root.add(holder);
 
   const handle = new Mesh(res.searchHandleGeo, res.searchHandleMat);
@@ -322,7 +717,7 @@ function createMagnifyingGlass(res: SharedAccessoryResources): Group {
 
   const headGroup = new Group();
   headGroup.position.set(0, 35.5, 0);
-  headGroup.rotation.set(0.3678, -2.5779, -1.1420);
+  headGroup.rotation.set(0.3678, -2.5779, -1.142);
   holder.add(headGroup);
 
   const rim = new Mesh(res.searchRimGeo, res.searchBrassMat);
@@ -335,17 +730,16 @@ function createMagnifyingGlass(res: SharedAccessoryResources): Group {
   return root;
 }
 
-function createLightbulb(res: SharedAccessoryResources): Group {
+function createLightbulb(res: SharedAccessoryResources): { root: Group; rayGroup: Group } {
   const root = createAccessoryRoot('thinkBulb');
-  root.position.set(-22, 68.2, 29.5);
-  root.rotation.z = 0.12;
+  root.position.set(...THINK_BULB_POS);
+  root.rotation.z = 0.1;
 
   const globe = new Mesh(res.bulbGlobeGeo, res.bulbGlassMat);
   globe.position.set(0, 4.8, 0);
   root.add(globe);
 
   const neck = new Mesh(res.bulbNeckGeo, res.bulbGlassMat);
-  neck.position.set(0, 0, 0);
   root.add(neck);
 
   const screw = new Mesh(res.bulbScrewGeo, res.bulbBaseMat);
@@ -356,62 +750,64 @@ function createLightbulb(res: SharedAccessoryResources): Group {
   tip.position.set(0, -5.4, 0);
   root.add(tip);
 
+  const rayGroup = new Group();
+  rayGroup.position.set(0, 4.8, 0);
   for (let i = 0; i < 5; i++) {
     const angle = -Math.PI * 0.38 + (i / 4) * Math.PI * 0.76;
     const ray = new Mesh(res.bulbRayGeo, res.bulbGlassMat);
-    ray.position.set(Math.sin(angle) * 9.5, 4.8 + Math.cos(angle) * 9.5, 0);
+    ray.position.set(Math.sin(angle) * 10.2, Math.cos(angle) * 10.2, 0);
     ray.rotation.z = -angle;
-    root.add(ray);
+    rayGroup.add(ray);
   }
+  root.add(rayGroup);
 
-  return root;
+  return { root, rayGroup };
 }
 
 function createSuperheroMask(res: SharedAccessoryResources): Group {
   const root = createAccessoryRoot('flexMask');
   const maskMesh = new Mesh(res.maskGeo, res.maskMat);
-  root.add(maskMesh);
+  maskMesh.name = 'flexMaskShell';
+  const strapMesh = new Mesh(res.maskStrapGeo, res.maskStrapMat);
+  strapMesh.name = 'flexMaskStrap';
+  root.add(maskMesh, strapMesh);
   return root;
 }
 
-function createTopHat(res: SharedAccessoryResources): Group {
+function createTopHat(res: SharedAccessoryResources): { root: Group; visual: Group } {
   const root = createAccessoryRoot('bowHat');
-  // Pulled inward toward the palm/torso so crown stays within NDC_X >= -0.92 at cameraDistance = 5.6
-  // while keeping crown reach <= 31 along holder Y (max Y = 22.55).
-  const holder = new Group();
-  orientGroupYAlong(holder, [0, 19.0, 11.0], [0.62, 0.10, 0.78]);
-  root.add(holder);
+  root.position.set(...BOW_HAT_REST_POS);
+  root.rotation.set(BOW_HAT_REST_ROT_X, 0, 0);
 
-  const hatOffset = new Group();
-  hatOffset.position.set(3.0, 2.0, 20.5);
-  holder.add(hatOffset);
-
+  const visual = new Group();
   const brim = new Mesh(res.hatBrimGeo, res.hatBodyMat);
-  hatOffset.add(brim);
+  brim.position.set(0, 1.1, 0);
+  visual.add(brim);
 
   const band = new Mesh(res.hatBandGeo, res.hatBandMat);
-  band.position.set(0, 2.6, 0);
-  hatOffset.add(band);
+  band.position.set(0, 3.8, 0);
+  visual.add(band);
 
   const crown = new Mesh(res.hatCrownGeo, res.hatBodyMat);
-  crown.position.set(0, 10.8, 0);
-  hatOffset.add(crown);
+  crown.position.set(0, 12.6, 0);
+  visual.add(crown);
 
-  return root;
+  root.add(visual);
+  return { root, visual };
 }
 
 function createPennantFlag(res: SharedAccessoryResources): Group {
   const root = createAccessoryRoot('marchFlag');
   const holder = new Group();
-  orientGroupYAlong(holder, [0, 11.5, 2.0], [0.02, 0.52, 0.854]);
+  orientGroupYAlong(holder, [-2.2, 12.0, -2.5], [0.10, 0.95, 0.30]);
   root.add(holder);
 
   const pole = new Mesh(res.flagPoleGeo, res.flagWoodMat);
-  pole.position.set(0, 20.0, 0);
+  pole.position.set(0, 21.0, 0);
   holder.add(pole);
 
   const finial = new Mesh(res.flagFinialGeo, res.flagGoldMat);
-  finial.position.set(0, 43.6, 0);
+  finial.position.set(0, 42.8, 0);
   holder.add(finial);
 
   const flag = new Mesh(res.flagPennantGeo, res.flagClothMat);
@@ -422,28 +818,59 @@ function createPennantFlag(res: SharedAccessoryResources): Group {
 
 function createMaraca(res: SharedAccessoryResources, side: 'left' | 'right'): Group {
   const root = createAccessoryRoot(side === 'left' ? 'wiggleLeftMaraca' : 'wiggleRightMaraca');
-  const origin: [number, number, number] = [0.0, 12.0, 2.0];
-  const dir: [number, number, number] = side === 'left' ? [0.2282, 0.9729, 0.0365] : [0.4959, 0.6230, 0.6049];
+  const origin: [number, number, number] = side === 'left' ? [2.5, 13.0, 1.5] : [-2.2, 13.0, -2.0];
+  const dir: [number, number, number] = side === 'left' ? [-0.28, 0.90, 0.33] : [0.28, 0.90, 0.33];
   const holder = new Group();
   orientGroupYAlong(holder, origin, dir);
   root.add(holder);
 
   const handle = new Mesh(res.maracaHandleGeo, res.maracaWoodMat);
-  handle.position.set(0, 10.0, 0);
+  handle.position.set(0, 8.0, 0);
   holder.add(handle);
 
   const gourd = new Mesh(res.maracaGourdGeo, res.maracaGourdMat);
-  gourd.scale.set(1, 1.22, 1);
-  gourd.position.set(0, 27.5, 0);
+  gourd.scale.set(1, 1.24, 1);
+  gourd.position.set(0, 29.5, 0);
   holder.add(gourd);
 
   const band1 = new Mesh(res.maracaBand1Geo, res.maracaStripeMat);
-  band1.position.set(0, 27.5, 0);
+  band1.position.set(0, 29.5, 0);
   holder.add(band1);
 
   const band2 = new Mesh(res.maracaBand2Geo, res.maracaTealMat);
-  band2.position.set(0, 31.2, 0);
+  band2.position.set(0, 33.6, 0);
   holder.add(band2);
+
+  return root;
+}
+
+function createPerfectCrown(res: SharedAccessoryResources): Group {
+  const root = createAccessoryRoot('perfectCrown');
+  root.position.set(...PERFECT_CROWN_POS);
+  root.rotation.set(PERFECT_CROWN_ROT_X, 0, 0);
+
+  const band = new Mesh(res.crownBandGeo, res.crownGoldMat);
+  root.add(band);
+
+  const jewelMats = [
+    res.jewelRubyMat,
+    res.jewelSapphireMat,
+    res.jewelEmeraldMat,
+    res.jewelAmethystMat,
+    res.jewelRubyMat,
+  ];
+  for (let i = 0; i < 5; i++) {
+    const theta = (2 * Math.PI * i) / 5 + Math.PI * 0.5;
+    const peak = new Mesh(res.crownJewelGeo, jewelMats[i]);
+    peak.position.set(15.2 * Math.cos(theta), 10.7, 15.2 * Math.sin(theta));
+    root.add(peak);
+
+    const midTheta = theta + Math.PI / 5;
+    const bandGem = new Mesh(res.crownJewelGeo, jewelMats[(i + 2) % 5]);
+    bandGem.scale.set(0.75, 0.75, 0.75);
+    bandGem.position.set(14.0 * Math.cos(midTheta), 2.1, 14.0 * Math.sin(midTheta));
+    root.add(bandGem);
+  }
 
   return root;
 }
@@ -453,7 +880,7 @@ function createEyelid(res: SharedAccessoryResources, side: 'left' | 'right'): Me
   const eyelid = new Mesh(res.eyelidGeo, res.eyelidMat);
   eyelid.name = isLeft ? 'leftEyelid' : 'rightEyelid';
   eyelid.position.set(isLeft ? 17.3 : -17.3, isLeft ? 36.5 : 35.6, isLeft ? 32.9 : 33.95);
-  eyelid.scale.set(0.95, 0.88, 0.80);
+  eyelid.scale.set(0.95, 0.88, 0.8);
   eyelid.rotation.order = 'YXZ';
   eyelid.rotation.set(EYELID_OPEN_ROT_X, isLeft ? EYELID_LEFT_YAW_RAD : EYELID_RIGHT_YAW_RAD, 0);
   eyelid.visible = false;
@@ -479,6 +906,100 @@ function createBrow(res: SharedAccessoryResources, side: 'left' | 'right'): Mesh
   return brow;
 }
 
+function createMouthGroup(res: SharedAccessoryResources): Group {
+  const mouthGroup = new Group();
+  mouthGroup.name = 'mouthGroup';
+  mouthGroup.position.set(0, MOUTH_PIVOT_Y, 0);
+  const cavity = new Mesh(res.mouthCavityGeo, res.mouthCavityMat);
+  cavity.name = 'mouthCavity';
+  cavity.frustumCulled = false;
+  const tongue = new Mesh(res.mouthTongueGeo, res.mouthTongueMat);
+  tongue.name = 'mouthTongue';
+  tongue.frustumCulled = false;
+  mouthGroup.add(cavity, tongue);
+  mouthGroup.visible = false;
+  return mouthGroup;
+}
+
+export function computeBowHatPose(normalizedProgress: number): BowHatPose {
+  const p = clamp01(normalizedProgress);
+  const scale = computePropScale(p, 0.1, 0.1);
+  if (p <= 0.14 || p >= 0.86) {
+    return {
+      position: [...BOW_HAT_REST_POS],
+      rotation: [BOW_HAT_REST_ROT_X, 0, 0],
+      scale,
+    };
+  }
+  let u: number;
+  if (p < 0.34) {
+    u = smooth5((p - 0.14) / 0.2);
+  } else if (p > 0.66) {
+    u = smooth5((0.86 - p) / 0.2);
+  } else {
+    u = 1;
+  }
+  // Arc smoothly high + forward ahead of face/ears down to right-hand salute zone (-56, 30, 34)
+  const liftArc = Math.sin(Math.PI * u) * 22.0;
+  return {
+    position: [
+      BOW_HAT_REST_POS[0] + (-56.0 - BOW_HAT_REST_POS[0]) * u,
+      BOW_HAT_REST_POS[1] + (30.0 - BOW_HAT_REST_POS[1]) * u + liftArc,
+      BOW_HAT_REST_POS[2] + (34.0 - BOW_HAT_REST_POS[2]) * u + Math.sin(Math.PI * u) * 14.0,
+    ],
+    rotation: [
+      BOW_HAT_REST_ROT_X + (0.28 - BOW_HAT_REST_ROT_X) * u,
+      -0.30 * u,
+      0.56 * u,
+    ],
+    scale,
+  };
+}
+
+export function computeMouthPose(
+  activeClipName: string | null | undefined,
+  normalizedProgress: number,
+): MouthPose {
+  if (!activeClipName) return { open: 0, wide: 1 };
+  const p = clamp01(normalizedProgress);
+  if (p <= 0.08 || p >= 0.92) return { open: 0, wide: 1 };
+
+  const env = computePropScale(p, 0.14, 0.14);
+  switch (activeClipName) {
+    case 'sleepy_yawn': {
+      if (p < 0.2 || p > 0.82) return { open: 0, wide: 1 };
+      const u = (p - 0.2) / 0.62;
+      return { open: clamp01(Math.sin(Math.PI * u) ** 1.15), wide: 0.84 };
+    }
+    case 'celebrate':
+    case 'finale':
+    case 'jump':
+    case 'perfect_crown':
+    case 'happy_spin':
+    case 'high_five':
+      return { open: 0.78 * env, wide: 1.12 };
+    case 'wiggle':
+    case 'warm_hug':
+      return { open: 0.54 * env, wide: 1.08 };
+    case 'tickle_giggle': {
+      const giggle = 0.42 + 0.52 * Math.abs(Math.sin(p * Math.PI * 3.0));
+      return { open: clamp01(giggle * env), wide: 1.16 };
+    }
+    case 'rule_surprise':
+      return { open: 0.86 * env, wide: 0.68 };
+    case 'talk_explain':
+    case 'count_one_two_three':
+    case 'encourage':
+    case 'compare_tilt':
+    case 'sort_sequence': {
+      const talk = 0.22 + 0.42 * (0.5 - 0.5 * Math.cos(p * Math.PI * 4.0));
+      return { open: clamp01(talk * env), wide: 0.96 };
+    }
+    default:
+      return { open: 0, wide: 1 };
+  }
+}
+
 export function computeBlinkAmount(
   activeClipName: string | null | undefined,
   normalizedProgress: number,
@@ -490,7 +1011,7 @@ export function computeBlinkAmount(
     const u = (normalizedProgress - 0.18) / 0.62;
     drowsyYawn = 0.78 * Math.sin(Math.PI * u) ** 1.3;
     if (!Number.isFinite(elapsedSeconds) || elapsedSeconds <= 0.05) {
-      return Math.max(0, Math.min(1, drowsyYawn));
+      return clamp01(drowsyYawn);
     }
   }
   if (!Number.isFinite(elapsedSeconds) || elapsedSeconds <= 0.05) return 0;
@@ -526,13 +1047,18 @@ export function computeBlinkAmount(
     midClipBlink = Math.sin(Math.PI * u);
   }
 
-  return Math.max(0, Math.min(1, Math.max(periodicBlink, midClipBlink, drowsyYawn)));
+  return clamp01(Math.max(periodicBlink, midClipBlink, drowsyYawn));
 }
 
 export function computeBrowPose(
   activeClipName: string | null | undefined,
-  options?: CompanionAccessorySyncOptions,
+  normalizedProgressOrOptions: number | CompanionAccessorySyncOptions = 0.5,
+  maybeOptions?: CompanionAccessorySyncOptions,
 ): BrowPose {
+  const normalizedProgress = typeof normalizedProgressOrOptions === 'number' ? normalizedProgressOrOptions : 0.5;
+  const options =
+    typeof normalizedProgressOrOptions === 'object' ? normalizedProgressOrOptions : maybeOptions;
+
   if (!activeClipName || activeClipName === 'flex') {
     return NEUTRAL_BROW_POSE;
   }
@@ -540,7 +1066,16 @@ export function computeBrowPose(
     const livingPose = LIVING_IDLE_BROW_POSE_BY_CLIP[activeClipName];
     if (livingPose) return livingPose;
   }
-  return BROW_POSE_BY_CLIP[activeClipName] ?? NEUTRAL_BROW_POSE;
+  const base = BROW_POSE_BY_CLIP[activeClipName];
+  if (!base) return NEUTRAL_BROW_POSE;
+  if (typeof normalizedProgressOrOptions !== 'number') return base;
+
+  const env = computePropScale(normalizedProgress, 0.12, 0.12);
+  return {
+    liftY: base.liftY * env,
+    leftTiltRad: base.leftTiltRad * env,
+    rightTiltRad: base.rightTiltRad * env,
+  };
 }
 
 function ensureAccessories(scene: Object3D): AccessoryNodes | null {
@@ -559,26 +1094,19 @@ function ensureAccessories(scene: Object3D): AccessoryNodes | null {
   const rightEyelid = createEyelid(res, 'right');
   const leftBrow = createBrow(res, 'left');
   const rightBrow = createBrow(res, 'right');
-  facialGroup.add(leftEyelid, rightEyelid, leftBrow, rightBrow);
+  const mouthGroup = createMouthGroup(res);
+  facialGroup.add(leftEyelid, rightEyelid, leftBrow, rightBrow, mouthGroup);
 
-  const propGroups: Group[] = [
-    createMagnifyingGlass(res),
-    createLightbulb(res),
-    createSuperheroMask(res),
-    createTopHat(res),
-    createPennantFlag(res),
-    createMaraca(res, 'left'),
-    createMaraca(res, 'right'),
-  ];
+  const searchGlass = createMagnifyingGlass(res);
+  const { root: thinkBulb, rayGroup: thinkRayGroup } = createLightbulb(res);
+  const flexMask = createSuperheroMask(res);
+  const { root: bowHat, visual: bowHatVisual } = createTopHat(res);
+  const marchFlag = createPennantFlag(res);
+  const wiggleLeftMaraca = createMaraca(res, 'left');
+  const wiggleRightMaraca = createMaraca(res, 'right');
+  const perfectCrown = createPerfectCrown(res);
 
-  for (const group of propGroups) {
-    group.visible = false;
-    group.traverse((obj: Object3D) => {
-      if ('isMesh' in obj) obj.frustumCulled = false;
-    });
-  }
-
-  const [
+  for (const group of [
     searchGlass,
     thinkBulb,
     flexMask,
@@ -586,13 +1114,20 @@ function ensureAccessories(scene: Object3D): AccessoryNodes | null {
     marchFlag,
     wiggleLeftMaraca,
     wiggleRightMaraca,
-  ] = propGroups;
+    perfectCrown,
+  ]) {
+    group.visible = false;
+    group.traverse((obj: Object3D) => {
+      if ('isMesh' in obj) obj.frustumCulled = false;
+    });
+  }
 
   rightHand.add(searchGlass);
   head.add(thinkBulb);
   head.add(flexMask);
+  head.add(bowHat);
+  head.add(perfectCrown);
   head.add(facialGroup);
-  rightHand.add(bowHat);
   rightHand.add(marchFlag);
   leftHand.add(wiggleLeftMaraca);
   rightHand.add(wiggleRightMaraca);
@@ -600,20 +1135,35 @@ function ensureAccessories(scene: Object3D): AccessoryNodes | null {
   const nodes: AccessoryNodes = {
     searchGlass,
     thinkBulb,
+    thinkRayGroup,
     flexMask,
     bowHat,
+    bowHatVisual,
     marchFlag,
     wiggleLeftMaraca,
     wiggleRightMaraca,
+    perfectCrown,
     facialGroup,
     leftEyelid,
     rightEyelid,
     leftBrow,
     rightBrow,
+    mouthGroup,
   };
 
   sceneAccessoryCache.set(scene, nodes);
   return nodes;
+}
+
+function applyPivotScale(group: Group, scale: number, pivot?: readonly [number, number, number]) {
+  const active = scale > 0.01;
+  group.visible = active;
+  if (!active) return;
+  const s = Math.max(0.01, scale);
+  group.scale.set(s, s, s);
+  if (pivot) {
+    group.position.set(pivot[0] * (1 - s), pivot[1] * (1 - s), pivot[2] * (1 - s));
+  }
 }
 
 export function syncCompanionAccessories(
@@ -626,29 +1176,44 @@ export function syncCompanionAccessories(
   const nodes = ensureAccessories(scene);
   if (!nodes) return;
 
-  nodes.searchGlass.visible = activeClipName === 'search';
-  nodes.flexMask.visible = activeClipName === 'flex';
-  nodes.bowHat.visible = activeClipName === 'bow';
-  nodes.marchFlag.visible = activeClipName === 'march';
-  nodes.wiggleLeftMaraca.visible = activeClipName === 'wiggle';
-  nodes.wiggleRightMaraca.visible = activeClipName === 'wiggle';
+  const propScale = computePropScale(normalizedProgress);
+
+  applyPivotScale(nodes.searchGlass, activeClipName === 'search' ? propScale : 0, [0, 12, 0]);
+  applyPivotScale(nodes.flexMask, activeClipName === 'flex' ? propScale : 0, MASK_PIVOT);
+  applyPivotScale(nodes.marchFlag, activeClipName === 'march' ? propScale : 0, [0, 12, 0]);
+  applyPivotScale(nodes.wiggleLeftMaraca, activeClipName === 'wiggle' ? propScale : 0, [2.5, 13.0, 1.5]);
+  applyPivotScale(nodes.wiggleRightMaraca, activeClipName === 'wiggle' ? propScale : 0, [-2.2, 13.0, -2.0]);
+  applyPivotScale(nodes.perfectCrown, activeClipName === 'perfect_crown' ? propScale : 0);
+
+  if (activeClipName === 'bow') {
+    const hatPose = computeBowHatPose(normalizedProgress);
+    const showHat = hatPose.scale > 0.01;
+    nodes.bowHat.visible = showHat;
+    if (showHat) {
+      nodes.bowHat.position.set(hatPose.position[0], hatPose.position[1], hatPose.position[2]);
+      nodes.bowHat.rotation.set(hatPose.rotation[0], hatPose.rotation[1], hatPose.rotation[2]);
+      const hs = Math.max(0.01, hatPose.scale);
+      nodes.bowHatVisual.scale.set(hs, hs, hs);
+    }
+  } else {
+    nodes.bowHat.visible = false;
+  }
 
   if (activeClipName === 'think') {
-    let scale = 0;
-    if (normalizedProgress >= 0.50 && normalizedProgress <= 0.92) {
-      if (normalizedProgress < 0.62) {
-        const u = (normalizedProgress - 0.50) / 0.12;
-        scale = Math.sin(0.5 * Math.PI * u);
-      } else if (normalizedProgress > 0.84) {
-        const u = (0.92 - normalizedProgress) / 0.08;
-        scale = Math.sin(0.5 * Math.PI * u);
-      } else {
-        scale = 1;
-      }
+    let bulbScale = 0;
+    if (normalizedProgress >= 0.48 && normalizedProgress <= 0.94) {
+      bulbScale = computePropScale((normalizedProgress - 0.48) / 0.46, 0.24, 0.2);
     }
-    nodes.thinkBulb.visible = scale > 0.01;
-    const s = Math.max(0.01, scale);
-    nodes.thinkBulb.scale.set(s, s, s);
+    const showBulb = bulbScale > 0.01;
+    nodes.thinkBulb.visible = showBulb;
+    if (showBulb) {
+      const s = Math.max(0.01, bulbScale);
+      const bob = Math.sin(normalizedProgress * Math.PI * 2 + elapsedSeconds * 3.5) * 1.2;
+      const pulse = 1 + 0.16 * Math.sin(normalizedProgress * Math.PI * 4 + elapsedSeconds * 5);
+      nodes.thinkBulb.position.set(THINK_BULB_POS[0], THINK_BULB_POS[1] + bob, THINK_BULB_POS[2]);
+      nodes.thinkBulb.scale.set(s, s, s);
+      nodes.thinkRayGroup.scale.set(pulse, pulse, 1);
+    }
   } else {
     nodes.thinkBulb.visible = false;
   }
@@ -667,28 +1232,29 @@ export function syncCompanionAccessories(
   nodes.rightEyelid.rotation.set(eyelidRotX, EYELID_RIGHT_YAW_RAD, 0);
 
   const alwaysShowBrows = Boolean(options?.alwaysShowBrows);
-  const browPose = computeBrowPose(activeClipName, options);
+  const browPose = computeBrowPose(activeClipName, normalizedProgress, options);
   const browsVisible =
     Boolean(activeClipName) &&
     activeClipName !== 'flex' &&
     (alwaysShowBrows ||
       (normalizedProgress > 0 &&
-        (browPose.liftY !== 0 || browPose.leftTiltRad !== 0 || browPose.rightTiltRad !== 0)));
+        (Math.abs(browPose.liftY) > 1e-4 ||
+          Math.abs(browPose.leftTiltRad) > 1e-4 ||
+          Math.abs(browPose.rightTiltRad) > 1e-4)));
 
   nodes.leftBrow.visible = browsVisible;
   nodes.rightBrow.visible = browsVisible;
   if (browsVisible) {
-    nodes.leftBrow.position.set(
-      BROW_LEFT_OFFSET[0],
-      BROW_LEFT_OFFSET[1] + browPose.liftY,
-      BROW_LEFT_OFFSET[2],
-    );
-    nodes.rightBrow.position.set(
-      BROW_RIGHT_OFFSET[0],
-      BROW_RIGHT_OFFSET[1] + browPose.liftY,
-      BROW_RIGHT_OFFSET[2],
-    );
+    nodes.leftBrow.position.set(BROW_LEFT_OFFSET[0], BROW_LEFT_OFFSET[1] + browPose.liftY, BROW_LEFT_OFFSET[2]);
+    nodes.rightBrow.position.set(BROW_RIGHT_OFFSET[0], BROW_RIGHT_OFFSET[1] + browPose.liftY, BROW_RIGHT_OFFSET[2]);
     nodes.leftBrow.rotation.set(0, BROW_LEFT_YAW_RAD, BROW_BASE_ROT_Z - BROW_REST_SLOPE_RAD + browPose.leftTiltRad);
     nodes.rightBrow.rotation.set(0, BROW_RIGHT_YAW_RAD, BROW_BASE_ROT_Z + BROW_REST_SLOPE_RAD + browPose.rightTiltRad);
+  }
+
+  const mouthPose = computeMouthPose(activeClipName, normalizedProgress);
+  const mouthVisible = mouthPose.open > 0.04;
+  nodes.mouthGroup.visible = mouthVisible;
+  if (mouthVisible) {
+    nodes.mouthGroup.scale.set(mouthPose.wide, mouthPose.open, 1);
   }
 }

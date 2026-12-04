@@ -37,6 +37,7 @@ export interface PromptCompanionProps {
   stillUrl?: string;
   state: Pick<GameState, 'phase' | 'paused' | 'roundsPlayed' | 'wrongAttempts' | 'feedback'>;
   promptReplaying?: boolean;
+  stepProgress?: number;
   idleNudge?: CompanionNudgeEvent | null;
   disabled?: boolean;
   onReplay?: () => void;
@@ -52,6 +53,7 @@ export function PromptCompanion({
   stillUrl = bearStill,
   state,
   promptReplaying = false,
+  stepProgress,
   idleNudge = null,
   disabled = false,
   onReplay,
@@ -71,6 +73,7 @@ export function PromptCompanion({
       stillUrl={stillUrl}
       state={state}
       promptReplaying={promptReplaying}
+      stepProgress={stepProgress}
       idleNudge={idleNudge}
       disabled={disabled}
       onReplay={onReplay}
@@ -88,6 +91,7 @@ function ActivePromptCompanion({
   stillUrl,
   state,
   promptReplaying,
+  stepProgress,
   idleNudge,
   disabled,
   onReplay,
@@ -101,6 +105,7 @@ function ActivePromptCompanion({
   stillUrl: string;
   state: Pick<GameState, 'phase' | 'paused' | 'roundsPlayed' | 'wrongAttempts' | 'feedback'>;
   promptReplaying: boolean;
+  stepProgress?: number;
   idleNudge: CompanionNudgeEvent | null;
   disabled: boolean;
   onReplay?: () => void;
@@ -114,6 +119,7 @@ function ActivePromptCompanion({
       gameId,
       roundsPlayed: state.roundsPlayed,
       wrongAttempts: state.wrongAttempts,
+      stepProgress,
       feedback: state.feedback,
       promptReplaying,
       idleNudge,
@@ -135,6 +141,7 @@ function ActivePromptCompanion({
         gameId,
         roundsPlayed: state.roundsPlayed,
         wrongAttempts: state.wrongAttempts,
+        stepProgress,
         feedback: state.feedback,
         promptReplaying,
         idleNudge,
@@ -145,6 +152,7 @@ function ActivePromptCompanion({
     gameId,
     idleNudge,
     promptReplaying,
+    stepProgress,
     state.feedback,
     state.paused,
     state.phase,
@@ -166,9 +174,9 @@ function ActivePromptCompanion({
   const canTap = !disabled && Boolean(onReplay);
   const handleTap = useCallback(() => {
     if (!canTap) return;
-    dispatch({ type: 'tap', nowMs: performance.now(), willReplay: true });
+    dispatch({ type: 'tap', nowMs: performance.now(), willReplay: true, gameId });
     onReplay?.();
-  }, [canTap, onReplay]);
+  }, [canTap, gameId, onReplay]);
 
   const stageFailed = useCompanionStageFailed();
   const canRender =
@@ -195,7 +203,7 @@ function ActivePromptCompanion({
     canRender,
     modelUrl,
     animationName: guideState.activeClip,
-    cameraDistance: 5.6,
+    cameraDistance: 5.85,
     playback,
     onModelReady,
     onError,
@@ -227,6 +235,10 @@ function ActivePromptCompanion({
       )}
     >
       <span aria-hidden="true" className="pointer-events-none relative block h-full w-full">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-[3%] left-1/2 h-[10%] w-[50%] -translate-x-1/2 rounded-full bg-slate-900/10 blur-[2px]"
+        />
         {showStill && (
           <img src={stillUrl} alt="" className="absolute inset-0 h-full w-full object-contain" />
         )}
@@ -236,7 +248,7 @@ function ActivePromptCompanion({
             modelUrl={modelUrl}
             animationName={guideState.activeClip}
             preserveHipsPosition
-            cameraDistance={5.6}
+            cameraDistance={5.85}
             interactive={false}
             playback={playback}
             assetStatusOverride="available"

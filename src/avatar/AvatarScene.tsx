@@ -361,10 +361,11 @@ function PersistentCompanionContent({
   return (
     <>
       <AvatarCameraRig cameraDistance={slot.cameraDistance} />
-      <hemisphereLight args={['#fffaf0', '#d6dde8', 1.3]} />
-      <directionalLight position={[2.5, 4, 4]} intensity={1.3} />
-      <directionalLight position={[-3, 2, 2]} intensity={0.6} />
-      <directionalLight position={[0, 0.2, 5]} intensity={1.1} />
+      <hemisphereLight args={['#fffcf5', '#cdd9ec', 1.15]} />
+      <directionalLight position={[2.6, 4.2, 4.2]} intensity={1.35} color="#fff7eb" />
+      <directionalLight position={[-3.2, 2.2, 2.4]} intensity={0.65} color="#e6f0ff" />
+      <directionalLight position={[0, 1.4, -3.5]} intensity={0.55} color="#fff4dc" />
+      <directionalLight position={[0, 0.3, 4.8]} intensity={0.55} color="#ffffff" />
       <AvatarModel
         url={slot.modelUrl}
         preparedModel={model}
@@ -1255,10 +1256,11 @@ function ReadyAvatarScene({
         minPolarAngle={Math.PI * 0.1}
         maxPolarAngle={Math.PI * 0.85}
       />}
-      <hemisphereLight args={['#fffaf0', '#d6dde8', 1.3]} />
-      <directionalLight position={[2.5, 4, 4]} intensity={1.3} />
-      <directionalLight position={[-3, 2, 2]} intensity={0.6} />
-      <directionalLight position={[0, 0.2, 5]} intensity={1.1} />
+      <hemisphereLight args={['#fffcf5', '#cdd9ec', 1.15]} />
+      <directionalLight position={[2.6, 4.2, 4.2]} intensity={1.35} color="#fff7eb" />
+      <directionalLight position={[-3.2, 2.2, 2.4]} intensity={0.65} color="#e6f0ff" />
+      <directionalLight position={[0, 1.4, -3.5]} intensity={0.55} color="#fff4dc" />
+      <directionalLight position={[0, 0.3, 4.8]} intensity={0.55} color="#ffffff" />
       <Suspense fallback={null}>
         <AvatarModel
           url={modelUrl}

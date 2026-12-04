@@ -13,12 +13,13 @@ export interface PromptCompanionObservation {
   gameId?: string;
   roundsPlayed: number;
   wrongAttempts: number;
+  stepProgress?: number;
   feedback: GameState['feedback'];
   promptReplaying: boolean;
   idleNudge: CompanionNudgeEvent | null;
 }
 
-const NUMERACY_GAME_IDS = new Set(['NUMBERS', 'COUNTING_ITEMS', 'COMPARE_QUANTITIES', 'ADDITION']);
+const NUMERACY_GAME_IDS = new Set(['NUMBERS', 'COUNTING_ITEMS', 'ADDITION']);
 const LITERACY_EXPLAIN_GAME_IDS = new Set([
   'SYLLABLES',
   'WORDS',
@@ -27,25 +28,44 @@ const LITERACY_EXPLAIN_GAME_IDS = new Set([
   'COMPLETE_LETTER',
   'FIRST_LETTER',
 ]);
+const SPATIAL_STEP_GAME_IDS = new Set(['MAZE', 'MIRROR', 'CODE_PATH']);
+const SEQUENCE_SORT_GAME_IDS = new Set(['SEQUENCE', 'PATTERNS']);
+const VISUAL_DETECT_GAME_IDS = new Set(['ODD_ONE_OUT', 'MATRICES', 'ROTATION', 'DETECTIVE']);
 
 function selectRetryClip(wrongAttempts: number): CompanionClipName {
-  const step = ((wrongAttempts - 1) % 3 + 3) % 3;
-  if (step === 0) return 'gentle_try_again';
-  if (step === 1) return 'encourage';
-  return 'shrug';
+  if (wrongAttempts <= 1) return 'gentle_try_again';
+  if (wrongAttempts === 2) return 'encourage';
+  if (wrongAttempts === 3) return 'hint_spotlight';
+  return wrongAttempts % 2 === 0 ? 'encourage' : 'shrug';
 }
 
-function selectPromptListenClip(gameId: string | undefined, listenSeq: number): CompanionClipName {
-  if (gameId && NUMERACY_GAME_IDS.has(gameId) && listenSeq % 2 === 1) {
-    return 'count_one_two_three';
+export function selectPromptListenClip(gameId: string | undefined, listenSeq: number): CompanionClipName {
+  const odd = listenSeq % 2 === 1;
+  if (gameId === 'COMPARE_QUANTITIES') {
+    return odd ? 'compare_tilt' : 'listen';
   }
-  if (gameId && LITERACY_EXPLAIN_GAME_IDS.has(gameId) && listenSeq % 2 === 1) {
-    return 'talk_explain';
+  if (gameId && NUMERACY_GAME_IDS.has(gameId)) {
+    return odd ? 'count_one_two_three' : 'listen';
+  }
+  if (gameId && LITERACY_EXPLAIN_GAME_IDS.has(gameId)) {
+    return odd ? 'talk_explain' : 'listen';
+  }
+  if (gameId && SPATIAL_STEP_GAME_IDS.has(gameId)) {
+    return odd ? 'navigate_step' : 'listen';
+  }
+  if (gameId === 'RULE_SWITCH') {
+    return odd ? 'rule_surprise' : 'listen';
+  }
+  if (gameId && SEQUENCE_SORT_GAME_IDS.has(gameId)) {
+    return odd ? 'sort_sequence' : 'listen';
+  }
+  if (gameId && VISUAL_DETECT_GAME_IDS.has(gameId)) {
+    return odd ? 'search' : 'think';
   }
   return 'listen';
 }
 
-export type PromptCompanionReason = 'idle' | 'listen' | 'retry' | 'nudge' | 'tap';
+export type PromptCompanionReason = 'idle' | 'listen' | 'retry' | 'nudge' | 'tap' | 'step';
 
 export interface PromptCompanionState {
   activeClip: CompanionClipName;
@@ -54,6 +74,7 @@ export interface PromptCompanionState {
   startedAtMs?: number;
   roundsPlayed: number;
   wrongAttempts: number;
+  stepProgress: number;
   wasListening: boolean;
   pendingTapListen: boolean;
   lastNudgeKey: string | null;
@@ -63,13 +84,14 @@ export interface PromptCompanionState {
 
 export type PromptCompanionAction =
   | { type: 'observe'; observation: PromptCompanionObservation; nowMs: number }
-  | { type: 'tap'; nowMs: number; willReplay?: boolean };
+  | { type: 'tap'; nowMs: number; willReplay?: boolean; gameId?: string };
 
 export function createPromptCompanionState(
   initial?: Partial<PromptCompanionObservation>,
 ): PromptCompanionState {
   const roundsPlayed = initial?.roundsPlayed ?? 0;
   const wrongAttempts = initial?.wrongAttempts ?? 0;
+  const stepProgress = initial?.stepProgress ?? 0;
   const isReplaying = Boolean(initial?.promptReplaying);
 
   if (initial?.idleNudge) {
@@ -80,6 +102,7 @@ export function createPromptCompanionState(
       startedAtMs: initial.idleNudge.startedAtMs,
       roundsPlayed,
       wrongAttempts,
+      stepProgress,
       wasListening: isReplaying,
       pendingTapListen: false,
       lastNudgeKey: initial.idleNudge.eventKey,
@@ -95,6 +118,7 @@ export function createPromptCompanionState(
       reason: 'retry',
       roundsPlayed,
       wrongAttempts,
+      stepProgress,
       wasListening: isReplaying,
       pendingTapListen: false,
       lastNudgeKey: null,
@@ -110,6 +134,7 @@ export function createPromptCompanionState(
       reason: 'listen',
       roundsPlayed,
       wrongAttempts,
+      stepProgress,
       wasListening: true,
       pendingTapListen: false,
       lastNudgeKey: null,
@@ -124,6 +149,7 @@ export function createPromptCompanionState(
     reason: 'idle',
     roundsPlayed,
     wrongAttempts,
+    stepProgress,
     wasListening: false,
     pendingTapListen: false,
     lastNudgeKey: null,
@@ -138,13 +164,15 @@ export function promptCompanionReducer(
 ): PromptCompanionState {
   if (action.type === 'tap') {
     const tapCount = state.tapCount + 1;
+    const listenSeq = state.listenSeq + 1;
     return {
       ...state,
-      activeClip: 'listen',
+      activeClip: selectPromptListenClip(action.gameId, listenSeq),
       eventKey: `tap:${tapCount}`,
       reason: 'tap',
       startedAtMs: action.nowMs,
       pendingTapListen: Boolean(action.willReplay),
+      listenSeq,
       tapCount,
     };
   }
@@ -152,8 +180,10 @@ export function promptCompanionReducer(
   const obs = action.observation;
   const isReplaying = Boolean(obs.promptReplaying);
   const nudgeKey = obs.idleNudge?.eventKey ?? null;
+  const nextStepProgress = obs.stepProgress ?? state.stepProgress;
 
   if (obs.roundsPlayed !== state.roundsPlayed) {
+    const roundStepProgress = obs.stepProgress ?? 0;
     if (obs.idleNudge) {
       return {
         ...state,
@@ -163,6 +193,7 @@ export function promptCompanionReducer(
         startedAtMs: obs.idleNudge.startedAtMs,
         roundsPlayed: obs.roundsPlayed,
         wrongAttempts: obs.wrongAttempts,
+        stepProgress: roundStepProgress,
         wasListening: isReplaying,
         pendingTapListen: false,
         lastNudgeKey: nudgeKey,
@@ -179,6 +210,7 @@ export function promptCompanionReducer(
         startedAtMs: action.nowMs,
         roundsPlayed: obs.roundsPlayed,
         wrongAttempts: obs.wrongAttempts,
+        stepProgress: roundStepProgress,
         wasListening: true,
         pendingTapListen: false,
         lastNudgeKey: null,
@@ -194,6 +226,7 @@ export function promptCompanionReducer(
       startedAtMs: action.nowMs,
       roundsPlayed: obs.roundsPlayed,
       wrongAttempts: obs.wrongAttempts,
+      stepProgress: roundStepProgress,
       wasListening: false,
       pendingTapListen: false,
       lastNudgeKey: null,
@@ -208,6 +241,7 @@ export function promptCompanionReducer(
       reason: 'nudge',
       startedAtMs: obs.idleNudge.startedAtMs,
       wrongAttempts: obs.wrongAttempts,
+      stepProgress: nextStepProgress,
       wasListening: isReplaying,
       pendingTapListen: false,
       lastNudgeKey: nudgeKey,
@@ -222,6 +256,7 @@ export function promptCompanionReducer(
       reason: 'retry',
       startedAtMs: action.nowMs,
       wrongAttempts: obs.wrongAttempts,
+      stepProgress: nextStepProgress,
       wasListening: isReplaying,
       pendingTapListen: false,
       lastNudgeKey: nudgeKey,
@@ -233,6 +268,7 @@ export function promptCompanionReducer(
       return {
         ...state,
         wrongAttempts: obs.wrongAttempts,
+        stepProgress: nextStepProgress,
         wasListening: true,
         pendingTapListen: false,
         lastNudgeKey: nudgeKey,
@@ -246,6 +282,7 @@ export function promptCompanionReducer(
       reason: 'listen',
       startedAtMs: action.nowMs,
       wrongAttempts: obs.wrongAttempts,
+      stepProgress: nextStepProgress,
       wasListening: true,
       pendingTapListen: false,
       lastNudgeKey: nudgeKey,
@@ -254,7 +291,28 @@ export function promptCompanionReducer(
   }
 
   if (
+    obs.stepProgress !== undefined &&
+    obs.stepProgress > state.stepProgress &&
+    obs.feedback === null &&
+    obs.phase === 'awaiting-answer'
+  ) {
+    return {
+      ...state,
+      activeClip: 'mini_nod',
+      eventKey: `step:${obs.roundsPlayed}:${obs.stepProgress}`,
+      reason: 'step',
+      startedAtMs: action.nowMs,
+      wrongAttempts: obs.wrongAttempts,
+      stepProgress: obs.stepProgress,
+      wasListening: isReplaying,
+      pendingTapListen: false,
+      lastNudgeKey: nudgeKey,
+    };
+  }
+
+  if (
     obs.wrongAttempts === state.wrongAttempts &&
+    nextStepProgress === state.stepProgress &&
     isReplaying === state.wasListening &&
     nudgeKey === state.lastNudgeKey
   ) {
@@ -264,6 +322,7 @@ export function promptCompanionReducer(
   return {
     ...state,
     wrongAttempts: obs.wrongAttempts,
+    stepProgress: nextStepProgress,
     wasListening: isReplaying,
     pendingTapListen: isReplaying ? state.pendingTapListen : false,
     lastNudgeKey: nudgeKey,

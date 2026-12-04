@@ -58,6 +58,8 @@ export interface GameShellProps {
   feedback?: GameShellFeedback | null;
   completion?: GameShellCompletion | null;
   onRetryError?: () => void;
+  /** Monotonic step count inside a multi-step round to trigger mini_nod micro-feedback. */
+  companionStepProgress?: number;
   /** Gallery specimens can request a still; this never overrides reduced motion with animation. */
   companionMotion?: 'system' | 'still';
   children: React.ReactNode;
@@ -103,6 +105,7 @@ export function GameShell({
   feedback,
   completion,
   onRetryError,
+  companionStepProgress,
   companionMotion = 'system',
   children,
 }: GameShellProps) {
@@ -115,10 +118,18 @@ export function GameShell({
   const reducedMotion = companionMotion === 'still' || companionMode === 'static' || Boolean(prefersReducedMotion);
   const celebration = useCompanionCelebration(state);
   const companionResource = useCompanionResources(reducedMotion ? null : effectiveCompanionConfig?.modelUrl ?? null);
+  // Showing completion's Play again/Home must wait for `session-complete`, or a child could
+  // tap past a session recap whose audio never played; input locking uses `isFinalRound`
+  // itself so it takes effect the instant the round resolves, not once that phase
+  // lands.
+  const isFinalRound = state.roundsPlayed >= state.maxRounds;
+  const showCompletion = Boolean(completion && state.phase === 'session-complete');
+  const transientFeedback = Boolean(feedback && (feedback.kind === 'success' || feedback.kind === 'failure') && !showCompletion);
+  const showCompanionInOverlay = Boolean(effectiveCompanionConfig && (showCompletion || feedback?.kind === 'success' || feedback?.kind === 'failure'));
   const companionSlot = (
     <div data-testid="companion-feedback-slot" aria-hidden="true" className="mx-auto h-[200px] w-44 shrink-0 max-sm:h-[164px] max-sm:w-36 [@media(max-height:480px)]:h-[164px] [@media(max-height:480px)]:w-36 max-sm:[@media(max-height:480px)]:h-32 max-sm:[@media(max-height:480px)]:w-28">
       <LearningCompanion event={celebration} config={effectiveCompanionConfig} resource={companionResource}
-        reducedMotion={reducedMotion} stillUrl={bearStill}
+        reducedMotion={reducedMotion} stillUrl={bearStill} keepAlive={showCompletion}
         className="h-full w-full" />
     </div>
   );
@@ -129,14 +140,6 @@ export function GameShell({
   const definition = GAME_DEFINITIONS.find((g) => g.id === gameId);
   const title = definition ? getUiCopy(locale, definition.titleKey) : gameId;
 
-  // Showing completion's Play again/Home must wait for `session-complete`, or a child could
-  // tap past a session recap whose audio never played; input locking uses `isFinalRound`
-  // itself so it takes effect the instant the round resolves, not once that phase
-  // lands.
-  const isFinalRound = state.roundsPlayed >= state.maxRounds;
-  const showCompletion = Boolean(completion && state.phase === 'session-complete');
-  const transientFeedback = Boolean(feedback && (feedback.kind === 'success' || feedback.kind === 'failure') && !showCompletion);
-  const showCompanionInOverlay = Boolean(effectiveCompanionConfig && (showCompletion || feedback?.kind === 'success' || feedback?.kind === 'failure'));
   const contentLocked =
     state.paused ||
     transientFeedback ||
@@ -227,6 +230,7 @@ export function GameShell({
       stillUrl={bearStill}
       state={state}
       promptReplaying={promptReplaying}
+      stepProgress={companionStepProgress}
       idleNudge={activeIdleNudge}
       disabled={contentLocked}
       onReplay={promptOnReplay}

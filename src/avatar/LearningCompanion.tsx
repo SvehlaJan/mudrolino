@@ -18,6 +18,7 @@ interface LearningCompanionProps {
   resource: CompanionResource;
   reducedMotion: boolean;
   stillUrl: string;
+  keepAlive?: boolean;
   /** The shell may size this to fill its responsive reserved visual area. */
   className?: string;
 }
@@ -36,7 +37,15 @@ export function LearningCompanion(props: LearningCompanionProps) {
   );
 }
 
-function ActiveCompanion({ event, config, resource, reducedMotion, stillUrl, className }: LearningCompanionProps & {
+function ActiveCompanion({
+  event,
+  config,
+  resource,
+  reducedMotion,
+  stillUrl,
+  keepAlive = false,
+  className,
+}: LearningCompanionProps & {
   event: CelebrationEvent;
   config: CompanionConfig;
 }) {
@@ -61,8 +70,9 @@ function ActiveCompanion({ event, config, resource, reducedMotion, stillUrl, cla
       mode: 'once' as const,
       eventKey: event.eventKey,
       startedAtMs: event.startedAtMs,
+      idleAfterOnce: keepAlive ? 'idle_breathe' : undefined,
     }),
-    [event.eventKey, event.startedAtMs],
+    [event.eventKey, event.startedAtMs, keepAlive],
   );
 
   const stage = useCompanionStageSlot({
@@ -71,7 +81,7 @@ function ActiveCompanion({ event, config, resource, reducedMotion, stillUrl, cla
     canRender,
     modelUrl,
     animationName: activeAnimation,
-    cameraDistance: 5.6,
+    cameraDistance: 5.85,
     playback,
     onModelReady,
     onError,
@@ -96,6 +106,10 @@ function ActiveCompanion({ event, config, resource, reducedMotion, stillUrl, cla
       data-companion-representation={rendered ? 'rendered3D' : 'still'}
       data-companion-resource-status={resource.status}
     >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-[3%] left-1/2 h-[10%] w-[58%] -translate-x-1/2 rounded-full bg-slate-900/12 blur-[3px]"
+      />
       {showStill && <img src={stillUrl} alt="" className="absolute inset-0 h-full w-full object-contain" />}
       {!stage.hasProvider && canRender && (
         <AvatarPresenter
@@ -103,7 +117,7 @@ function ActiveCompanion({ event, config, resource, reducedMotion, stillUrl, cla
           modelUrl={modelUrl}
           animationName={activeAnimation}
           preserveHipsPosition
-          cameraDistance={5.6}
+          cameraDistance={5.85}
           interactive={false}
           playback={playback}
           assetStatusOverride="available"

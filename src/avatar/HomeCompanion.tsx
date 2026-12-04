@@ -126,7 +126,7 @@ function ActiveHomeCompanion({
     canRender,
     modelUrl,
     animationName: state.activeClip,
-    cameraDistance: 5.6,
+    cameraDistance: 5.85,
     playback,
     onModelReady,
     onPlaybackComplete,
@@ -156,6 +156,10 @@ function ActiveHomeCompanion({
       )}
     >
       <span aria-hidden="true" className="pointer-events-none relative block h-full w-full">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-[3%] left-1/2 h-[10%] w-[58%] -translate-x-1/2 rounded-full bg-slate-900/12 blur-[3px]"
+        />
         {showStill && (
           <img src={stillUrl} alt="" className="absolute inset-0 h-full w-full object-contain" />
         )}
@@ -165,7 +169,7 @@ function ActiveHomeCompanion({
             modelUrl={modelUrl}
             animationName={state.activeClip}
             preserveHipsPosition
-            cameraDistance={5.6}
+            cameraDistance={5.85}
             interactive={false}
             playback={playback}
             assetStatusOverride="available"

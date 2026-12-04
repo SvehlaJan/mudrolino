@@ -285,10 +285,16 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
     onHome: onExit,
   };
 
+  const mirrorFilledCount = targetCells.reduce(
+    (count, cell) => count + (rightHalf[cell.r]?.[cell.c - halfCols] === cell.color ? 1 : 0),
+    0,
+  );
+
   return (
     <GameShell
       gameId="MIRROR"
       state={state}
+      companionStepProgress={mirrorFilledCount < targetCells.length ? mirrorFilledCount : 0}
       onBack={onExit}
       onRetryError={playAgain}
       prompt={

@@ -32,14 +32,21 @@ beforeEach(() => {
 });
 
 describe('completed correct-answer, empathy and summary guide state', () => {
-  it('registers all 24 companion clips including idle_breathe, walk, and pedagogical subsets', () => {
+  it('registers all 35 companion clips including idle_breathe, walk, and pedagogical/reward suites', () => {
     expect(COMPANION_CLIP_NAMES).toContain('idle_breathe');
     expect(COMPANION_CLIP_NAMES).toContain('walk');
     expect(COMPANION_CLIP_NAMES).toContain('sleepy_yawn');
-    expect(COMPANION_CLIP_NAMES).toHaveLength(24);
+    expect(COMPANION_CLIP_NAMES).toContain('perfect_crown');
+    expect(COMPANION_CLIP_NAMES).toContain('hint_spotlight');
+    expect(COMPANION_CLIP_NAMES).toContain('warm_hug');
+    expect(COMPANION_CLIP_NAMES).toContain('mini_nod');
+    expect(COMPANION_CLIP_NAMES).toHaveLength(35);
     expect(HOME_TAP_CLIPS).toEqual([
       'peekaboo',
       'stretch',
+      'tickle_giggle',
+      'high_five',
+      'happy_spin',
       'clap',
       'wiggle',
       'bow',
@@ -49,7 +56,7 @@ describe('completed correct-answer, empathy and summary guide state', () => {
       'point_down',
       'count_one_two_three',
     ]);
-    expect(IDLE_NUDGE_CLIPS).toEqual(['think', 'search', 'listen', 'point_down']);
+    expect(IDLE_NUDGE_CLIPS).toEqual(['think', 'search', 'compare_tilt', 'listen', 'point_down']);
   });
 
   it('creates one persistent event for the overlay without resetting startedAtMs on rerender', () => {
@@ -67,13 +74,13 @@ describe('completed correct-answer, empathy and summary guide state', () => {
     expect(observe(createCelebrationState(), final).active).not.toBeNull();
   });
 
-  it('does not replay the final answer when its panel changes, even after 1600ms', () => {
+  it('does not replay the final answer when its panel changes, even after 1600ms, and crowns 5/5 perfect runs', () => {
     const final = { ...success, roundsPlayed: 5, correctRounds: 5 };
     const first = observe(createCelebrationState(), final, 100);
     const completed = observe(first, { ...final, phase: 'session-complete' }, 3000);
     expect(completed.active).toBe(first.active);
     expect(completed.active?.eventKey).toBe('0:5:5');
-    expect(completed.active?.animationName).toBe('finale');
+    expect(completed.active?.animationName).toBe('perfect_crown');
   });
 
   it('emits encouragement on exhausted failure and transitions to finale on 4/5 session-complete', () => {
@@ -90,7 +97,7 @@ describe('completed correct-answer, empathy and summary guide state', () => {
     expect(state.active).toMatchObject({
       eventKey: '0:5:4:failure',
       kind: 'encouragement',
-      animationName: 'encourage',
+      animationName: 'warm_hug',
       roundsPlayed: 5,
       correctRounds: 4,
     });
@@ -109,7 +116,7 @@ describe('completed correct-answer, empathy and summary guide state', () => {
     expect(isCelebrationVisible(state.active, summaryAfterFailure)).toBe(true);
   });
 
-  it('alternates encourage and shrug on exhausted failures and shows encourage on 0/5 session-complete', () => {
+  it('cycles encourage -> warm_hug -> gentle_try_again on exhausted failures and shows warm_hug on 0/5 session-complete', () => {
     let state = createCelebrationState();
     const failRound1: CelebrationObservation = {
       ...ready,
@@ -138,9 +145,24 @@ describe('completed correct-answer, empathy and summary guide state', () => {
     expect(state.active).toMatchObject({
       eventKey: '0:2:0:failure',
       kind: 'encouragement',
-      animationName: 'shrug',
+      animationName: 'warm_hug',
     });
     expect(isCelebrationVisible(state.active, failRound2)).toBe(true);
+
+    state = observe(state, { ...ready, roundsPlayed: 2, correctRounds: 0 }, 250);
+    const failRound3: CelebrationObservation = {
+      ...ready,
+      phase: 'answered-incorrectly',
+      feedback: 'failure',
+      roundsPlayed: 3,
+      correctRounds: 0,
+    };
+    state = observe(state, failRound3, 300);
+    expect(state.active).toMatchObject({
+      eventKey: '0:3:0:failure',
+      kind: 'encouragement',
+      animationName: 'gentle_try_again',
+    });
 
     const failRound5Zero: CelebrationObservation = {
       ...ready,
@@ -153,7 +175,7 @@ describe('completed correct-answer, empathy and summary guide state', () => {
     expect(state.active).toMatchObject({
       eventKey: '0:5:0:failure',
       kind: 'encouragement',
-      animationName: 'encourage',
+      animationName: 'warm_hug',
     });
 
     const summaryZeroScore: CelebrationObservation = {
@@ -166,7 +188,7 @@ describe('completed correct-answer, empathy and summary guide state', () => {
     expect(state.active).toMatchObject({
       eventKey: '0:5:0',
       kind: 'encouragement',
-      animationName: 'encourage',
+      animationName: 'warm_hug',
     });
     expect(isCelebrationVisible(state.active, summaryZeroScore)).toBe(true);
   });
@@ -201,9 +223,9 @@ describe('completed correct-answer, empathy and summary guide state', () => {
     expect(observe(initiallyPaused, success, 300).active).toBeNull();
   });
 
-  it('rotates celebration clips across PLAY_AGAIN runs (Run 0 -> Run 1 -> Run 2 wrap)', () => {
+  it('rotates celebration clips across PLAY_AGAIN runs (Run 0 -> Run 1 -> Run 2 -> wrap)', () => {
     let state = createCelebrationState();
-    const run0Expected = ['celebrate', 'wave', 'clap', 'jump', 'finale'] as const;
+    const run0Expected = ['celebrate', 'wave', 'clap', 'jump', 'perfect_crown'] as const;
     for (let round = 1; round <= 5; round++) {
       state = observe(state, { ...success, roundsPlayed: round, correctRounds: round, maxRounds: 5 }, round * 100);
       expect(state.active?.animationName).toBe(run0Expected[round - 1]);
@@ -214,20 +236,25 @@ describe('completed correct-answer, empathy and summary guide state', () => {
     state = observe(state, ready, 600);
     expect(state.run).toBe(1);
     expect(state.offset).toBe(4);
-    const run1Expected = ['flex', 'bow', 'march', 'wiggle', 'finale'] as const;
+    const run1Expected = ['flex', 'bow', 'march', 'wiggle', 'perfect_crown'] as const;
     for (let round = 1; round <= 5; round++) {
       state = observe(state, { ...success, roundsPlayed: round, correctRounds: round, maxRounds: 5 }, 600 + round * 100);
       expect(state.active?.animationName).toBe(run1Expected[round - 1]);
       state = observe(state, { ...ready, roundsPlayed: round, correctRounds: round, maxRounds: 5 }, 650 + round * 100);
     }
 
-    // Second PLAY_AGAIN wraps offset cleanly back to 0 ('celebrate')
+    // Run 2 advances offset to 8 ('happy_spin')
     state = observe(state, ready, 1200);
     expect(state.run).toBe(2);
-    expect(state.offset).toBe(0);
+    expect(state.offset).toBe(8);
     state = observe(state, { ...success, roundsPlayed: 1, correctRounds: 1, maxRounds: 5 }, 1300);
-    expect(state.active?.animationName).toBe('celebrate');
+    expect(state.active?.animationName).toBe('happy_spin');
     expect(state.active?.startedAtMs).toBe(1300);
+    state = observe(state, { ...ready, roundsPlayed: 1, correctRounds: 1, maxRounds: 5 }, 1350);
+
+    // Run 3 -> 4 -> 5 wraps offset cleanly back to 0 (2 + 3*4 = 12 mod 10 -> run 5 = 20 mod 10 = 0)
+    state = observe(state, ready, 1400);
+    expect(state.offset).toBe(2);
   });
 
   it('stays StrictMode-pure on createCelebrationState and celebrationReducer, and supports cross-game advanceCelebrationRotation', () => {
@@ -259,16 +286,16 @@ describe('completed correct-answer, empathy and summary guide state', () => {
     expect(createCelebrationState().offset).toBe(0);
   });
 
-  it('plays shorter clips on non-final rounds and reserves finale strictly for the final round and summary', () => {
+  it('plays shorter clips on non-final rounds and crowns 100% vs finale partial on the final round', () => {
     let state = createCelebrationState();
-    const expectedFiveRound = ['celebrate', 'wave', 'clap', 'jump', 'finale'] as const;
+    const expectedFiveRound = ['celebrate', 'wave', 'clap', 'jump', 'perfect_crown'] as const;
     for (let round = 1; round <= 5; round++) {
       state = observe(state, { ...success, roundsPlayed: round, correctRounds: round, maxRounds: 5 }, round * 100);
       expect(state.active?.animationName).toBe(expectedFiveRound[round - 1]);
       state = observe(state, { ...ready, roundsPlayed: round, correctRounds: round, maxRounds: 5 }, round * 100 + 50);
     }
 
-    // Even if earlier rounds failed so correctRounds < 5 on the final round, the final round still plays 'finale'.
+    // Even if earlier rounds failed so correctRounds < 5 on the final round, the final round plays 'finale'.
     const finalWithEarlierMisses = observe(
       createCelebrationState(),
       { ...success, roundsPlayed: 5, correctRounds: 3, maxRounds: 5 },
@@ -276,15 +303,16 @@ describe('completed correct-answer, empathy and summary guide state', () => {
     );
     expect(finalWithEarlierMisses.active?.animationName).toBe('finale');
 
-    // In a longer session (e.g. 9 rounds), rounds 1..8 cycle through all 8 shorter clips and never play 'finale' until round 9.
+    // In a longer session (e.g. 11 rounds), rounds 1..10 cycle through all 10 shorter clips and reserve crown for round 11.
     let longState = createCelebrationState();
-    for (let round = 1; round <= 8; round++) {
-      longState = observe(longState, { ...success, roundsPlayed: round, correctRounds: round, maxRounds: 9 }, round * 100);
+    for (let round = 1; round <= 10; round++) {
+      longState = observe(longState, { ...success, roundsPlayed: round, correctRounds: round, maxRounds: 11 }, round * 100);
       expect(longState.active?.animationName).toBe(ROUND_CELEBRATION_CLIPS[round - 1]);
       expect(longState.active?.animationName).not.toBe('finale');
-      longState = observe(longState, { ...ready, roundsPlayed: round, correctRounds: round, maxRounds: 9 }, round * 100 + 50);
+      expect(longState.active?.animationName).not.toBe('perfect_crown');
+      longState = observe(longState, { ...ready, roundsPlayed: round, correctRounds: round, maxRounds: 11 }, round * 100 + 50);
     }
-    longState = observe(longState, { ...success, roundsPlayed: 9, correctRounds: 9, maxRounds: 9 }, 900);
-    expect(longState.active?.animationName).toBe('finale');
+    longState = observe(longState, { ...success, roundsPlayed: 11, correctRounds: 11, maxRounds: 11 }, 1100);
+    expect(longState.active?.animationName).toBe('perfect_crown');
   });
 });

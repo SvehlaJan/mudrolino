@@ -63,15 +63,16 @@ describe('PromptCompanion gating and clip rotation', () => {
     }
   });
 
-  it('cycles IDLE_NUDGE_CLIPS across think, search, listen, and point_down', () => {
-    expect(IDLE_NUDGE_CLIPS).toEqual(['think', 'search', 'listen', 'point_down']);
+  it('cycles IDLE_NUDGE_CLIPS across think, search, compare_tilt, listen, and point_down', () => {
+    expect(IDLE_NUDGE_CLIPS).toEqual(['think', 'search', 'compare_tilt', 'listen', 'point_down']);
     expect(selectIdleNudgeClip(0, 0)).toBe('think');
     expect(selectIdleNudgeClip(0, 1)).toBe('search');
-    expect(selectIdleNudgeClip(0, 2)).toBe('listen');
-    expect(selectIdleNudgeClip(0, 3)).toBe('point_down');
-    expect(selectIdleNudgeClip(0, 4)).toBe('think');
+    expect(selectIdleNudgeClip(0, 2)).toBe('compare_tilt');
+    expect(selectIdleNudgeClip(0, 3)).toBe('listen');
+    expect(selectIdleNudgeClip(0, 4)).toBe('point_down');
+    expect(selectIdleNudgeClip(0, 5)).toBe('think');
     expect(selectIdleNudgeClip(1, 0)).toBe('search');
-    expect(selectIdleNudgeClip(2, 0)).toBe('listen');
+    expect(selectIdleNudgeClip(2, 0)).toBe('compare_tilt');
   });
 });
 

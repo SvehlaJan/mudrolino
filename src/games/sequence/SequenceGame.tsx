@@ -453,11 +453,13 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   };
 
   const firstEmptyIdx = board.slots.findIndex(s => s === null);
+  const placedCount = board.slots.filter((s, idx) => Boolean(s) && !(board.lockedSlots[idx] ?? false)).length;
 
   return (
     <GameShell
       gameId="SEQUENCE"
       state={state}
+      companionStepProgress={placedCount}
       onBack={onExit}
       onRetryError={playAgain}
       prompt={

@@ -66,7 +66,7 @@ describe('promptCompanionState', () => {
     expect(same).toBe(initial);
   });
 
-  it('plays gentle_try_again -> encourage -> shrug across wrong attempts without replacing exhausted feedback', () => {
+  it('plays gentle_try_again -> encourage -> hint_spotlight -> encourage -> shrug across wrong attempts without replacing exhausted feedback', () => {
     let state = createPromptCompanionState(baseObs);
     state = promptCompanionReducer(state, {
       type: 'observe',
@@ -108,7 +108,7 @@ describe('promptCompanionState', () => {
     expect(state.activeClip).toBe('encourage');
     expect(state.eventKey).toBe('retry:0:2');
 
-    // Non-exhausted 3rd wrong attempt in a clean round picks shrug
+    // Non-exhausted 3rd wrong attempt in a clean round picks hint_spotlight, then 4th=encourage, 5th=shrug
     let round1 = promptCompanionReducer(state, {
       type: 'observe',
       observation: { ...baseObs, roundsPlayed: 1, wrongAttempts: 0, feedback: null },
@@ -119,16 +119,80 @@ describe('promptCompanionState', () => {
       observation: { ...baseObs, roundsPlayed: 1, phase: 'answered-incorrectly', wrongAttempts: 3, feedback: null },
       nowMs: 600,
     });
+    expect(round1.activeClip).toBe('hint_spotlight');
+    round1 = promptCompanionReducer(round1, {
+      type: 'observe',
+      observation: { ...baseObs, roundsPlayed: 1, phase: 'answered-incorrectly', wrongAttempts: 4, feedback: null },
+      nowMs: 700,
+    });
+    expect(round1.activeClip).toBe('encourage');
+    round1 = promptCompanionReducer(round1, {
+      type: 'observe',
+      observation: { ...baseObs, roundsPlayed: 1, phase: 'answered-incorrectly', wrongAttempts: 5, feedback: null },
+      nowMs: 800,
+    });
     expect(round1.activeClip).toBe('shrug');
   });
 
-  it('selects count_one_two_three for numeracy games and talk_explain for literacy replays', () => {
+  it('maps all 21 game categories cleanly on prompt replay and tap', () => {
+    expect(
+      createPromptCompanionState({ ...baseObs, gameId: 'COMPARE_QUANTITIES', phase: 'listening', promptReplaying: true }).activeClip,
+    ).toBe('compare_tilt');
     expect(
       createPromptCompanionState({ ...baseObs, gameId: 'COUNTING_ITEMS', phase: 'listening', promptReplaying: true }).activeClip,
     ).toBe('count_one_two_three');
     expect(
       createPromptCompanionState({ ...baseObs, gameId: 'WORDS', phase: 'listening', promptReplaying: true }).activeClip,
     ).toBe('talk_explain');
+    expect(
+      createPromptCompanionState({ ...baseObs, gameId: 'MAZE', phase: 'listening', promptReplaying: true }).activeClip,
+    ).toBe('navigate_step');
+    expect(
+      createPromptCompanionState({ ...baseObs, gameId: 'RULE_SWITCH', phase: 'listening', promptReplaying: true }).activeClip,
+    ).toBe('rule_surprise');
+    expect(
+      createPromptCompanionState({ ...baseObs, gameId: 'SEQUENCE', phase: 'listening', promptReplaying: true }).activeClip,
+    ).toBe('sort_sequence');
+    expect(
+      createPromptCompanionState({ ...baseObs, gameId: 'DETECTIVE', phase: 'listening', promptReplaying: true }).activeClip,
+    ).toBe('search');
+    expect(
+      createPromptCompanionState({ ...baseObs, gameId: 'ALPHABET', phase: 'listening', promptReplaying: true }).activeClip,
+    ).toBe('listen');
+
+    const tappedMaze = promptCompanionReducer(createPromptCompanionState(baseObs), {
+      type: 'tap',
+      nowMs: 900,
+      willReplay: true,
+      gameId: 'MAZE',
+    });
+    expect(tappedMaze.activeClip).toBe('navigate_step');
+    expect(tappedMaze.reason).toBe('tap');
+  });
+
+  it('triggers mini_nod micro-encouragement on intermediate stepProgress increments only', () => {
+    let state = createPromptCompanionState({ ...baseObs, gameId: 'ASSEMBLY', stepProgress: 0 });
+    state = promptCompanionReducer(state, {
+      type: 'observe',
+      observation: { ...baseObs, gameId: 'ASSEMBLY', stepProgress: 1 },
+      nowMs: 250,
+    });
+    expect(state).toMatchObject({
+      activeClip: 'mini_nod',
+      eventKey: 'step:0:1',
+      reason: 'step',
+      stepProgress: 1,
+      startedAtMs: 250,
+    });
+
+    // Wrong answer takes precedence over stepProgress change
+    state = promptCompanionReducer(state, {
+      type: 'observe',
+      observation: { ...baseObs, gameId: 'ASSEMBLY', phase: 'answered-incorrectly', wrongAttempts: 1, stepProgress: 2 },
+      nowMs: 400,
+    });
+    expect(state.activeClip).toBe('gentle_try_again');
+    expect(state.reason).toBe('retry');
   });
 
   it('activates listen on prompt replay and avoids double-restarting when triggered via bear tap', () => {

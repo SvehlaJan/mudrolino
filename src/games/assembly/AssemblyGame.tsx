@@ -586,6 +586,7 @@ function AssemblyPlayfield({ eligibleWords, onExit }: AssemblyPlayfieldProps) {
     <GameShell
       gameId="ASSEMBLY"
       state={state}
+      companionStepProgress={placedTileList.length < placedTiles.length ? placedTileList.length : 0}
       onBack={handleExit}
       onRetryError={retryAfterError}
       prompt={
