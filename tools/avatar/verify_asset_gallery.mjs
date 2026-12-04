@@ -41,7 +41,7 @@ try {
       if (row.reason === 'net::ERR_ABORTED') cleanupAborts.push(row);
       else failed.push(row);
     });
-    await page.goto(`${base}/avatar-preview`);
+    await page.goto(`${base}/avatar-preview?view=catalog`);
     await page.getByLabel('Search assets', {exact:true}).waitFor({timeout:20000});
     await expect(page.getByTestId('gallery-card').first()).toBeVisible();
     assert.equal(await page.locator('canvas').count(), 0, 'Gallery must not create WebGL canvases');

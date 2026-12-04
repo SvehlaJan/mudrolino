@@ -80,12 +80,14 @@ Verification reports copied from the former avatar worktree retain their
 original commit, build identity and absolute-path provenance. They are historical
 proof; run fresh checks for later model or code changes.
 
-The live development catalog is http://127.0.0.1:3000/avatar-preview. One design
+`/avatar-preview` (a rovnako `?companion=bear`) teraz otvára **Bear Companion Studio** ako primárny náhľad pre aktívny vývoj medvedíka (`35` klipov, filtre kategórií `Nové v10`/`Rekvizity`, prepínač lokálneho kandidáta vs produkcie, kamera, kostra a časová os).
+
+Human development catalog is at `http://127.0.0.1:3000/avatar-preview?view=catalog`. One design
 card joins focused references, per-base revisions and separate art/technical review.
-Use `?item=T02&variant=female` for the fitted hoodie or `?item=walk` for motion.
-The explicit design index and focused references are under `assets/avatar/catalog/`;
-originals and source/proof paths stay unchanged. Archive contains raw source
-inventory, with Include history for older attempts. The catalog refreshes as files change.
+Use `?item=T02&variant=female` for the fitted hoodie or `?item=walk` for motion (all `?item=`,
+`?asset=`, and `?view=modular` links open the human catalog directly). The explicit design index
+and focused references are under `assets/avatar/catalog/`; originals and source/proof paths stay
+unchanged. Archive contains raw source inventory, with Include history for older attempts. The catalog refreshes as files change.
 Use `?asset=female-outfit-T02-B01-F01-study` for the current female capsule and
 `?asset=study-h01-painted-face` for the painted-face male head.
 Older `?model=...` links resolve through the gallery; `?view=modular` opens the

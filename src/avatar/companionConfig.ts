@@ -18,9 +18,11 @@ export interface CompanionConfig {
   durationMs: 1400;
 }
 
+export const LOCAL_COMPANION_MODEL_URL = '/__avatar_fixture/bear-v1.glb';
+
 const fixtureConfig: CompanionConfig = {
   id: 'bear-v1',
-  modelUrl: '/__avatar_fixture/bear-v1.glb',
+  modelUrl: LOCAL_COMPANION_MODEL_URL,
   animationName: 'celebrate',
   durationMs: 1400,
 };
@@ -42,6 +44,10 @@ export function resolveCompanionConfig(manifest: unknown, fixtureEnabled = false
   return { id: 'bear-v1', modelUrl: candidate.modelUrl, animationName: 'celebrate', durationMs: 1400 };
 }
 
+export function getPublishedCompanionConfig(): CompanionConfig | null {
+  return resolveCompanionConfig(publishedManifest);
+}
+
 /**
  * Test builds opt into a fixed local asset; published builds never read fixture globals.
  * `npm run dev` shows the approved bear from this checkout before it is published when
@@ -56,5 +62,5 @@ export function getCompanionConfig(): CompanionConfig | null {
   if (import.meta.env.MODE === 'development' && import.meta.env.VITE_AVATAR_LOCAL_COMPANION === 'true') {
     return resolveCompanionConfig(null, true);
   }
-  return resolveCompanionConfig(publishedManifest);
+  return getPublishedCompanionConfig();
 }
