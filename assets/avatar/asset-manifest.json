@@ -1674,6 +1674,50 @@
       "sha256": "270711cb11f002ee93af464caf7ef91dc3272b612733456c9ec00139302018b0",
       "size": 20520044
     },
+    "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/celebration.blend": {
+      "sha256": "565ee927319665e3ff713d5595746520fb82c3f0037c7e6e66c274440d4ff0b5",
+      "size": 6999890
+    },
+    "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/celebration.glb": {
+      "sha256": "0b1b26fc2257ffa4878d8529c0bd33f51f4ed699251d21c75a8eb6a804c015ab",
+      "size": 5565920
+    },
+    "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/model.glb": {
+      "sha256": "01064d871bdfd33008c773ff6d84386cafc49f9d5cc07a70f296bd2a2dbb169a",
+      "size": 1452456
+    },
+    "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/packed.glb": {
+      "sha256": "67116f7a3a313ff0b5bbc94dbcf5f5bfad2fb6c6d138eef45f06b1eea66d2725",
+      "size": 1452408
+    },
+    "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/pruned.glb": {
+      "sha256": "3cfd83a6dff4e9b829a2f0d7b649d9a8b386b79b211b0455143864693769c54f",
+      "size": 1493928
+    },
+    "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/resized-mr.glb": {
+      "sha256": "503047a4a18416b83f76044855ed236770d1c56c148598147dc23a6c816a8056",
+      "size": 2716880
+    },
+    "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/resized-normal.glb": {
+      "sha256": "4b092a09a11612aafb7bad804d3a4496d13b1eb81b14855c801cf5f174eb858c",
+      "size": 2837916
+    },
+    "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/resized.glb": {
+      "sha256": "2abde8bc742966de6be38722e87efff7150b7c19e7d0bc00c320cbd5449a954e",
+      "size": 3045628
+    },
+    "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/tangent8.glb": {
+      "sha256": "04f662e0dfd18d360488f32c5fa53ad8145dd6d751d64eed17b6f176a123fcab",
+      "size": 1546340
+    },
+    "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/tangents.glb": {
+      "sha256": "71cbb185c3e7f5f091bac3c9f2ed6293bf2f70d14856da9209e7bd40d73ddec8",
+      "size": 1687276
+    },
+    "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/webp.glb": {
+      "sha256": "9b7fdf233b211a5dac379310018a1a367ca97c6c83172e421057916a78d25db1",
+      "size": 1759340
+    },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v2/celebration.blend": {
       "sha256": "41bfa7023493474200382a81806a58efdb77f247be373e56b4fe2e3727952df8",
       "size": 21147314

@@ -8,6 +8,7 @@ import struct
 import bmesh
 import bpy
 from mathutils import Matrix, Quaternion, Vector
+import numpy as np
 
 from build_catalog_t01 import reset, select, setup_render, world_mesh
 
@@ -170,6 +171,29 @@ def decimate_and_normalize_skin(mesh, arm, ratio=0.28, min_weight=1e-3, max_infl
             if abs(hp.x) <= 24.0 and 30.0 <= hp.y <= 46.0 and hp.z >= 28.0:
                 eye_preserve.add(v.index)
                 continue
+        elbow_w = (
+            sum(
+                g.weight
+                for g in v.groups
+                if g.weight > 1e-3
+                and 'Arm' in mesh.vertex_groups[g.group].name
+                and 'ForeArm' not in mesh.vertex_groups[g.group].name
+                and 'Shoulder' not in mesh.vertex_groups[g.group].name
+            ),
+            sum(
+                g.weight
+                for g in v.groups
+                if g.weight > 1e-3 and 'ForeArm' in mesh.vertex_groups[g.group].name
+            ),
+            sum(
+                g.weight
+                for g in v.groups
+                if g.weight > 1e-3 and 'Hand' in mesh.vertex_groups[g.group].name
+            ),
+        )
+        if (elbow_w[0] >= 0.20 and elbow_w[1] >= 0.20) or (elbow_w[1] >= 0.20 and elbow_w[2] >= 0.20):
+            crease_seed.add(v.index)
+            continue
         role_weights = {'arm': 0.0, 'head': 0.0, 'torso-leg': 0.0, 'other': 0.0}
         for g in v.groups:
             if g.weight > 1e-3:
@@ -214,6 +238,7 @@ def decimate_and_normalize_skin(mesh, arm, ratio=0.28, min_weight=1e-3, max_infl
     for vg in list(mesh.vertex_groups):
         if vg.name not in bone_names:
             mesh.vertex_groups.remove(vg)
+    hem_stats = clean_tshirt_hem_weights(mesh, arm)
     fallback_group = next(vg.index for vg in mesh.vertex_groups if vg.name in bone_names)
 
     assignments = []
@@ -258,6 +283,270 @@ def decimate_and_normalize_skin(mesh, arm, ratio=0.28, min_weight=1e-3, max_infl
         'decimated_vertices': len(mesh.data.vertices),
         'decimated_triangles': len(mesh.data.loop_triangles),
         'max_weight_sum_error': max_weight_sum_error,
+        'hem_weight_cleanup': hem_stats,
+    }
+
+
+def clean_tshirt_hem_weights(mesh, arm):
+    """Transfer stray leg weights on torso blue t-shirt hem vertices onto Hips (80%) and Spine02 (20%)."""
+    if not mesh.data.materials or not mesh.data.uv_layers.active:
+        return {'transferred_vertices': 0}
+    mat = mesh.data.materials[0]
+    tex_imgs = [node.image for node in mat.node_tree.nodes if node.type == 'TEX_IMAGE' and node.image]
+    img_color = next(
+        (im for im in tex_imgs if 'normal' not in im.name.lower() and 'metallic' not in im.name.lower()),
+        None,
+    )
+    if img_color is None:
+        return {'transferred_vertices': 0}
+
+    hips_vg = mesh.vertex_groups.get('Hips') or mesh.vertex_groups.new(name='Hips')
+    spine_name = 'Spine02' if 'Spine02' in arm.data.bones else 'Spine'
+    spine_vg = mesh.vertex_groups.get(spine_name) or mesh.vertex_groups.new(name=spine_name)
+    leg_names = {'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg'}
+    vg_by_idx = {vg.index: vg.name for vg in mesh.vertex_groups}
+
+    vert_uv = {}
+    uv_data = mesh.data.uv_layers.active.data
+    for loop in mesh.data.loops:
+        vert_uv.setdefault(loop.vertex_index, uv_data[loop.index].uv)
+
+    w, h = img_color.size
+    pixels = np.array(img_color.pixels[:], dtype=np.float32).reshape((h, w, 4))
+    transferred = 0
+    for v in mesh.data.vertices:
+        wp = mesh.matrix_world @ v.co
+        # Stay strictly inside torso hem belt (excluding blue arms |x|>0.30 and blue sneakers z<0.35).
+        if not (0.76 <= wp.z <= 0.98 and abs(wp.x) <= 0.30):
+            continue
+        uv = vert_uv.get(v.index)
+        if uv is None:
+            continue
+        ix = min(w - 1, max(0, int((uv.x % 1.0) * w)))
+        iy = min(h - 1, max(0, int((uv.y % 1.0) * h)))
+        rgb = pixels[iy, ix, :3]
+        if not (rgb[2] > rgb[0] + 0.12 and rgb[2] > 0.45):
+            continue
+        leg_total = sum(g.weight for g in v.groups if vg_by_idx.get(g.group) in leg_names and g.weight > 0.0)
+        if leg_total <= 1e-6:
+            continue
+        for lname in leg_names:
+            vg = mesh.vertex_groups.get(lname)
+            if vg is not None:
+                try:
+                    vg.remove([v.index])
+                except RuntimeError:
+                    pass
+        hips_vg.add([v.index], leg_total * 0.80, 'ADD')
+        spine_vg.add([v.index], leg_total * 0.20, 'ADD')
+        transferred += 1
+    mesh.data.update()
+    return {'transferred_vertices': transferred}
+
+
+def _rasterize_uv_coverage(mesh, width, height):
+    """Return boolean (H, W) mask of texels covered by target mesh's active UV triangles."""
+    mesh.data.calc_loop_triangles()
+    uv_layer = mesh.data.uv_layers.active.data
+    covered = np.zeros((height, width), dtype=bool)
+    for tri in mesh.data.loop_triangles:
+        uvs = [uv_layer[li].uv for li in tri.loops]
+        pxs = [u.x * width for u in uvs]
+        pys = [u.y * height for u in uvs]
+        x0 = max(0, int(math.floor(min(pxs))) - 1)
+        x1 = min(width - 1, int(math.ceil(max(pxs))) + 1)
+        y0 = max(0, int(math.floor(min(pys))) - 1)
+        y1 = min(height - 1, int(math.ceil(max(pys))) + 1)
+        denom = (pys[1] - pys[2]) * (pxs[0] - pxs[2]) + (pxs[2] - pxs[1]) * (pys[0] - pys[2])
+        if x1 < x0 or y1 < y0 or abs(denom) < 1e-8:
+            continue
+        gy, gx = np.mgrid[y0 : y1 + 1, x0 : x1 + 1]
+        w0 = ((pys[1] - pys[2]) * (gx + 0.5 - pxs[2]) + (pxs[2] - pxs[1]) * (gy + 0.5 - pys[2])) / denom
+        w1 = ((pys[2] - pys[0]) * (gx + 0.5 - pxs[2]) + (pxs[0] - pxs[2]) * (gy + 0.5 - pys[2])) / denom
+        w2 = 1.0 - w0 - w1
+        covered[y0 : y1 + 1, x0 : x1 + 1] |= (w0 >= -0.02) & (w1 >= -0.02) & (w2 >= -0.02)
+    return covered
+
+
+def _inpaint_unhit_texels(img, covered_mask=None, fallback_rgb=(0.5, 0.5, 1.0), pad_passes=18):
+    """Fill unhit texels inside UV triangles and pad edge colors outward across background voids."""
+    w, h = img.size
+    arr = np.array(img.pixels[:], dtype=np.float32).reshape((h, w, 4))
+    rgb = arr[:, :, :3].copy()
+    valid = (arr[:, :, 3] >= 0.5) & (rgb.max(axis=2) > 1e-3 if covered_mask is not None else np.ones((h, w), dtype=bool))
+    if covered_mask is not None:
+        # Restrict initial seeds strictly to covered texels (non-black if albedo/MR) so exterior blacks never seed.
+        seed_ok = covered_mask & (arr[:, :, 3] >= 0.5)
+        if fallback_rgb == (0.55, 0.37, 0.22):
+            seed_ok &= rgb.max(axis=2) > 0.02
+        elif fallback_rgb == (0.5, 0.5, 1.0):
+            seed_ok &= rgb[:, :, 2] >= 0.6
+        valid = seed_ok if seed_ok.any() else covered_mask.copy()
+    if not valid.all():
+        for _ in range(pad_passes):
+            missing = ~valid
+            if not missing.any():
+                break
+            acc = np.zeros_like(rgb)
+            cnt = np.zeros((h, w, 1), dtype=np.float32)
+            for dy, dx in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]:
+                ys_dst = slice(max(0, dy), h + min(0, dy))
+                ys_src = slice(max(0, -dy), h - max(0, dy))
+                xs_dst = slice(max(0, dx), w + min(0, dx))
+                xs_src = slice(max(0, -dx), w - max(0, dx))
+                v_nb = valid[ys_src, xs_src].astype(np.float32)[..., None]
+                acc[ys_dst, xs_dst] += rgb[ys_src, xs_src] * v_nb
+                cnt[ys_dst, xs_dst] += v_nb
+            fill = missing & (cnt[:, :, 0] > 0)
+            if not fill.any():
+                break
+            rgb[fill] = acc[fill] / cnt[fill]
+            valid[fill] = True
+        still_missing = ~valid
+        if still_missing.any():
+            rgb[still_missing] = np.array(fallback_rgb, dtype=np.float32)
+        arr[:, :, :3] = rgb
+    arr[:, :, 3] = 1.0
+    img.pixels.foreach_set(np.clip(arr, 0.0, 1.0).astype(np.float32).ravel())
+    img.update()
+    img.pack()
+
+
+def reunwrap_and_bake_from_source(target_mesh, source_mesh, angle_limit_deg=66.0, island_margin=0.012):
+    """Smart-project a clean UV layout on target_mesh and Cycles-bake albedo, normal, and MR maps from source_mesh."""
+    if not source_mesh.data.materials:
+        raise ValueError('source_mesh has no material to bake from')
+    src_mat = source_mesh.data.materials[0]
+    src_imgs = [n.image for n in src_mat.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image]
+    src_color_img = next(
+        im for im in src_imgs if 'normal' not in im.name.lower() and 'metallic' not in im.name.lower()
+    )
+    src_norm_img = next(im for im in src_imgs if 'normal' in im.name.lower())
+    src_mr_img = next(im for im in src_imgs if 'metallic' in im.name.lower())
+
+    for obj in (target_mesh, source_mesh):
+        obj.hide_viewport = False
+        obj.hide_render = False
+
+    bpy.ops.object.select_all(action='DESELECT')
+    target_mesh.select_set(True)
+    bpy.context.view_layer.objects.active = target_mesh
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(angle_limit_deg), island_margin=island_margin)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    # Rename source images briefly so new baked images take canonical names.
+    for old_im in (src_color_img, src_norm_img, src_mr_img):
+        old_im.name = f'__src_{old_im.name}'
+
+    baked_color = bpy.data.images.new('texture_0', width=2048, height=2048, alpha=True)
+    baked_color.colorspace_settings.name = 'sRGB'
+    baked_norm = bpy.data.images.new('normal', width=512, height=512, alpha=True)
+    baked_norm.colorspace_settings.name = 'Non-Color'
+    baked_mr = bpy.data.images.new('texture_0_metallic_roughness', width=512, height=512, alpha=True)
+    baked_mr.colorspace_settings.name = 'Non-Color'
+
+    # Bake into an isolated unconnected material so Cycles never warns of circular dependencies.
+    tmp_mat = bpy.data.materials.new('Bear_Tmp_Bake')
+    tmp_mat.use_nodes = True
+    tmp_tex = tmp_mat.node_tree.nodes.new('ShaderNodeTexImage')
+    tmp_mat.node_tree.nodes.active = tmp_tex
+    target_mesh.data.materials.clear()
+    target_mesh.data.materials.append(tmp_mat)
+
+    scene = bpy.context.scene
+    prev_engine = scene.render.engine
+    prev_samples = scene.cycles.samples
+    prev_denoise = scene.cycles.use_denoising
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.use_denoising = False
+    scene.render.bake.use_selected_to_active = True
+    # Armature scale is 0.01 (mesh coordinates in cm), so 0.5..1.5 equals 5..15 mm in world space.
+    scene.render.bake.cage_extrusion = 0.5
+    scene.render.bake.max_ray_distance = 1.5
+    scene.render.bake.margin_type = 'ADJACENT_FACES'
+    scene.render.bake.use_clear = True
+
+    snodes = src_mat.node_tree.nodes
+    slinks = src_mat.node_tree.links
+    sout = next(n for n in snodes if n.type == 'OUTPUT_MATERIAL')
+    sbsdf = next(n for n in snodes if n.type == 'BSDF_PRINCIPLED')
+    emit = snodes.new('ShaderNodeEmission')
+    src_col_node = next(n for n in snodes if n.type == 'TEX_IMAGE' and n.image == src_color_img)
+    src_mr_node = next(n for n in snodes if n.type == 'TEX_IMAGE' and n.image == src_mr_img)
+
+    cov_2048 = _rasterize_uv_coverage(target_mesh, 2048, 2048)
+    cov_512 = _rasterize_uv_coverage(target_mesh, 512, 512)
+
+    try:
+        bpy.ops.object.select_all(action='DESELECT')
+        source_mesh.select_set(True)
+        target_mesh.select_set(True)
+        bpy.context.view_layer.objects.active = target_mesh
+
+        # 1. Albedo (unlit sRGB emit transfer -> crisp exact colors; margin <= island_margin prevents cross-island bleed)
+        scene.cycles.samples = 1
+        tmp_tex.image = baked_color
+        slinks.new(src_col_node.outputs['Color'], emit.inputs['Color'])
+        slinks.new(emit.outputs['Emission'], sout.inputs['Surface'])
+        scene.render.bake.margin = 4
+        bpy.ops.object.bake(type='EMIT')
+        _inpaint_unhit_texels(baked_color, covered_mask=cov_2048, fallback_rgb=(0.55, 0.37, 0.22), pad_passes=18)
+
+        # 2. Metallic / Roughness packed RGB (G=Roughness, B=Metallic)
+        scene.cycles.samples = 1
+        tmp_tex.image = baked_mr
+        slinks.new(src_mr_node.outputs['Color'], emit.inputs['Color'])
+        scene.render.bake.margin = 2
+        bpy.ops.object.bake(type='EMIT')
+        _inpaint_unhit_texels(baked_mr, covered_mask=cov_512, fallback_rgb=(0.0, 0.78, 0.0), pad_passes=10)
+
+        # 3. Tangent-space Normal map re-baked into new UV tangent frame
+        scene.cycles.samples = 2
+        tmp_tex.image = baked_norm
+        slinks.new(sbsdf.outputs['BSDF'], sout.inputs['Surface'])
+        scene.render.bake.margin = 2
+        bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT')
+        _inpaint_unhit_texels(baked_norm, covered_mask=cov_512, fallback_rgb=(0.5, 0.5, 1.0), pad_passes=10)
+    finally:
+        scene.render.engine = prev_engine
+        scene.cycles.samples = prev_samples
+        scene.cycles.use_denoising = prev_denoise
+
+    bake_mat = bpy.data.materials.new('Bear_Baked_Mat')
+    bake_mat.use_nodes = True
+    bnodes = bake_mat.node_tree.nodes
+    blinks = bake_mat.node_tree.links
+    bnodes.clear()
+    b_out = bnodes.new('ShaderNodeOutputMaterial')
+    b_bsdf = bnodes.new('ShaderNodeBsdfPrincipled')
+    blinks.new(b_bsdf.outputs['BSDF'], b_out.inputs['Surface'])
+
+    t_col = bnodes.new('ShaderNodeTexImage')
+    t_col.image = baked_color
+    t_mr = bnodes.new('ShaderNodeTexImage')
+    t_mr.image = baked_mr
+    sep = bnodes.new('ShaderNodeSeparateColor')
+    t_norm = bnodes.new('ShaderNodeTexImage')
+    t_norm.image = baked_norm
+    nmap = bnodes.new('ShaderNodeNormalMap')
+
+    blinks.new(t_col.outputs['Color'], b_bsdf.inputs['Base Color'])
+    blinks.new(t_mr.outputs['Color'], sep.inputs['Color'])
+    blinks.new(sep.outputs['Green'], b_bsdf.inputs['Roughness'])
+    blinks.new(sep.outputs['Blue'], b_bsdf.inputs['Metallic'])
+    blinks.new(t_norm.outputs['Color'], nmap.inputs['Color'])
+    blinks.new(nmap.outputs['Normal'], b_bsdf.inputs['Normal'])
+
+    target_mesh.data.materials.clear()
+    target_mesh.data.materials.append(bake_mat)
+    bpy.data.materials.remove(tmp_mat, do_unlink=True)
+
+    return {
+        'uv_islands_margin': island_margin,
+        'baked_images': [baked_color.name, baked_norm.name, baked_mr.name],
     }
 
 

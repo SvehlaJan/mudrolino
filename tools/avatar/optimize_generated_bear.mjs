@@ -39,9 +39,9 @@ const version = JSON.parse(fs.readFileSync('node_modules/@gltf-transform/cli/pac
 const steps = [];
 let previous = input;
 for (const [name, command, options] of [
-  ['resized.glb', 'resize', ['--width', '1024', '--height', '1024']],
+  ['resized.glb', 'resize', ['--width', '768', '--height', '768']],
   ['resized-normal.glb', 'resize', ['--width', '256', '--height', '256', '--pattern', '*normal*']],
-  ['resized-mr.glb', 'resize', ['--width', '256', '--height', '256', '--pattern', '*metallic*']],
+  ['resized-mr.glb', 'resize', ['--width', '128', '--height', '128', '--pattern', '*metallic*']],
   ['webp.glb', 'webp', ['--quality', '68', '--effort', '80']],
 ]) {
   const output = path.join(directory, name);
@@ -85,6 +85,37 @@ for (const anim of doc.getRoot().listAnimations()) {
     }
   }
 }
+
+// Deduplicate identical float32 animation input timestamp accessors across samplers
+// while preserving full float32 rotation & Hips.position precision (<= 30 um parity).
+const inputAccessorByHash = new Map();
+let deduplicatedTimeAccessors = 0;
+
+for (const anim of doc.getRoot().listAnimations()) {
+  for (const channel of anim.listChannels()) {
+    const sampler = channel.getSampler();
+    if (!sampler) continue;
+
+    const inputAcc = sampler.getInput();
+    if (inputAcc) {
+      const arr = inputAcc.getArray();
+      if (arr) {
+        const key = `${inputAcc.getComponentType()}:${arr.length}:${crypto
+          .createHash('sha256')
+          .update(Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength))
+          .digest('hex')}`;
+        const shared = inputAccessorByHash.get(key);
+        if (shared && shared !== inputAcc) {
+          sampler.setInput(shared);
+          deduplicatedTimeAccessors++;
+        } else if (!shared) {
+          inputAccessorByHash.set(key, inputAcc);
+        }
+      }
+    }
+  }
+}
+
 await doc.transform(prune());
 const prunedOutput = path.join(directory, 'pruned.glb');
 await io.write(prunedOutput, doc);
@@ -95,6 +126,7 @@ steps.push({
   prunedChannels,
   keptChannels,
   prunedSamplers,
+  deduplicatedTimeAccessors,
   sha256: hash(fs.readFileSync(prunedOutput)),
 });
 previous = prunedOutput;
@@ -106,7 +138,40 @@ for (const [name, command, options] of [
 ]) {
   const output = path.join(directory, name);
   execFileSync(process.execPath, [cli, command, previous, output, ...options], { stdio: 'inherit' });
-  steps.push({ command, input: previous, output, options, sha256: hash(fs.readFileSync(output)) });
+  const stepEntry = { command, input: previous, output, options, sha256: hash(fs.readFileSync(output)) };
+  if (name === 'tangents.glb') {
+    const tDoc = await io.read(output);
+    let sanitizedTangents = 0;
+    const t = [0, 0, 0, 1];
+    const n = [0, 1, 0];
+    for (const mesh of tDoc.getRoot().listMeshes()) {
+      for (const prim of mesh.listPrimitives()) {
+        const tangentAcc = prim.getAttribute('TANGENT');
+        const normalAcc = prim.getAttribute('NORMAL');
+        if (!tangentAcc || !normalAcc) continue;
+        for (let i = 0; i < tangentAcc.getCount(); i++) {
+          tangentAcc.getElement(i, t);
+          const len = Math.hypot(t[0], t[1], t[2]);
+          if (!Number.isFinite(len) || len < 0.5) {
+            normalAcc.getElement(i, n);
+            const ref = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+            const tx = n[1] * ref[2] - n[2] * ref[1];
+            const ty = n[2] * ref[0] - n[0] * ref[2];
+            const tz = n[0] * ref[1] - n[1] * ref[0];
+            const tLen = Math.hypot(tx, ty, tz) || 1;
+            tangentAcc.setElement(i, [tx / tLen, ty / tLen, tz / tLen, 1]);
+            sanitizedTangents++;
+          }
+        }
+      }
+    }
+    if (sanitizedTangents > 0) {
+      await io.write(output, tDoc);
+      stepEntry.sha256 = hash(fs.readFileSync(output));
+    }
+    stepEntry.sanitizedTangents = sanitizedTangents;
+  }
+  steps.push(stepEntry);
   previous = output;
 }
 // Explicitly declare packed NORMAL/TANGENT formats. Partial quantization with

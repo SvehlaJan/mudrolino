@@ -9,7 +9,7 @@ import { analyzeBearGlbQuality } from './audit_bear_animation_quality.mjs';
 const { values } = parseArgs({
   options: {
     base: { type: 'string', default: 'http://127.0.0.1:3003' },
-    model: { type: 'string', default: 'assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v9/web-v1/model.glb' },
+    model: { type: 'string', default: 'assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/model.glb' },
     'output-dir': { type: 'string', default: 'artifacts/verification/bear-companion/contact-sheets' },
     clips: { type: 'string', default: 'all' },
     views: { type: 'string', default: 'three-quarter' },

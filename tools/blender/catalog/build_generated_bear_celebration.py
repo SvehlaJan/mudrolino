@@ -16,6 +16,7 @@ from bear_companion_common import (
     digest,
     export_model,
     material,
+    reunwrap_and_bake_from_source,
     rotate_local,
     rotate_world,
     write_json,
@@ -91,6 +92,119 @@ def _replace_packed_image(mat, old_img, new_arr):
     return new_img
 
 
+def _rasterize_forehead_masks(mesh, arm, w, h, brow_min_y=43.8, clean_min_y=42.2):
+    to_head = (arm.matrix_world @ arm.data.bones['Head'].matrix_local).inverted() @ mesh.matrix_world
+    mesh.data.calc_loop_triangles()
+    uv_layer = mesh.data.uv_layers.active.data
+    brow_zone = np.zeros((h, w), dtype=bool)
+    clean_forehead = np.zeros((h, w), dtype=bool)
+    for tri in mesh.data.loop_triangles:
+        pts = [to_head @ mesh.data.vertices[mesh.data.loops[li].vertex_index].co for li in tri.loops]
+        if (
+            max(p.z for p in pts) < 23.5
+            or max(p.y for p in pts) < min(brow_min_y, clean_min_y) - 0.5
+            or min(p.y for p in pts) > 64.5
+            or min(abs(p.x) for p in pts) > 35.0
+        ):
+            continue
+        uvs = [uv_layer[li].uv for li in tri.loops]
+        u0, v0 = uvs[0].x, uvs[0].y
+        pxs = [(uv.x - round(uv.x - u0)) * w for uv in uvs]
+        pys = [(uv.y - round(uv.y - v0)) * h for uv in uvs]
+        x0 = max(0, int(math.floor(min(pxs))) - 1)
+        x1 = min(w - 1, int(math.ceil(max(pxs))) + 1)
+        y0 = max(0, int(math.floor(min(pys))) - 1)
+        y1 = min(h - 1, int(math.ceil(max(pys))) + 1)
+        denom = (pys[1] - pys[2]) * (pxs[0] - pxs[2]) + (pxs[2] - pxs[1]) * (pys[0] - pys[2])
+        if x1 < x0 or y1 < y0 or abs(denom) < 1e-6:
+            continue
+        gy, gx = np.mgrid[y0 : y1 + 1, x0 : x1 + 1]
+        w0 = ((pys[1] - pys[2]) * (gx + 0.5 - pxs[2]) + (pxs[2] - pxs[1]) * (gy + 0.5 - pys[2])) / denom
+        w1 = ((pys[2] - pys[0]) * (gx + 0.5 - pxs[2]) + (pxs[0] - pxs[2]) * (gy + 0.5 - pys[2])) / denom
+        w2 = 1.0 - w0 - w1
+        inside = (w0 >= -0.08) & (w1 >= -0.08) & (w2 >= -0.08)
+        hx = w0 * pts[0].x + w1 * pts[1].x + w2 * pts[2].x
+        hy = w0 * pts[0].y + w1 * pts[1].y + w2 * pts[2].y
+        hz = w0 * pts[0].z + w1 * pts[1].z + w2 * pts[2].z
+        brow_zone[y0 : y1 + 1, x0 : x1 + 1] |= (
+            inside & (np.abs(hx) >= 7.8) & (np.abs(hx) <= 32.0) & (hy >= brow_min_y) & (hy <= 61.5) & (hz >= 24.0)
+        )
+        clean_forehead[y0 : y1 + 1, x0 : x1 + 1] |= (
+            inside & (np.abs(hx) >= 4.5) & (np.abs(hx) <= 34.5) & (hy >= clean_min_y) & (hy <= 64.0) & (hz >= 23.0)
+        )
+    return brow_zone, clean_forehead
+
+
+def _inpaint_forehead_region(
+    mat, img_color, img_norm, img_mr, mask, clean_forehead, med_rgb, smooth_passes=55, norm_dilate=5
+):
+    w, h = img_color.size
+    carr = np.array(img_color.pixels[:], dtype=np.float32).reshape((h, w, 4))
+    out_rgb = carr[:, :, :3].copy()
+    out_rgb[mask] = med_rgb
+    for _ in range(smooth_passes):
+        nb_sum = np.zeros_like(out_rgb)
+        nb_cnt = np.zeros((h, w, 1), dtype=np.float32)
+        for dy, dx in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]:
+            ys_dst = slice(max(0, dy), h + min(0, dy))
+            ys_src = slice(max(0, -dy), h - max(0, dy))
+            xs_dst = slice(max(0, dx), w + min(0, dx))
+            xs_src = slice(max(0, -dx), w - max(0, dx))
+            w_n = clean_forehead[ys_src, xs_src].astype(np.float32)[..., None]
+            nb_sum[ys_dst, xs_dst] += out_rgb[ys_src, xs_src] * w_n
+            nb_cnt[ys_dst, xs_dst] += w_n
+        upd = mask & (nb_cnt[:, :, 0] > 0)
+        out_rgb[upd] = nb_sum[upd] / nb_cnt[upd]
+    carr[:, :, :3] = out_rgb
+    _replace_packed_image(mat, img_color, carr)
+
+    norm_mask = mask.copy()
+    for _ in range(norm_dilate):
+        dil = norm_mask.copy()
+        dil[1:, :] |= norm_mask[:-1, :]
+        dil[:-1, :] |= norm_mask[1:, :]
+        dil[:, 1:] |= norm_mask[:, :-1]
+        dil[:, :-1] |= norm_mask[:, 1:]
+        norm_mask = dil & clean_forehead
+
+    if img_norm is not None:
+        nw, nh = img_norm.size
+        narr = np.array(img_norm.pixels[:], dtype=np.float32).reshape((nh, nw, 4))
+        n_weight = np.where(norm_mask, 1.0, 0.0).astype(np.float32)
+        if (nw, nh) != (w, h):
+            # Downsample via max-block when normal map is smaller than albedo (e.g. 512 vs 2048)
+            by = max(1, h // nh)
+            bx = max(1, w // nw)
+            if h >= nh and w >= nw and (h % nh == 0) and (w % nw == 0):
+                n_weight = n_weight.reshape((nh, by, nw, bx)).max(axis=(1, 3))
+            else:
+                sy = max(1, nh // h)
+                sx = max(1, nw // w)
+                n_weight = np.repeat(np.repeat(n_weight, sy, axis=0), sx, axis=1)[:nh, :nw]
+        inner = n_weight.copy()
+        for _ in range(min(4, max(1, norm_dilate))):
+            er = inner.copy()
+            er[1:, :] = np.minimum(er[1:, :], inner[:-1, :])
+            er[:-1, :] = np.minimum(er[:-1, :], inner[1:, :])
+            er[:, 1:] = np.minimum(er[:, 1:], inner[:, :-1])
+            er[:, :-1] = np.minimum(er[:, :-1], inner[:, 1:])
+            inner = er
+        feather = np.clip(0.5 * n_weight + 0.5 * inner, 0.0, 1.0)[..., None]
+        narr[:, :, :3] = (1.0 - feather) * narr[:, :, :3] + feather * np.array([0.5, 0.5, 1.0], dtype=np.float32)
+        _replace_packed_image(mat, img_norm, narr)
+
+    if img_mr is not None:
+        mr_w, mr_h = img_mr.size
+        marr = np.array(img_mr.pixels[:], dtype=np.float32).reshape((mr_h, mr_w, 4))
+        sy = max(1, mr_h // h)
+        sx = max(1, mr_w // w)
+        mr_mask = np.repeat(np.repeat(norm_mask, sy, axis=0), sx, axis=1)[:mr_h, :mr_w]
+        mr_clean = np.repeat(np.repeat(clean_forehead & (~norm_mask), sy, axis=0), sx, axis=1)[:mr_h, :mr_w]
+        if mr_clean.any() and mr_mask.any():
+            marr[mr_mask, :3] = np.median(marr[mr_clean, :3], axis=0)
+            _replace_packed_image(mat, img_mr, marr)
+
+
 def clean_sculpted_eyebrows(mesh, arm):
     """Flatten Meshy's sculpted eyebrow ridges with a per-side quadric surface and inpaint texture maps."""
     to_head = (arm.matrix_world @ arm.data.bones['Head'].matrix_local).inverted() @ mesh.matrix_world
@@ -151,49 +265,12 @@ def clean_sculpted_eyebrows(mesh, arm):
 
     w, h = img_color.size
     carr = np.array(img_color.pixels[:], dtype=np.float32).reshape((h, w, 4))
-
-    mesh.data.calc_loop_triangles()
-    uv_layer = mesh.data.uv_layers.active.data
-    brow_zone = np.zeros((h, w), dtype=bool)
-    clean_forehead = np.zeros((h, w), dtype=bool)
-    for tri in mesh.data.loop_triangles:
-        pts = [to_head @ mesh.data.vertices[mesh.data.loops[li].vertex_index].co for li in tri.loops]
-        if (
-            max(p.z for p in pts) < 23.5
-            or max(p.y for p in pts) < 41.8
-            or min(p.y for p in pts) > 62.5
-            or min(abs(p.x) for p in pts) > 33.0
-        ):
-            continue
-        uvs = [uv_layer[li].uv for li in tri.loops]
-        u0, v0 = uvs[0].x, uvs[0].y
-        pxs = [(uv.x - round(uv.x - u0)) * w for uv in uvs]
-        pys = [(uv.y - round(uv.y - v0)) * h for uv in uvs]
-        x0 = max(0, int(math.floor(min(pxs))) - 1)
-        x1 = min(w - 1, int(math.ceil(max(pxs))) + 1)
-        y0 = max(0, int(math.floor(min(pys))) - 1)
-        y1 = min(h - 1, int(math.ceil(max(pys))) + 1)
-        denom = (pys[1] - pys[2]) * (pxs[0] - pxs[2]) + (pxs[2] - pxs[1]) * (pys[0] - pys[2])
-        if x1 < x0 or y1 < y0 or abs(denom) < 1e-6:
-            continue
-        gy, gx = np.mgrid[y0 : y1 + 1, x0 : x1 + 1]
-        w0 = ((pys[1] - pys[2]) * (gx + 0.5 - pxs[2]) + (pxs[2] - pxs[1]) * (gy + 0.5 - pys[2])) / denom
-        w1 = ((pys[2] - pys[0]) * (gx + 0.5 - pxs[2]) + (pxs[0] - pxs[2]) * (gy + 0.5 - pys[2])) / denom
-        w2 = 1.0 - w0 - w1
-        inside = (w0 >= -0.02) & (w1 >= -0.02) & (w2 >= -0.02)
-        hx = w0 * pts[0].x + w1 * pts[1].x + w2 * pts[2].x
-        hy = w0 * pts[0].y + w1 * pts[1].y + w2 * pts[2].y
-        hz = w0 * pts[0].z + w1 * pts[1].z + w2 * pts[2].z
-        brow_zone[y0 : y1 + 1, x0 : x1 + 1] |= (
-            inside & (np.abs(hx) >= 7.8) & (np.abs(hx) <= 32.0) & (hy >= 43.8) & (hy <= 60.8) & (hz >= 24.0)
-        )
-        clean_forehead[y0 : y1 + 1, x0 : x1 + 1] |= (
-            inside & (np.abs(hx) >= 5.0) & (np.abs(hx) <= 33.8) & (hy >= 41.8) & (hy <= 63.0) & (hz >= 23.0)
-        )
-
+    brow_zone, clean_forehead = _rasterize_forehead_masks(mesh, arm, w, h)
     lum = 0.2126 * carr[:, :, 0] + 0.7152 * carr[:, :, 1] + 0.0722 * carr[:, :, 2]
-    mask = brow_zone & (lum < 0.514)
-    for _ in range(13):
+    blue_spill = clean_forehead & (carr[:, :, 2] > carr[:, :, 0] + 0.02)
+    dark_speck = clean_forehead & (lum < 0.46)
+    mask = (brow_zone & (lum < 0.545)) | blue_spill | dark_speck
+    for _ in range(16):
         dil = mask.copy()
         dil[1:, :] |= mask[:-1, :]
         dil[:-1, :] |= mask[1:, :]
@@ -201,66 +278,68 @@ def clean_sculpted_eyebrows(mesh, arm):
         dil[:, :-1] |= mask[:, 1:]
         mask = dil & clean_forehead
 
-    valid_ref = clean_forehead & (~mask) & (lum >= 0.495)
+    valid_ref = clean_forehead & (~mask) & (lum >= 0.46)
+    if not valid_ref.any():
+        valid_ref = clean_forehead & (~mask)
     med_rgb = np.median(carr[valid_ref, :3], axis=0)
-    out_rgb = carr[:, :, :3].copy()
-    out_rgb[mask] = med_rgb
-    for _ in range(55):
-        nb_sum = np.zeros_like(out_rgb)
-        nb_cnt = np.zeros((h, w, 1), dtype=np.float32)
-        for dy, dx in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]:
-            ys_dst = slice(max(0, dy), h + min(0, dy))
-            ys_src = slice(max(0, -dy), h - max(0, dy))
-            xs_dst = slice(max(0, dx), w + min(0, dx))
-            xs_src = slice(max(0, -dx), w - max(0, dx))
-            w_n = clean_forehead[ys_src, xs_src].astype(np.float32)[..., None]
-            nb_sum[ys_dst, xs_dst] += out_rgb[ys_src, xs_src] * w_n
-            nb_cnt[ys_dst, xs_dst] += w_n
-        upd = mask & (nb_cnt[:, :, 0] > 0)
-        out_rgb[upd] = nb_sum[upd] / nb_cnt[upd]
-    carr[:, :, :3] = out_rgb
-    _replace_packed_image(mat, img_color, carr)
-
-    # Normal map -> flatten a slightly wider halo so no residual ridge bevel casts shadow
-    norm_mask = mask.copy()
-    for _ in range(4):
-        dil = norm_mask.copy()
-        dil[1:, :] |= norm_mask[:-1, :]
-        dil[:-1, :] |= norm_mask[1:, :]
-        dil[:, 1:] |= norm_mask[:, :-1]
-        dil[:, :-1] |= norm_mask[:, 1:]
-        norm_mask = dil & clean_forehead
-
-    nw, nh = img_norm.size
-    narr = np.array(img_norm.pixels[:], dtype=np.float32).reshape((nh, nw, 4))
-    n_weight = np.where(norm_mask, 1.0, 0.0).astype(np.float32)
-    if (nw, nh) != (w, h):
-        sy = max(1, nh // h)
-        sx = max(1, nw // w)
-        n_weight = np.repeat(np.repeat(n_weight, sy, axis=0), sx, axis=1)[:nh, :nw]
-    inner = n_weight.copy()
-    for _ in range(3):
-        er = inner.copy()
-        er[1:, :] = np.minimum(er[1:, :], inner[:-1, :])
-        er[:-1, :] = np.minimum(er[:-1, :], inner[1:, :])
-        er[:, 1:] = np.minimum(er[:, 1:], inner[:, :-1])
-        er[:, :-1] = np.minimum(er[:, :-1], inner[:, 1:])
-        inner = er
-    feather = np.clip(0.5 * n_weight + 0.5 * inner, 0.0, 1.0)[..., None]
-    narr[:, :, :3] = (1.0 - feather) * narr[:, :, :3] + feather * np.array([0.5, 0.5, 1.0], dtype=np.float32)
-    _replace_packed_image(mat, img_norm, narr)
-
-    mr_w, mr_h = img_mr.size
-    marr = np.array(img_mr.pixels[:], dtype=np.float32).reshape((mr_h, mr_w, 4))
-    sy = max(1, mr_h // h)
-    sx = max(1, mr_w // w)
-    mr_mask = np.repeat(np.repeat(norm_mask, sy, axis=0), sx, axis=1)[:mr_h, :mr_w]
-    mr_clean = np.repeat(np.repeat(clean_forehead & (~norm_mask), sy, axis=0), sx, axis=1)[:mr_h, :mr_w]
-    mr_med = np.median(marr[mr_clean, :3], axis=0)
-    marr[mr_mask, :3] = mr_med
-    _replace_packed_image(mat, img_mr, marr)
-
+    _inpaint_forehead_region(mat, img_color, img_norm, img_mr, mask, clean_forehead, med_rgb, smooth_passes=55, norm_dilate=5)
     return {'vertices': vert_stats, 'cleaned_texels': int(mask.sum())}
+
+
+def clean_baked_forehead(mesh, arm):
+    """Eliminate any residual post-bake ray/seam outlier texels on forehead albedo and normal maps."""
+    mat = mesh.data.materials[0]
+    tex_imgs = [node.image for node in mat.node_tree.nodes if node.type == 'TEX_IMAGE' and node.image]
+    img_color = next(
+        im for im in tex_imgs if 'normal' not in im.name.lower() and 'metallic' not in im.name.lower()
+    )
+    img_norm = next(im for im in tex_imgs if 'normal' in im.name.lower())
+    w, h = img_color.size
+    carr = np.array(img_color.pixels[:], dtype=np.float32).reshape((h, w, 4))
+    _, clean_forehead = _rasterize_forehead_masks(mesh, arm, w, h, brow_min_y=45.0, clean_min_y=44.5)
+    lum = 0.2126 * carr[:, :, 0] + 0.7152 * carr[:, :, 1] + 0.0722 * carr[:, :, 2]
+    blue_ratio_high = carr[:, :, 2] > carr[:, :, 0] * 0.36
+    mask = clean_forehead & ((lum < 0.47) | blue_ratio_high | (carr[:, :, 0] < 0.72) | (carr[:, :, 1] < 0.43))
+    cleaned_color = 0
+    if int(mask.sum()) > 0:
+        for _ in range(3):
+            dil = mask.copy()
+            dil[1:, :] |= mask[:-1, :]
+            dil[:-1, :] |= mask[1:, :]
+            dil[:, 1:] |= mask[:, :-1]
+            dil[:, :-1] |= mask[:, 1:]
+            mask = dil & clean_forehead
+        valid_ref = clean_forehead & (~mask)
+        med_rgb = np.median(carr[valid_ref, :3], axis=0)
+        _inpaint_forehead_region(mat, img_color, img_norm, None, mask, clean_forehead, med_rgb, smooth_passes=30, norm_dilate=3)
+        cleaned_color = int(mask.sum())
+        img_norm = next(
+            node.image for node in mat.node_tree.nodes
+            if node.type == 'TEX_IMAGE' and node.image and 'normal' in node.image.name.lower()
+        )
+
+    # Also flatten any tangent-space normal pinholes across the entire clean forehead
+    nw, nh = img_norm.size
+    _, norm_forehead = _rasterize_forehead_masks(mesh, arm, nw, nh, brow_min_y=45.5, clean_min_y=45.0)
+    narr = np.array(img_norm.pixels[:], dtype=np.float32).reshape((nh, nw, 4))
+    norm_bad = norm_forehead & (
+        (narr[:, :, 2] < 0.90)
+        | (np.abs(narr[:, :, 0] - 0.5) > 0.16)
+        | (np.abs(narr[:, :, 1] - 0.5) > 0.16)
+    )
+    cleaned_norm = int(norm_bad.sum())
+    if cleaned_norm > 0:
+        nmask = norm_bad.copy()
+        for _ in range(2):
+            dil = nmask.copy()
+            dil[1:, :] |= nmask[:-1, :]
+            dil[:-1, :] |= nmask[1:, :]
+            dil[:, 1:] |= nmask[:, :-1]
+            dil[:, :-1] |= nmask[:, 1:]
+            nmask = dil & norm_forehead
+        narr[nmask, :3] = np.array([0.5, 0.5, 1.0], dtype=np.float32)
+        _replace_packed_image(mat, img_norm, narr)
+    return cleaned_color + cleaned_norm
 
 
 def reset_pose(arm):
@@ -821,14 +900,14 @@ def pose_think(arm, mesh, phase, design):
     )
 
     rotate_world(arm, 'RightShoulder', (0, 1, 0), 4.0 * w_think + 12.0 * w_aha)
-    rotate_world(arm, 'RightShoulder', (0, 0, 1), 24.0 * w_think + 4.0 * w_aha)
+    rotate_world(arm, 'RightShoulder', (0, 0, 1), 20.0 * w_think + 4.0 * w_aha)
 
-    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest_r + (-relaxed_arm + 26.0) * w_think + (-relaxed_arm + 68.0 + 3.0 * aha_nod) * w_aha)
-    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest_r + 54.0 * w_think + 6.0 * w_aha)
+    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest_r + (-relaxed_arm + 20.0) * w_think + (-relaxed_arm + 68.0 + 3.0 * aha_nod) * w_aha)
+    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest_r + 50.0 * w_think + 6.0 * w_aha)
     rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest_r - 18.0 * w_think - 12.0 * w_aha)
 
     rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_r + (-30.0 - 6.0 * tap) * w_think + (-34.0 - 4.0 * aha_nod) * w_aha)
-    rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest_r + (50.0 + 6.0 * tap) * w_think - 4.0 * w_aha)
+    rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest_r + (44.0 + 6.0 * tap) * w_think - 4.0 * w_aha)
     rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_r - 6.0 * w_think + 26.0 * w_aha)
 
     rotate_world(arm, 'RightHand', (0, 1, 0), (6.0 + 9.0 * tap) * w_think + 16.0 * w_aha)
@@ -839,9 +918,9 @@ def pose_think(arm, mesh, phase, design):
 
 def pose_listen(arm, mesh, phase, design):
     reset_pose(arm)
-    env = plateau_envelope(phase, ramp=0.19)
-    limb_p = phase_lag(phase, 0.05)
-    limb_env = plateau_envelope(limb_p, ramp=0.19)
+    env = plateau_envelope(phase, ramp=0.25)
+    limb_p = phase_lag(phase, 0.03)
+    limb_env = plateau_envelope(limb_p, ramp=0.28)
     rest_r = 1.0 - limb_env
 
     nod = window_bell(limb_p, 0.16, 0.84, ramp=0.20) * (math.sin(3 * math.pi * ((limb_p - 0.16) / 0.68)) ** 2) if 0.16 <= limb_p <= 0.84 else 0.0
@@ -874,20 +953,20 @@ def pose_listen(arm, mesh, phase, design):
         forearm_drop_offset=-2.5 * env,
     )
 
-    rotate_world(arm, 'RightShoulder', (0, 1, 0), 9.0 * limb_env)
-    rotate_world(arm, 'RightShoulder', (0, 0, 1), 16.0 * limb_env)
+    rotate_world(arm, 'RightShoulder', (0, 1, 0), 14.0 * limb_env)
+    rotate_world(arm, 'RightShoulder', (0, 0, 1), 22.0 * limb_env)
 
-    # Bring elbow closer in front (~28 deg Z, -32 deg X) so forearm cups near ear naturally without sticking out
-    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest_r + (-relaxed_arm + 30.0) * limb_env - 3.0 * nod)
-    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest_r + 28.0 * limb_env + 3.0 * nod)
-    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest_r - 32.0 * limb_env)
+    # Lift elbow and bend forearm up so right palm cups cleanly near the right ear without hitting ear/face
+    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest_r + (-relaxed_arm + 68.0) * limb_env - 3.0 * nod)
+    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest_r + 26.0 * limb_env + 3.0 * nod)
+    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest_r - 38.0 * limb_env)
 
-    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_r + (-relaxed_forearm - 42.0) * limb_env + 4.5 * nod)
-    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_r + 14.0 * limb_env - 2.5 * nod)
-    rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest_r + 18.0 * limb_env)
+    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_r + (-relaxed_forearm - 64.0) * limb_env + 4.5 * nod)
+    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_r + 12.0 * limb_env - 2.5 * nod)
+    rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest_r + 14.0 * limb_env)
 
     rotate_world(arm, 'RightHand', (1, 0, 0), -10.0 * limb_env)
-    rotate_world(arm, 'RightHand', (0, 1, 0), 12.0 * limb_env)
+    rotate_world(arm, 'RightHand', (0, 1, 0), 14.0 * limb_env)
     return apply_floor_and_hop(arm, mesh, 0.0)
 
 
@@ -941,31 +1020,31 @@ def pose_shrug(arm, mesh, phase, design):
     relaxed_forearm = design.get('relaxedForearmDegrees', 12)
     relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
 
-    # Raised shoulders, elbows tucked close to ribs, warm upturned open palms forward
+    # High raised shoulders, wide open splayed arms & upturned open palms for an unmistakable shrug
     apply_natural_stance(arm, design, weight=1.0)
-    add_grounded_bounce(arm, 0.60 * env + 0.40 * shrug_pulse, -0.7 * env)
+    add_grounded_bounce(arm, 0.70 * env + 0.55 * shrug_pulse, -0.8 * env)
 
-    rotate_world(arm, 'Spine02', (1, 0, 0), -3.0 * env)
-    rotate_world(arm, 'Spine02', (0, 1, 0), -2.5 * env)
-    rotate_world(arm, 'Head', (0, 1, 0), 4.5 * env + 2.0 * shrug_pulse)
-    rotate_world(arm, 'Head', (1, 0, 0), -2.5 * env)
+    rotate_world(arm, 'Spine02', (1, 0, 0), -4.0 * env)
+    rotate_world(arm, 'Spine02', (0, 1, 0), -3.5 * env)
+    rotate_world(arm, 'Head', (0, 1, 0), 8.0 * env + 2.0 * shrug_pulse)
+    rotate_world(arm, 'Head', (1, 0, 0), -3.0 * env)
     rotate_world(arm, 'Head', (0, 0, 1), -5.0 * env)
 
     for side, sign in [('Left', 1), ('Right', -1)]:
-        rotate_world(arm, f'{side}Shoulder', (0, 1, 0), -sign * (6.0 * limb_env + 3.0 * shrug_pulse))
-        rotate_world(arm, f'{side}Shoulder', (0, 0, 1), -sign * 4.0 * limb_env)
+        rotate_world(arm, f'{side}Shoulder', (0, 1, 0), -sign * (7.0 * limb_env + 3.0 * shrug_pulse))
+        rotate_world(arm, f'{side}Shoulder', (0, 0, 1), -sign * 2.0 * limb_env)
 
-        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm - 3.5 * limb_env - 1.5 * shrug_pulse))
+        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm - 10.0 * limb_env - 2.0 * shrug_pulse))
         rotate_world(arm, f'{side}Arm', (1, 0, 0), -4.0 * rest - 14.0 * limb_env)
-        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * rest + 4.0 * limb_env))
+        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * rest) + sign * (14.0 * limb_env + 3.0 * shrug_pulse))
 
-        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 42.0) * limb_env - 8.0 * shrug_pulse)
-        rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest + 2.0 * limb_env))
-        rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * (4.0 * rest) + sign * (10.0 * limb_env + 4.0 * shrug_pulse))
-        rotate_local(arm, f'{side}ForeArm', (0, 1, 0), -sign * 24.0 * limb_env)
+        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 48.0) * limb_env - 8.0 * shrug_pulse)
+        rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest + 4.0 * limb_env))
+        rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * (4.0 * rest) + sign * (22.0 * limb_env + 6.0 * shrug_pulse))
+        rotate_local(arm, f'{side}ForeArm', (0, 1, 0), -sign * 28.0 * limb_env)
 
-        rotate_world(arm, f'{side}Hand', (1, 0, 0), -10.0 * limb_env - 5.0 * shrug_pulse)
-        rotate_world(arm, f'{side}Hand', (0, 1, 0), -sign * 10.0 * limb_env)
+        rotate_world(arm, f'{side}Hand', (1, 0, 0), -12.0 * limb_env - 5.0 * shrug_pulse)
+        rotate_world(arm, f'{side}Hand', (0, 1, 0), -sign * 14.0 * limb_env)
 
     return apply_floor_and_hop(arm, mesh, 0.0)
 
@@ -988,23 +1067,23 @@ def pose_flex(arm, mesh, phase, design):
     rotate_world(arm, 'Head', (1, 0, 0), -2.0 * env + 7.0 * pulse)
 
     for side, sign in [('Left', 1), ('Right', -1)]:
-        # Heroic wide planted stance blending from natural relaxed stance
         rotate_world(arm, f'{side}UpLeg', (0, 0, 1), -sign * (1.4 * rest_legs + 4.0 * env))
         rotate_world(arm, f'{side}UpLeg', (0, 1, 0), -sign * 11.0 * env)
         rotate_world(arm, f'{side}UpLeg', (1, 0, 0), -4.0 * rest_legs - 16.0 * env - 3.0 * pulse)
         rotate_world(arm, f'{side}Leg', (1, 0, 0), 7.0 * rest_legs + 22.0 * env + 4.0 * pulse)
         rotate_world(arm, f'{side}Foot', (1, 0, 0), -3.0 * rest_legs - 6.0 * env - 1.0 * pulse)
 
-        rotate_world(arm, f'{side}Shoulder', (0, 1, 0), -sign * (1.6 * rest_legs + 8.0 * limb_env + 1.5 * pulse))
-        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm - 58.0 * limb_env - 3.5 * pulse))
-        rotate_world(arm, f'{side}Arm', (1, 0, 0), -4.0 * rest)
-        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * rest + 4.0 * limb_env))
-        rotate_local(arm, f'{side}Arm', (0, 1, 0), sign * 62.0 * limb_env)
+        # Heroic double-biceps flex with fists framing the mask ~3 cm clear outside temples
+        rotate_world(arm, f'{side}Shoulder', (0, 1, 0), -sign * (1.6 * rest_legs + 10.0 * limb_env + 1.5 * pulse))
+        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm - 48.0 * limb_env - 3.0 * pulse))
+        rotate_world(arm, f'{side}Arm', (1, 0, 0), -4.0 * rest - 6.0 * limb_env)
+        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * 4.0 * rest + sign * 6.0 * limb_env)
+        rotate_local(arm, f'{side}Arm', (0, 1, 0), sign * 24.0 * limb_env)
 
-        rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest - 46.0 * limb_env - 15.0 * pulse))
-        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm - 12.0 * limb_env)
+        rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest - 46.0 * limb_env - 10.0 * pulse))
+        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm - 20.0 * limb_env)
         rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * 4.0 * rest)
-        rotate_world(arm, f'{side}Hand', (0, 1, 0), -sign * (10.0 * limb_env + 8.0 * pulse))
+        rotate_world(arm, f'{side}Hand', (0, 1, 0), -sign * (14.0 * limb_env + 8.0 * pulse))
 
     return apply_floor_and_hop(arm, mesh, 0.0)
 
@@ -1018,6 +1097,7 @@ def pose_bow(arm, mesh, phase, design):
     limb_p = phase_lag(phase, 0.05)
     sweep_u = max(0.0, min(1.0, (limb_p - 0.14) / 0.72)) if 0.14 <= limb_p <= 0.86 else 0.0
     sweep = math.sin(2 * math.pi * sweep_u) * plateau_envelope(sweep_u, ramp=0.20) * plateau_envelope(limb_p, ramp=0.20)
+    hat_doff = window_bell(limb_p, 0.14, 0.86, ramp=0.24)
     flourish = math.sin(2 * math.pi * limb_p) * plateau_envelope(limb_p, ramp=0.20)
 
     relaxed_arm = design.get('relaxedArmDegrees', 17)
@@ -1031,26 +1111,26 @@ def pose_bow(arm, mesh, phase, design):
     rotate_world(arm, 'Head', (1, 0, 0), 16.0 * bow_env)
     rotate_world(arm, 'Head', (0, 1, 0), 3.0 * flourish)
 
-    # Balanced bow hinge blending smoothly from natural relaxed stance (hips counterbalance slightly earlier)
     for side, sign in [('Left', 1), ('Right', -1)]:
         rotate_world(arm, f'{side}UpLeg', (0, 0, 1), -sign * 1.4 * rest_leg)
         rotate_world(arm, f'{side}UpLeg', (1, 0, 0), -4.0 * rest_leg + 6.0 * leg_env)
         rotate_world(arm, f'{side}Leg', (1, 0, 0), 7.0 * rest_leg - 4.0 * leg_env)
         rotate_world(arm, f'{side}Foot', (1, 0, 0), -3.0 * rest_leg - 2.0 * leg_env)
 
-    limb_env = plateau_envelope(limb_p, ramp=0.20)
+    limb_env = plateau_envelope(limb_p, ramp=0.26)
     rest_l = 1.0 - limb_env
-    rotate_world(arm, 'RightShoulder', (1, 0, 0), 8.0 * bow_env)
-    rotate_world(arm, 'RightShoulder', (0, 1, 0), 1.6 * rest_bow + (6.0 + 4.0 * sweep) * limb_env)
-    rotate_world(arm, 'RightShoulder', (0, 0, 1), (8.0 + 6.0 * sweep) * limb_env)
-    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest_l + (-relaxed_arm + 34.0) * limb_env + 12.0 * sweep)
-    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest_l + 18.0 * limb_env + 12.0 * sweep)
-    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest_l - 14.0 * limb_env - 8.0 * bow_env - 10.0 * sweep)
-    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_l + (-relaxed_forearm - 22.0) * limb_env - 8.0 * sweep)
-    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_l + 16.0 * limb_env + 12.0 * sweep)
-    rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest_l)
-    rotate_world(arm, 'RightHand', (0, 0, 1), -10.0 * limb_env - 10.0 * sweep)
-    rotate_world(arm, 'RightHand', (1, 0, 0), -8.0 * limb_env + 8.0 * flourish)
+    reach_crown = window_bell(limb_p, 0.06, 0.38, ramp=0.45) + window_bell(limb_p, 0.62, 0.94, ramp=0.45)
+    rotate_world(arm, 'RightShoulder', (1, 0, 0), 10.0 * bow_env)
+    rotate_world(arm, 'RightShoulder', (0, 1, 0), 1.6 * rest_bow + (8.0 + 4.0 * reach_crown) * limb_env)
+    rotate_world(arm, 'RightShoulder', (0, 0, 1), 8.0 * limb_env)
+    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest_l + (-relaxed_arm + 44.0 + 22.0 * reach_crown) * limb_env)
+    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest_l + 6.0 * limb_env - 10.0 * hat_doff)
+    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest_l - 42.0 * limb_env - 10.0 * sweep)
+    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_l + (-relaxed_forearm - 34.0 - 14.0 * reach_crown) * limb_env)
+    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_l + 18.0 * limb_env)
+    rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest_l + 8.0 * hat_doff)
+    rotate_world(arm, 'RightHand', (0, 0, 1), -8.0 * limb_env)
+    rotate_world(arm, 'RightHand', (1, 0, 0), -10.0 * limb_env + 6.0 * flourish)
 
     rotate_world(arm, 'LeftShoulder', (1, 0, 0), 8.0 * bow_env)
     rotate_world(arm, 'LeftShoulder', (0, 1, 0), -1.6 * rest_bow)
@@ -1093,16 +1173,15 @@ def pose_march(arm, mesh, phase, design):
     rotate_world(arm, 'Head', (1, 0, 0), -4.0 * step_pulse + 2.0 * env)
 
     rotate_world(arm, 'RightShoulder', (0, 1, 0), 8.0 * limb_env + 4.0 * limb_wave)
-    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest_l + (-relaxed_arm + 38.0) * limb_env + 18.0 * limb_wave)
-    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest_l + 24.0 * limb_env - 12.0 * limb_wave)
-    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest_l - 20.0 * limb_env + 8.0 * limb_wave)
-    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_l + (-relaxed_forearm - 38.0) * limb_env + 6.0 * limb_wave)
-    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_l + 20.0 * limb_env + 22.0 * limb_wave)
+    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest_l + (-relaxed_arm + 50.0) * limb_env + 16.0 * limb_wave)
+    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest_l + 16.0 * limb_env - 10.0 * limb_wave)
+    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest_l - 24.0 * limb_env + 8.0 * limb_wave)
+    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_l + (-relaxed_forearm - 42.0) * limb_env + 6.0 * limb_wave)
+    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_l + 20.0 * limb_env + 18.0 * limb_wave)
     rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest_l)
-    rotate_world(arm, 'RightHand', (0, 1, 0), 14.0 * limb_wave)
+    rotate_world(arm, 'RightHand', (0, 1, 0), 12.0 * limb_wave)
     rotate_world(arm, 'RightHand', (1, 0, 0), -10.0 * limb_env + 6.0 * limb_wave)
 
-    # Tucked counter-swinging left arm close to side instead of splaying out
     rotate_world(arm, 'LeftShoulder', (0, 0, 1), -4.0 * limb_env - 6.0 * limb_wave)
     rotate_world(arm, 'LeftArm', (0, 1, 0), relaxed_arm - 4.0 * limb_env)
     rotate_world(arm, 'LeftArm', (1, 0, 0), -4.0 * rest_l - 28.0 * limb_wave - 6.0 * limb_env)
@@ -1118,7 +1197,7 @@ def pose_march(arm, mesh, phase, design):
         rotate_world(arm, f'{side}Leg', (1, 0, 0), 40.0 * lift)
         rotate_world(arm, f'{side}Foot', (1, 0, 0), -12.0 * lift)
 
-    return apply_floor_and_hop(arm, mesh, 0.03 * step_pulse)
+    return apply_floor_and_hop(arm, mesh, 0.0)
 
 
 def pose_wiggle(arm, mesh, phase, design):
@@ -1215,30 +1294,30 @@ def pose_peekaboo(arm, mesh, phase, design):
     apply_natural_stance(arm, design, weight=w_rest)
     if yaw_deg != 0.0:
         rotate_world(arm, 'Spine02', (0, 0, 1), yaw_deg)
-    rotate_world(arm, 'Spine02', ax_x, -4.8 * w_hide + 4.0 * w_peek)
-    rotate_world(arm, 'Spine01', ax_x, -3.2 * w_hide + 2.0 * w_peek)
-    rotate_world(arm, 'Head', ax_x, 12.0 * w_hide - 6.0 * w_peek + 7.0 * peek_nod)
+    rotate_world(arm, 'Spine02', ax_x, -2.5 * w_hide + 4.0 * w_peek)
+    rotate_world(arm, 'Spine01', ax_x, -2.0 * w_hide + 2.0 * w_peek)
+    rotate_world(arm, 'Head', ax_x, 5.0 * w_hide - 6.0 * w_peek + 7.0 * peek_nod)
     rotate_world(arm, 'Head', ax_y, 5.0 * peek_tilt)
 
-    # Playful crouch during hide -> joyful forward bent-elbow surprise on peek (no horizontal T-pose!)
+    # Playful peekaboo crouch with paws raised cleanly up in front of actual eyes (Y ~ 34..40) then joyful forward surprise
     for side, sign in [('Left', 1), ('Right', -1)]:
         rotate_world(arm, f'{side}UpLeg', (1, 0, 0), -16.0 * w_hide - 4.0 * w_peek)
         rotate_world(arm, f'{side}Leg', (1, 0, 0), 26.0 * w_hide + 6.0 * w_peek)
         rotate_world(arm, f'{side}Foot', (1, 0, 0), -10.0 * w_hide - 2.0 * w_peek)
 
-        rotate_world(arm, f'{side}Shoulder', ax_y, -sign * (-2.0 * w_hide + 4.0 * w_peek))
-        rotate_world(arm, f'{side}Shoulder', (0, 0, 1), -sign * (26.0 * w_hide + 4.0 * w_peek))
+        rotate_world(arm, f'{side}Shoulder', ax_y, -sign * (6.0 * w_hide + 4.0 * w_peek))
+        rotate_world(arm, f'{side}Shoulder', (0, 0, 1), -sign * (10.0 * w_hide + 4.0 * w_peek))
 
-        rotate_world(arm, f'{side}Arm', ax_y, sign * (relaxed_arm - 60.0 * w_hide - 40.0 * w_peek))
-        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * w_rest + 46.0 * w_hide + 18.0 * w_peek))
-        rotate_world(arm, f'{side}Arm', ax_x, -4.0 * w_rest - 30.0 * w_hide - 24.0 * w_peek)
+        rotate_world(arm, f'{side}Arm', ax_y, sign * (relaxed_arm - 42.0 * w_hide - 42.0 * w_peek))
+        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * w_rest + 10.0 * w_hide + 16.0 * w_peek))
+        rotate_world(arm, f'{side}Arm', ax_x, -4.0 * w_rest - 76.0 * w_hide - 24.0 * w_peek)
 
-        rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * (4.0 * w_rest + 28.0 * w_hide + 4.0 * w_peek))
-        rotate_world(arm, f'{side}ForeArm', ax_y, sign * (relaxed_forearm_drop * w_rest - 28.0 * w_hide - 14.0 * w_peek))
-        rotate_world(arm, f'{side}ForeArm', ax_x, -relaxed_forearm * w_rest - 22.0 * w_hide - 44.0 * w_peek)
+        rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * (4.0 * w_rest + 6.0 * w_hide + 4.0 * w_peek))
+        rotate_world(arm, f'{side}ForeArm', ax_y, sign * (relaxed_forearm_drop * w_rest - 38.0 * w_hide - 14.0 * w_peek))
+        rotate_world(arm, f'{side}ForeArm', ax_x, -relaxed_forearm * w_rest - 34.0 * w_hide - 44.0 * w_peek)
 
-        rotate_world(arm, f'{side}Hand', (0, 0, 1), -sign * (18.0 * w_hide - 10.0 * w_peek))
-        rotate_world(arm, f'{side}Hand', ax_y, -sign * (10.0 * w_hide - 8.0 * w_peek))
+        rotate_world(arm, f'{side}Hand', (0, 0, 1), -sign * (12.0 * w_hide - 10.0 * w_peek))
+        rotate_world(arm, f'{side}Hand', ax_y, -sign * (8.0 * w_hide - 8.0 * w_peek))
 
     return apply_floor_and_hop(arm, mesh, 0.0)
 
@@ -1570,15 +1649,387 @@ def pose_sleepy_yawn(arm, mesh, phase, design):
     )
 
     # Right paw rises gently from relaxed side to cover yawn while keeping safe clearance from snout
-    rotate_world(arm, 'RightShoulder', (0, 1, 0), 8.0 * yawn)
-    rotate_world(arm, 'RightShoulder', (0, 0, 1), 18.0 * yawn)
-    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest_r + (-relaxed_arm + 32.0) * yawn)
-    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest_r + 46.0 * yawn)
-    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest_r - 36.0 * yawn)
-    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_r + (-relaxed_forearm - 48.0) * yawn)
-    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_r)
-    rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest_r + 32.0 * yawn)
-    rotate_world(arm, 'RightHand', (1, 0, 0), -12.0 * yawn)
+    # Right paw rises near the yawning mouth with safe forward clearance
+    rotate_world(arm, 'RightShoulder', (0, 1, 0), 7.0 * yawn)
+    rotate_world(arm, 'RightShoulder', (0, 0, 1), 16.0 * yawn)
+    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest_r + (-relaxed_arm + 46.0) * yawn)
+    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest_r + 22.0 * yawn)
+    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest_r - 66.0 * yawn)
+    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_r + (-relaxed_forearm - 44.0) * yawn)
+    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_r + 12.0 * yawn)
+    rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest_r + 14.0 * yawn)
+    rotate_world(arm, 'RightHand', (1, 0, 0), -14.0 * yawn)
+
+    return apply_floor_and_hop(arm, mesh, 0.0)
+
+
+def pose_hint_spotlight(arm, mesh, phase, design):
+    """Helpful leaning spotlight gesture for 3rd-miss progressive hints."""
+    reset_pose(arm)
+    env = plateau_envelope(phase, ramp=0.20)
+    limb_p = phase_lag(phase, 0.05)
+    limb_env = plateau_envelope(limb_p, ramp=0.20)
+    rest = 1.0 - limb_env
+    pulse = window_bell(limb_p, 0.16, 0.84, ramp=0.22) * math.sin(2.0 * math.pi * ((limb_p - 0.16) / 0.68)) if 0.16 <= limb_p <= 0.84 else 0.0
+
+    relaxed_arm = design.get('relaxedArmDegrees', 17)
+    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
+    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
+
+    apply_natural_stance(arm, design, weight=1.0)
+    add_grounded_bounce(arm, 0.55 * env + 0.35 * abs(pulse), 0.9 * env)
+
+    rotate_world(arm, 'Spine02', (1, 0, 0), 7.0 * env)
+    rotate_world(arm, 'Spine02', (0, 1, 0), 4.0 * env)
+    rotate_world(arm, 'Head', (0, 1, 0), -9.0 * env)
+    rotate_world(arm, 'Head', (0, 0, 1), -6.0 * env)
+    rotate_world(arm, 'Head', (1, 0, 0), 6.0 * env + 4.0 * pulse)
+
+    apply_relaxed_arm(
+        arm, 'Left', 1, design, weight=1.0,
+        shoulder_lift=2.0 * env, drop_offset=-3.0 * env, inward_offset=0.0, forearm_flex_offset=-8.0 * env,
+    )
+    rotate_world(arm, 'RightShoulder', (0, 1, 0), 6.0 * limb_env)
+    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest + (-relaxed_arm + 36.0) * limb_env + 4.0 * pulse)
+    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest - 52.0 * limb_env)
+    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest + 8.0 * limb_env)
+    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 16.0) * limb_env - 6.0 * pulse)
+    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest + 18.0 * limb_env)
+    rotate_world(arm, 'RightHand', (1, 0, 0), -14.0 * limb_env + 10.0 * pulse)
+
+    return apply_floor_and_hop(arm, mesh, 0.0)
+
+
+def pose_compare_tilt(arm, mesh, phase, design):
+    """Weighing balance-scale sway comparing two options for visual-discrimination games."""
+    reset_pose(arm)
+    env = plateau_envelope(phase, ramp=0.20)
+    limb_p = phase_lag(phase, 0.04)
+    limb_env = plateau_envelope(limb_p, ramp=0.20)
+    rest = 1.0 - limb_env
+    scale_wave = math.sin(2.0 * math.pi * limb_p) * limb_env
+
+    relaxed_arm = design.get('relaxedArmDegrees', 17)
+    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
+    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
+
+    apply_natural_stance(arm, design, weight=1.0)
+    add_grounded_bounce(arm, 0.55 * env, 1.1 * scale_wave)
+
+    rotate_world(arm, 'Spine02', (0, 1, 0), 5.0 * scale_wave)
+    rotate_world(arm, 'Head', (0, 1, 0), -11.0 * scale_wave)
+    rotate_world(arm, 'Head', (0, 0, 1), 5.0 * scale_wave)
+
+    for side, sign, tilt in [('Left', 1, scale_wave), ('Right', -1, -scale_wave)]:
+        rotate_world(arm, f'{side}Shoulder', (0, 1, 0), -sign * (5.0 * limb_env + 5.0 * tilt))
+        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm - 26.0 * limb_env - 14.0 * tilt))
+        rotate_world(arm, f'{side}Arm', (1, 0, 0), -4.0 * rest - 24.0 * limb_env)
+        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * rest + 4.0 * limb_env))
+        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 48.0) * limb_env)
+        rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest - 8.0 * limb_env - 10.0 * tilt))
+        rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * 4.0 * rest + sign * 8.0 * limb_env)
+        rotate_local(arm, f'{side}ForeArm', (0, 1, 0), -sign * 22.0 * limb_env)
+        rotate_world(arm, f'{side}Hand', (1, 0, 0), -10.0 * limb_env)
+
+    return apply_floor_and_hop(arm, mesh, 0.0)
+
+
+def pose_navigate_step(arm, mesh, phase, design):
+    """Alert directional stepping and forward guiding gesture for path/maze/code-path games."""
+    reset_pose(arm)
+    env = plateau_envelope(phase, ramp=0.20)
+    limb_p = phase_lag(phase, 0.04)
+    limb_env = plateau_envelope(limb_p, ramp=0.20)
+    rest = 1.0 - limb_env
+    step_wave = math.sin(2.0 * math.pi * phase) * env
+    left_lift = (max(0.0, math.sin(4.0 * math.pi * phase)) ** 2) * env
+    right_lift = (max(0.0, -math.sin(4.0 * math.pi * phase)) ** 2) * env
+
+    relaxed_arm = design.get('relaxedArmDegrees', 17)
+    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
+    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
+
+    apply_natural_stance(arm, design, weight=1.0)
+    rotate_world(arm, 'Hips', (0, 0, 1), -7.0 * step_wave)
+    rotate_world(arm, 'Spine02', (1, 0, 0), 4.0 * env)
+    rotate_world(arm, 'Spine02', (0, 0, 1), 11.0 * step_wave)
+    rotate_world(arm, 'Head', (0, 0, 1), 10.0 * step_wave)
+    rotate_world(arm, 'Head', (1, 0, 0), 4.0 * env)
+
+    apply_relaxed_arm(arm, 'Left', 1, design, weight=1.0, fwd_offset=-12.0 * step_wave, forearm_flex_offset=-8.0 * limb_env)
+    rotate_world(arm, 'RightShoulder', (0, 1, 0), 6.0 * limb_env)
+    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest + (-relaxed_arm + 40.0) * limb_env)
+    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest - 42.0 * limb_env)
+    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest + 8.0 * limb_env + 12.0 * step_wave)
+    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 24.0) * limb_env)
+    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest + 10.0 * limb_env)
+    rotate_world(arm, 'RightHand', (1, 0, 0), -8.0 * limb_env)
+
+    for side, lift in [('Left', left_lift), ('Right', right_lift)]:
+        rotate_world(arm, f'{side}UpLeg', (1, 0, 0), -20.0 * lift)
+        rotate_world(arm, f'{side}Leg', (1, 0, 0), 28.0 * lift)
+        rotate_world(arm, f'{side}Foot', (1, 0, 0), -8.0 * lift)
+
+    return apply_floor_and_hop(arm, mesh, 0.0)
+
+
+def pose_rule_surprise(arm, mesh, phase, design):
+    """Quick delighted discovery double-take for rule-discovery & pattern games."""
+    reset_pose(arm)
+    env = plateau_envelope(phase, ramp=0.22)
+    limb_p = phase_lag(phase, 0.04)
+    limb_env = plateau_envelope(limb_p, ramp=0.22)
+    rest = 1.0 - limb_env
+    recoil = window_bell(phase, 0.10, 0.56, ramp=0.36)
+
+    relaxed_arm = design.get('relaxedArmDegrees', 17)
+    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
+    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
+
+    apply_natural_stance(arm, design, weight=1.0)
+    add_grounded_bounce(arm, 1.35 * env + 0.5 * recoil, 0.4 * math.sin(2.0 * math.pi * phase) * env)
+
+    rotate_world(arm, 'Spine02', (1, 0, 0), -7.0 * env)
+    rotate_world(arm, 'Spine01', (1, 0, 0), -4.0 * env)
+    rotate_world(arm, 'Head', (1, 0, 0), -6.0 * env)
+    rotate_world(arm, 'Head', (0, 1, 0), 5.0 * env)
+
+    for side, sign in [('Left', 1), ('Right', -1)]:
+        rotate_world(arm, f'{side}Shoulder', (0, 1, 0), -sign * 9.0 * limb_env)
+        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm - 46.0 * limb_env))
+        rotate_world(arm, f'{side}Arm', (1, 0, 0), -4.0 * rest - 34.0 * limb_env)
+        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * rest + 8.0 * limb_env))
+        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 54.0) * limb_env)
+        rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest - 14.0 * limb_env))
+        rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * 4.0 * rest - sign * 8.0 * limb_env)
+        rotate_world(arm, f'{side}Hand', (1, 0, 0), -10.0 * limb_env)
+
+    return apply_floor_and_hop(arm, mesh, 0.0)
+
+
+def pose_sort_sequence(arm, mesh, phase, design):
+    """Left-to-right 1-2-3 organizing hand cadence for assembly & sequence games."""
+    reset_pose(arm)
+    env = plateau_envelope(phase, ramp=0.18)
+    limb_p = phase_lag(phase, 0.04)
+    b1 = window_bell(limb_p, 0.08, 0.40, ramp=0.38)
+    b2 = window_bell(limb_p, 0.34, 0.68, ramp=0.38)
+    b3 = window_bell(limb_p, 0.60, 0.94, ramp=0.38)
+    sweep_yaw = -12.0 * b1 + 12.0 * b3
+
+    relaxed_arm = design.get('relaxedArmDegrees', 17)
+    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
+    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
+
+    apply_natural_stance(arm, design, weight=1.0)
+    add_grounded_bounce(arm, 0.65 * (b1 + b2 + b3), 0.9 * (b1 - b3))
+
+    rotate_world(arm, 'Spine02', (0, 0, 1), sweep_yaw)
+    rotate_world(arm, 'Head', (0, 0, 1), 0.7 * sweep_yaw)
+    rotate_world(arm, 'Head', (1, 0, 0), 6.0 * (b1 + b2 + b3))
+
+    l_act = window_bell(limb_p, 0.28, 0.94, ramp=0.40)
+    r_act = window_bell(limb_p, 0.06, 0.70, ramp=0.40)
+    for side, sign, act in [('Left', 1, l_act), ('Right', -1, r_act)]:
+        rest = 1.0 - act
+        rotate_world(arm, f'{side}Shoulder', (0, 1, 0), -sign * 5.0 * act)
+        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm - 26.0 * act))
+        rotate_world(arm, f'{side}Arm', (1, 0, 0), -4.0 * rest - 32.0 * act)
+        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * rest + 8.0 * act))
+        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 40.0) * act)
+        rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest + 4.0 * act))
+        rotate_world(arm, f'{side}Hand', (1, 0, 0), -10.0 * act)
+
+    return apply_floor_and_hop(arm, mesh, 0.0)
+
+
+def pose_perfect_crown(arm, mesh, phase, design):
+    """Royal 100%-score crown salute transitioning into a proud victory V-cheer."""
+    reset_pose(arm)
+    env = plateau_envelope(phase, ramp=0.18)
+    limb_p = phase_lag(phase, 0.03)
+    salute = window_bell(limb_p, 0.06, 0.46, ramp=0.44)
+    cheer = window_bell(limb_p, 0.36, 0.95, ramp=0.34)
+    bounce = 0.8 * env + 0.7 * cheer
+
+    relaxed_arm = design.get('relaxedArmDegrees', 17)
+    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
+    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
+
+    apply_natural_stance(arm, design, weight=1.0)
+    add_grounded_bounce(arm, bounce, 0.6 * (salute - cheer))
+
+    rotate_world(arm, 'Spine02', (1, 0, 0), -4.0 * env)
+    rotate_world(arm, 'Head', (1, 0, 0), -3.0 * env + 4.0 * salute)
+    rotate_world(arm, 'Head', (0, 1, 0), 4.0 * salute)
+
+    right_act = 1.0 - (1.0 - salute) * (1.0 - cheer)
+    for side, sign, act in [('Left', 1, cheer), ('Right', -1, right_act)]:
+        rest = 1.0 - act
+        lift = 74.0 * (1.0 - (1.0 - 0.73 * salute) * (1.0 - cheer)) if side == 'Right' else 74.0 * cheer
+        rotate_world(arm, f'{side}Shoulder', (0, 1, 0), -sign * 8.0 * act)
+        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm - lift))
+        rotate_world(arm, f'{side}Arm', (1, 0, 0), -4.0 * rest - 24.0 * salute - 16.0 * cheer)
+        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * rest + 8.0 * salute - 10.0 * cheer))
+        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 56.0 * salute - 24.0 * cheer))
+        rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest - 14.0 * cheer))
+        rotate_world(arm, f'{side}Hand', (1, 0, 0), -10.0 * act)
+
+    return apply_floor_and_hop(arm, mesh, 0.0)
+
+
+def pose_happy_spin(arm, mesh, phase, design):
+    """Smooth continuous 360-degree celebratory spin on Hips with cheerful arms & grounded hop control."""
+    reset_pose(arm)
+    env = plateau_envelope(phase, ramp=0.16)
+    spin_u = max(0.0, min(1.0, (phase - 0.03) / 0.94)) if 0.03 <= phase <= 0.97 else (0.0 if phase < 0.03 else 1.0)
+    spin_deg = 360.0 * (spin_u * spin_u * (3.0 - 2.0 * spin_u))
+    spin_rad = math.radians(spin_deg)
+    ax_x = (math.cos(spin_rad), math.sin(spin_rad), 0.0)
+    ax_y = (-math.sin(spin_rad), math.cos(spin_rad), 0.0)
+
+    relaxed_arm = design.get('relaxedArmDegrees', 17)
+    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
+    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
+
+    rotate_world(arm, 'Hips', (0, 0, 1), spin_deg)
+    rotate_world(arm, 'Hips', ax_x, 2.0 * env)
+    rotate_world(arm, 'Spine02', ax_x, -4.0 * env)
+    rotate_world(arm, 'Head', ax_x, -2.0 * env)
+
+    for side, sign in [('Left', 1), ('Right', -1)]:
+        rotate_world(arm, f'{side}UpLeg', (0, 0, 1), -sign * 1.4)
+        rotate_world(arm, f'{side}UpLeg', ax_x, -4.0 - 12.0 * env)
+        rotate_world(arm, f'{side}Leg', ax_x, 7.0 + 18.0 * env)
+        rotate_world(arm, f'{side}Foot', ax_x, -3.0 - 6.0 * env)
+
+        rotate_world(arm, f'{side}Shoulder', ax_y, -sign * (1.6 + 6.0 * env))
+        rotate_world(arm, f'{side}Arm', ax_y, sign * (relaxed_arm - 56.0 * env))
+        rotate_world(arm, f'{side}Arm', ax_x, -4.0 - 14.0 * env)
+        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * (1.0 - env) - 6.0 * env))
+        rotate_world(arm, f'{side}ForeArm', ax_x, -relaxed_forearm - 26.0 * env)
+        rotate_world(arm, f'{side}ForeArm', ax_y, sign * (relaxed_forearm_drop * (1.0 - env) - 10.0 * env))
+        rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * 4.0 * (1.0 - env))
+
+    hop_m = 0.05 * window_bell(phase, 0.14, 0.86, ramp=0.30)
+    return apply_floor_and_hop(arm, mesh, hop_m)
+
+
+def pose_high_five(arm, mesh, phase, design):
+    """Enthusiastic single-hand forward high-five reach with bouncy weight shift."""
+    reset_pose(arm)
+    env = plateau_envelope(phase, ramp=0.30)
+    limb_p = phase_lag(phase, 0.04)
+    slap = window_bell(limb_p, 0.18, 0.78, ramp=0.30)
+    rest = 1.0 - env
+
+    relaxed_arm = design.get('relaxedArmDegrees', 17)
+    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
+    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
+
+    apply_natural_stance(arm, design, weight=1.0)
+    add_grounded_bounce(arm, 1.05 * env, -0.9 * env)
+
+    rotate_world(arm, 'Spine02', (0, 0, 1), -10.0 * env)
+    rotate_world(arm, 'Spine02', (1, 0, 0), 4.0 * env - 3.0 * slap)
+    rotate_world(arm, 'Head', (0, 0, 1), -6.0 * env)
+    rotate_world(arm, 'Head', (1, 0, 0), -4.0 * env)
+
+    apply_relaxed_arm(arm, 'Left', 1, design, weight=1.0, fwd_offset=10.0 * env, forearm_flex_offset=-8.0 * env)
+    rotate_world(arm, 'RightShoulder', (0, 1, 0), 12.0 * env)
+    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest + (-relaxed_arm + 84.0) * env)
+    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest - 48.0 * env - 12.0 * slap)
+    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest + 8.0 * env)
+    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 18.0) * env + 10.0 * slap)
+    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest + 14.0 * env)
+    rotate_world(arm, 'RightHand', (1, 0, 0), -10.0 * env + 8.0 * slap)
+
+    return apply_floor_and_hop(arm, mesh, 0.0)
+
+
+def pose_warm_hug(arm, mesh, phase, design):
+    """Gentle open-armed hug embrace with soft comfort sway (zero chest clipping)."""
+    reset_pose(arm)
+    env = plateau_envelope(phase, ramp=0.28)
+    embrace = window_bell(phase, 0.16, 0.84, ramp=0.30)
+    rest = 1.0 - env
+    sway = math.sin(2.0 * math.pi * phase) * env
+
+    relaxed_arm = design.get('relaxedArmDegrees', 17)
+    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
+    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
+
+    apply_natural_stance(arm, design, weight=1.0)
+    add_grounded_bounce(arm, 0.65 * env, 0.7 * sway)
+
+    rotate_world(arm, 'Spine02', (1, 0, 0), 5.0 * env)
+    rotate_world(arm, 'Spine02', (0, 1, 0), 3.0 * sway)
+    rotate_world(arm, 'Head', (0, 1, 0), 10.0 * env + 3.0 * sway)
+    rotate_world(arm, 'Head', (1, 0, 0), 5.0 * env)
+
+    for side, sign in [('Left', 1), ('Right', -1)]:
+        rotate_world(arm, f'{side}Shoulder', (0, 1, 0), -sign * 4.0 * env)
+        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm - 34.0 * env))
+        rotate_world(arm, f'{side}Arm', (1, 0, 0), -4.0 * rest - 44.0 * env - 12.0 * embrace)
+        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * rest + 6.0 * env + 12.0 * embrace))
+        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 32.0) * env - 12.0 * embrace)
+        rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest + 6.0 * env))
+        rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * (4.0 * rest + 18.0 * embrace))
+
+    return apply_floor_and_hop(arm, mesh, 0.0)
+
+
+def pose_tickle_giggle(arm, mesh, phase, design):
+    """Playful bubbly tummy-giggle bounce with alternating shoulder shimmies."""
+    reset_pose(arm)
+    env = plateau_envelope(phase, ramp=0.18)
+    giggle = math.sin(6.0 * math.pi * phase) * env
+    rest = 1.0 - env
+
+    relaxed_arm = design.get('relaxedArmDegrees', 17)
+    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
+    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
+
+    apply_natural_stance(arm, design, weight=1.0)
+    add_grounded_bounce(arm, 0.90 * env + 0.45 * (giggle ** 2), 1.0 * giggle)
+
+    rotate_world(arm, 'Spine02', (0, 0, 1), 8.0 * giggle)
+    rotate_world(arm, 'Spine02', (1, 0, 0), 5.0 * env)
+    rotate_world(arm, 'Head', (0, 1, 0), 9.0 * giggle)
+    rotate_world(arm, 'Head', (1, 0, 0), -4.0 * env + 5.0 * abs(giggle))
+
+    for side, sign in [('Left', 1), ('Right', -1)]:
+        rotate_world(arm, f'{side}Shoulder', (0, 1, 0), -sign * (6.0 * env + 2.5 * sign * giggle))
+        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm - 10.0 * env))
+        rotate_world(arm, f'{side}Arm', (1, 0, 0), -4.0 * rest - 34.0 * env - 8.0 * sign * giggle)
+        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * rest + 10.0 * env))
+        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 52.0) * env)
+        rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest + 6.0 * env))
+        rotate_world(arm, f'{side}Hand', (1, 0, 0), -12.0 * env + 8.0 * giggle)
+
+    return apply_floor_and_hop(arm, mesh, 0.0)
+
+
+def pose_mini_nod(arm, mesh, phase, design):
+    """Crisp 1-second encouraging double-nod micro-feedback for multi-step games."""
+    reset_pose(arm)
+    env = plateau_envelope(phase, ramp=0.22)
+    double_nod = (math.sin(2.0 * math.pi * phase) ** 2) * env
+
+    apply_natural_stance(arm, design, weight=1.0)
+    add_grounded_bounce(arm, 0.55 * double_nod, 0.0)
+
+    rotate_world(arm, 'Spine02', (1, 0, 0), 4.0 * double_nod)
+    rotate_world(arm, 'Head', (1, 0, 0), 14.0 * double_nod)
+    rotate_world(arm, 'Head', (0, 1, 0), 3.0 * env)
+
+    for side, sign in [('Left', 1), ('Right', -1)]:
+        apply_relaxed_arm(
+            arm, side, sign, design, weight=1.0,
+            shoulder_lift=2.5 * double_nod,
+            fwd_offset=6.0 * double_nod,
+            forearm_flex_offset=-10.0 * double_nod,
+        )
 
     return apply_floor_and_hop(arm, mesh, 0.0)
 
@@ -1589,8 +2040,8 @@ CLIP_BUILDERS = [
     ('clap', 66, 1, pose_clap),
     ('jump', 48, 1, pose_jump),
     ('finale', 84, 1, pose_finale),
-    ('idle', 96, 1, pose_idle),
-    ('idle_breathe', 108, 1, pose_idle_breathe),
+    ('idle', 96, 2, pose_idle),
+    ('idle_breathe', 108, 2, pose_idle_breathe),
     ('search', 66, 1, pose_search),
     ('think', 72, 1, pose_think),
     ('listen', 66, 1, pose_listen),
@@ -1604,10 +2055,21 @@ CLIP_BUILDERS = [
     ('stretch', 66, 1, pose_stretch),
     ('walk', 48, 1, pose_walk),
     ('point_down', 60, 1, pose_point_down),
-    ('gentle_try_again', 66, 1, pose_gentle_try_again),
+    ('gentle_try_again', 66, 2, pose_gentle_try_again),
     ('talk_explain', 66, 1, pose_talk_explain),
     ('count_one_two_three', 72, 1, pose_count_one_two_three),
     ('sleepy_yawn', 78, 1, pose_sleepy_yawn),
+    ('hint_spotlight', 60, 1, pose_hint_spotlight),
+    ('compare_tilt', 66, 1, pose_compare_tilt),
+    ('navigate_step', 66, 1, pose_navigate_step),
+    ('rule_surprise', 54, 1, pose_rule_surprise),
+    ('sort_sequence', 66, 2, pose_sort_sequence),
+    ('perfect_crown', 78, 1, pose_perfect_crown),
+    ('happy_spin', 66, 1, pose_happy_spin),
+    ('high_five', 54, 1, pose_high_five),
+    ('warm_hug', 72, 2, pose_warm_hug),
+    ('tickle_giggle', 60, 1, pose_tickle_giggle),
+    ('mini_nod', 30, 2, pose_mini_nod),
 ]
 
 
@@ -1616,6 +2078,7 @@ def main():
     parser.add_argument('--glb', required=True, type=Path)
     parser.add_argument('--design', required=True, type=Path)
     parser.add_argument('--output-dir', required=True, type=Path)
+    parser.add_argument('--only-clips', default='', help='Optional comma-separated clip names for fast probes')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
     if args.output_dir.exists() and any(args.output_dir.iterdir()):
         raise ValueError('Preserve prior motion; choose a new revision directory')
@@ -1648,23 +2111,38 @@ def main():
         bpy.data.actions.remove(action, do_unlink=True)
     reset_pose(arm)
     brow_clean_stats = clean_sculpted_eyebrows(mesh, arm)
+    bake_src = mesh.copy()
+    bake_src.data = mesh.data.copy()
+    bake_src.name = 'Bear_bake_source'
+    bpy.context.collection.objects.link(bake_src)
     decimate_stats = decimate_and_normalize_skin(
         mesh, arm, ratio=float(design.get('decimateRatio', 0.28))
     )
+    bake_stats = reunwrap_and_bake_from_source(mesh, bake_src)
+    baked_forehead_cleaned_texels = clean_baked_forehead(mesh, arm)
+    bake_stats['baked_forehead_cleaned_texels'] = baked_forehead_cleaned_texels
+    bpy.data.objects.remove(bake_src, do_unlink=True)
+    bpy.ops.outliner.orphans_purge(do_recursive=True)
 
     scene = bpy.context.scene
     scene.render.fps = 30
     scene.render.fps_base = 1
 
+    only_clips = {c.strip() for c in args.only_clips.split(',') if c.strip()} if args.only_clips else None
+    builders = [item for item in CLIP_BUILDERS if only_clips is None or item[0] in only_clips]
+    if not builders:
+        raise ValueError(f'No matching clips found for --only-clips={args.only_clips}')
+
     actions_by_name = {}
     clip_summaries = []
     celebrate_floors = []
 
-    for clip_name, end_frame, key_step, pose_fn in CLIP_BUILDERS:
+    for clip_name, end_frame, key_step, pose_fn in builders:
         action = bpy.data.actions.new(clip_name)
         action.use_fake_user = True
         actions_by_name[clip_name] = action
         floors = []
+        prev_quats = {}
         frames_to_key = list(range(0, end_frame + 1, key_step))
         if frames_to_key[-1] != end_frame:
             frames_to_key.append(end_frame)
@@ -1682,6 +2160,12 @@ def main():
             if hasattr(arm.animation_data, 'action_slot') and action.slots:
                 arm.animation_data.action_slot = action.slots[0]
             for bone in arm.pose.bones:
+                q = bone.rotation_quaternion.copy()
+                prev = prev_quats.get(bone.name)
+                if prev is not None and prev.dot(q) < 0.0:
+                    q = -q
+                    bone.rotation_quaternion = q
+                prev_quats[bone.name] = q.copy()
                 bone.keyframe_insert(data_path='rotation_quaternion', frame=frame, group=bone.name)
             arm.pose.bones['Hips'].keyframe_insert(data_path='location', frame=frame, group='Hips')
         for curve in action_curves(action):
@@ -1702,11 +2186,11 @@ def main():
             'max_floor_m': max(row['floor_m'] for row in floors),
         })
 
-    celebrate_action = actions_by_name['celebrate']
+    celebrate_action = actions_by_name.get('celebrate') or next(iter(actions_by_name.values()))
     arm.animation_data.action = celebrate_action
     if hasattr(arm.animation_data, 'action_slot') and celebrate_action.slots:
         arm.animation_data.action_slot = celebrate_action.slots[0]
-    scene.frame_start, scene.frame_end = 0, 42
+    scene.frame_start, scene.frame_end = 0, next(c[1] for c in builders if c[0] == celebrate_action.name)
     scene.frame_set(0)
     blend = args.output_dir / 'celebration.blend'
     bpy.ops.wm.save_as_mainfile(filepath=str(blend.resolve()))
@@ -1725,39 +2209,53 @@ def main():
     target = Vector((0, 0, 1.155))
     camera.data.ortho_scale = 2.60
     views = {}
-    end_frames = {name: end_frame for name, end_frame, _, _ in CLIP_BUILDERS}
+    end_frames = {name: end_frame for name, end_frame, _, _ in builders}
     review_shots = [
-        ('neutral', 'celebrate', 0, (-2, -5, .35)),
-        ('front', 'celebrate', 0, (0, -5, .28)),
-        ('side', 'celebrate', 0, (-5, 0, .28)),
-        ('back', 'celebrate', 0, (0, 5, .28)),
-        ('dance-quarter', 'celebrate', 10, (-2, -5, .35)),
-        ('dance-middle', 'celebrate', 21, (-2, -5, .35)),
-        ('dance-three-quarter', 'celebrate', 31, (-2, -5, .35)),
-        ('wave-peak', 'wave', 31, (-2, -5, .35)),
-        ('clap-peak', 'clap', 33, (-2, -5, .35)),
-        ('jump-peak', 'jump', 22, (-2, -5, .35)),
-        ('finale-peak', 'finale', 28, (-2, -5, .35)),
-        ('idle-peak', 'idle', 24, (-2, -5, .35)),
-        ('idle_breathe-peak', 'idle_breathe', 27, (-2, -5, .35)),
-        ('search-peak', 'search', 30, (-2, -5, .35)),
-        ('think-peak', 'think', 45, (-2, -5, .35)),
-        ('listen-peak', 'listen', 33, (-2, -5, .35)),
-        ('encourage-peak', 'encourage', 30, (-2, -5, .35)),
-        ('shrug-peak', 'shrug', 24, (-2, -5, .35)),
-        ('flex-peak', 'flex', 33, (-2, -5, .35)),
-        ('bow-peak', 'bow', 24, (-2, -5, .35)),
-        ('march-peak', 'march', 18, (-2, -5, .35)),
-        ('wiggle-peak', 'wiggle', 26, (-2, -5, .35)),
-        ('peekaboo-peak', 'peekaboo', 18, (-2, -5, .35)),
-        ('stretch-peak', 'stretch', 27, (-2, -5, .35)),
-        ('walk-step-left', 'walk', 12, (-2, -5, .35)),
-        ('walk-step-right', 'walk', 36, (-2, -5, .35)),
-        ('point_down-peak', 'point_down', 30, (-2, -5, .35)),
-        ('gentle_try_again-peak', 'gentle_try_again', 30, (-2, -5, .35)),
-        ('talk_explain-peak', 'talk_explain', 30, (-2, -5, .35)),
-        ('count_one_two_three-peak', 'count_one_two_three', 39, (-2, -5, .35)),
-        ('sleepy_yawn-peak', 'sleepy_yawn', 38, (-2, -5, .35)),
+        shot for shot in [
+            ('neutral', 'celebrate', 0, (-2, -5, .35)),
+            ('front', 'celebrate', 0, (0, -5, .28)),
+            ('side', 'celebrate', 0, (-5, 0, .28)),
+            ('back', 'celebrate', 0, (0, 5, .28)),
+            ('dance-quarter', 'celebrate', 10, (-2, -5, .35)),
+            ('dance-middle', 'celebrate', 21, (-2, -5, .35)),
+            ('dance-three-quarter', 'celebrate', 31, (-2, -5, .35)),
+            ('wave-peak', 'wave', 31, (-2, -5, .35)),
+            ('clap-peak', 'clap', 33, (-2, -5, .35)),
+            ('jump-peak', 'jump', 22, (-2, -5, .35)),
+            ('finale-peak', 'finale', 28, (-2, -5, .35)),
+            ('idle-peak', 'idle', 24, (-2, -5, .35)),
+            ('idle_breathe-peak', 'idle_breathe', 27, (-2, -5, .35)),
+            ('search-peak', 'search', 30, (-2, -5, .35)),
+            ('think-peak', 'think', 45, (-2, -5, .35)),
+            ('listen-peak', 'listen', 33, (-2, -5, .35)),
+            ('encourage-peak', 'encourage', 30, (-2, -5, .35)),
+            ('shrug-peak', 'shrug', 24, (-2, -5, .35)),
+            ('flex-peak', 'flex', 33, (-2, -5, .35)),
+            ('bow-peak', 'bow', 24, (-2, -5, .35)),
+            ('march-peak', 'march', 18, (-2, -5, .35)),
+            ('wiggle-peak', 'wiggle', 26, (-2, -5, .35)),
+            ('peekaboo-peak', 'peekaboo', 18, (-2, -5, .35)),
+            ('stretch-peak', 'stretch', 27, (-2, -5, .35)),
+            ('walk-step-left', 'walk', 12, (-2, -5, .35)),
+            ('walk-step-right', 'walk', 36, (-2, -5, .35)),
+            ('point_down-peak', 'point_down', 30, (-2, -5, .35)),
+            ('gentle_try_again-peak', 'gentle_try_again', 30, (-2, -5, .35)),
+            ('talk_explain-peak', 'talk_explain', 30, (-2, -5, .35)),
+            ('count_one_two_three-peak', 'count_one_two_three', 39, (-2, -5, .35)),
+            ('sleepy_yawn-peak', 'sleepy_yawn', 38, (-2, -5, .35)),
+            ('hint_spotlight-peak', 'hint_spotlight', 30, (-2, -5, .35)),
+            ('compare_tilt-peak', 'compare_tilt', 20, (-2, -5, .35)),
+            ('navigate_step-peak', 'navigate_step', 22, (-2, -5, .35)),
+            ('rule_surprise-peak', 'rule_surprise', 27, (-2, -5, .35)),
+            ('sort_sequence-peak', 'sort_sequence', 33, (-2, -5, .35)),
+            ('perfect_crown-peak', 'perfect_crown', 45, (-2, -5, .35)),
+            ('happy_spin-peak', 'happy_spin', 26, (-2, -5, .35)),
+            ('high_five-peak', 'high_five', 27, (-2, -5, .35)),
+            ('warm_hug-peak', 'warm_hug', 36, (-2, -5, .35)),
+            ('tickle_giggle-peak', 'tickle_giggle', 30, (-2, -5, .35)),
+            ('mini_nod-peak', 'mini_nod', 15, (-2, -5, .35)),
+        ]
+        if shot[1] in actions_by_name
     ]
     for label, clip_name, frame, offset in review_shots:
         set_active_studio_accessory(
@@ -1786,7 +2284,7 @@ def main():
     scene.frame_set(0)
 
     write_json(args.output_dir / 'celebration-report.json', {
-        'stage': 'Authored 24-clip living companion motion; runtime, compression, deformation and art checks pending',
+        'stage': 'Authored 35-clip living companion motion; runtime, compression, deformation and art checks pending',
         'input_glb': str(args.glb),
         'input_sha256': digest(args.glb),
         'builder_sha256': digest(Path(__file__)),
@@ -1799,6 +2297,7 @@ def main():
         'mesh_names': [mesh.name],
         'brow_cleanup': brow_clean_stats,
         'decimation': decimate_stats,
+        'bake': bake_stats,
         'animation': 'celebrate',
         'duration_seconds': 1.4,
         'fps': 30,
