@@ -1,7 +1,9 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   computeBaseBakeKey,
@@ -596,5 +598,244 @@ describe('mergeClearanceShardReports', () => {
     });
     expect(mergeClearanceShardReports([shard0, unknownStatusShard]).status).toBe('failed');
     expect(mergeClearanceShardReports([shard0, { ...unknownStatusShard, status: 'error' }]).status).toBe('failed');
+  });
+});
+
+describe('build_bear_revision.mjs CLI (--dry-run)', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  const scriptPath = path.join(repoRoot, 'tools/avatar/build_bear_revision.mjs');
+
+  function runCli(args: string[], envOverrides: Record<string, string | undefined> = {}) {
+    const env = { ...process.env };
+    for (const [key, value] of Object.entries(envOverrides)) {
+      if (value === undefined) {
+        delete env[key];
+      } else {
+        env[key] = value;
+      }
+    }
+    return spawnSync(process.execPath, [scriptPath, ...args], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      env,
+    });
+  }
+
+  it('prints a valid JSON plan for fast single-clip dry-run with all outputs inside the canonical revision directory', () => {
+    const result = runCli(
+      ['--revision=celebration-test', '--mode=fast', '--clips=clap', '--dry-run'],
+      { TEO_LEARN_BLENDER_QUEUE_ACTIVE: undefined },
+    );
+
+    expect(result.status).toBe(0);
+    const plan = JSON.parse(result.stdout);
+
+    expect(plan.revision).toBe('celebration-test');
+    expect(plan.mode).toBe('fast');
+    expect(plan.dryRun).toBe(true);
+    expect(plan.revisionDir).toBe('assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-test');
+    expect(plan.cache.dir).toBe('assets/avatar/catalog-a/companions/bear-v2/cache/base-baked');
+    expect(plan.cache.key).toMatch(/^[0-9a-f]{64}$/);
+    expect(['hit', 'miss']).toContain(plan.cache.status);
+    expect(plan.blenderQueue.wrapper).toBe('tools/avatar/blender_queue.py');
+    expect(plan.blenderQueue.willWrapOuter).toBe(true);
+
+    const outputPaths = Object.values(plan.outputs) as string[];
+    expect(outputPaths.length).toBeGreaterThan(0);
+    for (const outputPath of outputPaths) {
+      expect(outputPath.startsWith('assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-test/')).toBe(true);
+      expect(outputPath).not.toContain('/tmp');
+    }
+
+    const stepIds = plan.steps.map((step: { id: string }) => step.id);
+    expect(stepIds).toContain('build-motion');
+    expect(stepIds).toContain('optimize-glb');
+    expect(stepIds).toContain('bind-runtime-contract');
+    expect(stepIds).toContain('sample-runtime');
+    expect(stepIds).toContain('verify-pipeline');
+    expect(stepIds).toContain('audit-animation-quality');
+    expect(stepIds).toContain('render-review-grid');
+    expect(stepIds).not.toContain('render-still');
+
+    // Never nests blender_queue.py inside individual step commands.
+    for (const step of plan.steps as Array<{ command: string[] | null }>) {
+      if (step.command) {
+        expect(step.command.join(' ')).not.toContain('blender_queue.py');
+      }
+    }
+
+    // Motion step uses --base-blend + --skip-renders and ensures celebrate is built alongside clap.
+    const motionStep = plan.steps.find((step: { id: string }) => step.id === 'build-motion');
+    expect(motionStep.command).toContain('--base-blend');
+    expect(motionStep.command).toContain('--skip-renders');
+    const onlyClipsIdx = motionStep.command.indexOf('--only-clips');
+    expect(onlyClipsIdx).toBeGreaterThan(-1);
+    expect(motionStep.command[onlyClipsIdx + 1]).toBe('celebrate,clap');
+
+    // Verification and fast review grid target only the requested clap clip.
+    const verifyStep = plan.steps.find((step: { id: string }) => step.id === 'verify-pipeline');
+    expect(verifyStep.command).toContain('--mode');
+    expect(verifyStep.command).toContain('fast');
+    expect(verifyStep.command).toContain('--clips');
+    expect(verifyStep.command[verifyStep.command.indexOf('--clips') + 1]).toBe('clap');
+
+    const gridStep = plan.steps.find((step: { id: string }) => step.id === 'render-review-grid');
+    expect(gridStep.command).toContain('tools/blender/catalog/render_clip_review_grid.py');
+    expect(gridStep.command[gridStep.command.indexOf('--clips') + 1]).toBe('clap');
+  });
+
+  it('plans release mode with render_bear_still.py at 352x400 and camera-distance 5.85', () => {
+    const result = runCli(
+      ['--revision=celebration-v11', '--mode=release', '--workers=2', '--dry-run'],
+      { TEO_LEARN_BLENDER_QUEUE_ACTIVE: '1' },
+    );
+
+    expect(result.status).toBe(0);
+    const plan = JSON.parse(result.stdout);
+
+    expect(plan.mode).toBe('release');
+    expect(plan.workers).toBe(2);
+    expect(plan.blenderQueue.active).toBe(true);
+    expect(plan.blenderQueue.willWrapOuter).toBe(false);
+
+    const stepIds = plan.steps.map((step: { id: string }) => step.id);
+    expect(stepIds).toContain('render-still');
+    expect(stepIds).not.toContain('render-review-grid');
+
+    const motionStep = plan.steps.find((step: { id: string }) => step.id === 'build-motion');
+    expect(motionStep.command).not.toContain('--skip-renders');
+    expect(motionStep.command).not.toContain('--only-clips');
+
+    const stillStep = plan.steps.find((step: { id: string }) => step.id === 'render-still');
+    expect(stillStep.command).toContain('tools/blender/catalog/render_bear_still.py');
+    expect(stillStep.command[stillStep.command.indexOf('--width') + 1]).toBe('352');
+    expect(stillStep.command[stillStep.command.indexOf('--height') + 1]).toBe('400');
+    expect(stillStep.command[stillStep.command.indexOf('--camera-distance') + 1]).toBe('5.85');
+  });
+
+  it('plans --patch-from with --patch-blend and skips build-base', () => {
+    const result = runCli([
+      '--revision=celebration-v11',
+      '--patch-from=celebration-v10',
+      '--clips=clap',
+      '--mode=fast',
+      '--dry-run',
+    ]);
+
+    expect(result.status).toBe(0);
+    const plan = JSON.parse(result.stdout);
+
+    const stepIds = plan.steps.map((step: { id: string }) => step.id);
+    expect(stepIds).not.toContain('build-base');
+
+    const motionStep = plan.steps.find((step: { id: string }) => step.id === 'build-motion');
+    expect(motionStep.command).toContain('--patch-blend');
+    expect(motionStep.command).not.toContain('--base-blend');
+    expect(motionStep.command[motionStep.command.indexOf('--patch-blend') + 1]).toBe(
+      'assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/celebration.blend',
+    );
+    expect(motionStep.command[motionStep.command.indexOf('--only-clips') + 1]).toBe('clap');
+  });
+
+  it('rejects path-traversal and invalid revision or patch-from names with non-zero exit', () => {
+    for (const badRevision of ['../evil', '/tmp/foo', 'a/b', 'BadName', '-leading', 'foo_bar', '']) {
+      const res = runCli([`--revision=${badRevision}`, '--mode=fast', '--dry-run']);
+      expect(res.status).not.toBe(0);
+      expect(res.stderr).toMatch(/--revision/i);
+    }
+
+    for (const badPatch of ['../evil', '/tmp/foo', 'celebration-test']) {
+      const res = runCli([
+        '--revision=celebration-test',
+        `--patch-from=${badPatch}`,
+        '--clips=clap',
+        '--mode=fast',
+        '--dry-run',
+      ]);
+      expect(res.status).not.toBe(0);
+      expect(res.stderr).toMatch(/--patch-from/i);
+    }
+
+    // --patch-from requires --clips
+    const missingClips = runCli([
+      '--revision=celebration-v11',
+      '--patch-from=celebration-v10',
+      '--mode=fast',
+      '--dry-run',
+    ]);
+    expect(missingClips.status).not.toBe(0);
+    expect(missingClips.stderr).toMatch(/--clips/i);
+  });
+
+  it('includes build-base on base cache miss and omits it on base cache hit', async () => {
+    const mod = await import('./build_bear_revision.mjs');
+    const cacheDir = makeTempDir();
+
+    const missPlan = mod.buildRevisionPlan(
+      { revision: 'celebration-cache-test', mode: 'fast', clips: ['clap'], workers: 2, dryRun: true },
+      { cacheDirOverride: cacheDir },
+    );
+    expect(missPlan.cache.status).toBe('miss');
+    expect(missPlan.cache.fresh).toBe(false);
+    expect(missPlan.steps.map((s: { id: string }) => s.id)).toContain('build-base');
+
+    fs.writeFileSync(path.join(cacheDir, 'base-baked.blend'), 'BLENDER');
+    fs.writeFileSync(
+      path.join(cacheDir, 'base-baked-report.json'),
+      JSON.stringify({ cache_key: missPlan.cache.key }),
+    );
+
+    const hitPlan = mod.buildRevisionPlan(
+      { revision: 'celebration-cache-test', mode: 'fast', clips: ['clap'], workers: 2, dryRun: true },
+      { cacheDirOverride: cacheDir },
+    );
+    expect(hitPlan.cache.status).toBe('hit');
+    expect(hitPlan.cache.fresh).toBe(true);
+    expect(hitPlan.steps.map((s: { id: string }) => s.id)).not.toContain('build-base');
+  });
+
+  it('writes runtime-contract.json bound to the optimized model SHA-256 and exported clips', async () => {
+    const mod = await import('./build_bear_revision.mjs');
+    const fakeRepo = makeTempDir();
+    const designSrc = path.join(repoRoot, 'assets/avatar/catalog-a/companions/bear-v2/motion-design.json');
+    const designDst = path.join(fakeRepo, 'assets/avatar/catalog-a/companions/bear-v2/motion-design.json');
+    fs.mkdirSync(path.dirname(designDst), { recursive: true });
+    fs.copyFileSync(designSrc, designDst);
+
+    const revRel = 'assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-contract-test';
+    const outputs = {
+      celebrationReport: `${revRel}/celebration-report.json`,
+      optimizedGlb: `${revRel}/web-v1/model.glb`,
+      runtimeContract: `${revRel}/web-v1/runtime-contract.json`,
+    };
+    fs.mkdirSync(path.join(fakeRepo, revRel, 'web-v1'), { recursive: true });
+    const fakeGlbBytes = Buffer.from('glTF-fake-model-bytes');
+    fs.writeFileSync(path.join(fakeRepo, outputs.optimizedGlb), fakeGlbBytes);
+    fs.writeFileSync(
+      path.join(fakeRepo, outputs.celebrationReport),
+      JSON.stringify({
+        animations: [
+          { name: 'celebrate', duration_seconds: 1.4 },
+          { name: 'clap', duration_seconds: 2.2 },
+        ],
+        mesh_names: ['Bear_fixed_outfit'],
+      }),
+    );
+
+    const contract = mod.writeRuntimeContract({ repoRoot: fakeRepo, outputs });
+    const expectedSha = createHash('sha256').update(fakeGlbBytes).digest('hex');
+
+    expect(contract.glbSha256).toBe(expectedSha);
+    expect(contract.clipName).toBe('celebrate');
+    expect(contract.durationSeconds).toBe(1.4);
+    expect(contract.stationaryRootBone).toBe('Hips');
+    expect(contract.meshNames).toEqual(['Bear_fixed_outfit']);
+    expect(contract.clips).toEqual([
+      { name: 'celebrate', durationSeconds: 1.4, minMotionM: 0.02 },
+      { name: 'clap', durationSeconds: 2.2, minMotionM: 0.02 },
+    ]);
+
+    const written = JSON.parse(fs.readFileSync(path.join(fakeRepo, outputs.runtimeContract), 'utf8'));
+    expect(written).toEqual(contract);
   });
 });

@@ -36,6 +36,7 @@
     "verify:integration": "tsx tools/verification/run.ts --profile=integration",
     "setup:browsers": "playwright install chromium webkit",
     "avatar:blender": "python3 tools/avatar/blender_cli.py",
+    "avatar:bear:build": "node tools/avatar/build_bear_revision.mjs",
     "avatar:catalog:inspect": "node tools/avatar/verify_catalog_inspection.mjs",
     "avatar:catalog:capture": "node tools/avatar/capture_catalog_style_review.mjs",
     "avatar:gallery:inspect": "node tools/avatar/verify_asset_gallery.mjs",
