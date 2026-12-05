@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "sockets": {
+    "Socket_HeadCrown": {
+      "parentBone": "Head",
+      "position": [0, 72.2, 0.8],
+      "rotationEulerXYZ": [-0.04, 0, 0]
+    },
+    "Socket_HeadHat": {
+      "parentBone": "Head",
+      "position": [0, 72.8, 0.4],
+      "rotationEulerXYZ": [-0.05, 0, 0]
+    },
+    "Socket_HeadBulb": {
+      "parentBone": "Head",
+      "position": [0, 84.5, 4.0],
+      "rotationEulerXYZ": [0, 0, 0]
+    },
+    "Socket_HeadMask": {
+      "parentBone": "Head",
+      "position": [0, 36.2, 36.0],
+      "rotationEulerXYZ": [0, 0, 0]
+    },
+    "Socket_HeadFace": {
+      "parentBone": "Head",
+      "position": [0, 0, 0],
+      "rotationEulerXYZ": [0, 0, 0]
+    },
+    "Socket_RightSearch": {
+      "parentBone": "RightHand",
+      "position": [-2.2, 12.0, -2.0],
+      "rotationEulerXYZ": [0, 0, 0]
+    },
+    "Socket_RightFlagGrip": {
+      "parentBone": "RightHand",
+      "position": [-5.2, 13.5, -14.0],
+      "rotationEulerXYZ": [0, 0, 0]
+    },
+    "Socket_RightMaracaGrip": {
+      "parentBone": "RightHand",
+      "position": [-5.2, 13.5, -10.0],
+      "rotationEulerXYZ": [0, 0, 0]
+    },
+    "Socket_LeftMaracaGrip": {
+      "parentBone": "LeftHand",
+      "position": [5.2, 13.5, -10.0],
+      "rotationEulerXYZ": [0, 0, 0]
+    }
+  },
+  "props": [
+    {
+      "id": "searchGlass",
+      "nodeName": "Prop_SearchGlass",
+      "socket": "Socket_RightSearch",
+      "clips": ["search"],
+      "fadeIn": 0.14,
+      "fadeOut": 0.14,
+      "behavior": "standard"
+    },
+    {
+      "id": "thinkBulb",
+      "nodeName": "Prop_ThinkBulb",
+      "childNodeNames": ["Prop_ThinkBulb_Rays"],
+      "socket": "Socket_HeadBulb",
+      "clips": ["think"],
+      "fadeIn": 0.24,
+      "fadeOut": 0.2,
+      "windowStart": 0.48,
+      "windowEnd": 0.94,
+      "behavior": "think_bulb"
+    },
+    {
+      "id": "flexMask",
+      "nodeName": "Prop_FlexMask",
+      "socket": "Socket_HeadMask",
+      "clips": ["flex"],
+      "fadeIn": 0.14,
+      "fadeOut": 0.14,
+      "behavior": "standard"
+    },
+    {
+      "id": "bowHat",
+      "nodeName": "Prop_BowHat",
+      "socket": "Socket_HeadHat",
+      "clips": ["bow"],
+      "fadeIn": 0.1,
+      "fadeOut": 0.1,
+      "behavior": "bow_hat"
+    },
+    {
+      "id": "marchFlag",
+      "nodeName": "Prop_MarchFlag",
+      "socket": "Socket_RightFlagGrip",
+      "clips": ["march"],
+      "fadeIn": 0.14,
+      "fadeOut": 0.14,
+      "behavior": "standard"
+    },
+    {
+      "id": "wiggleLeftMaraca",
+      "nodeName": "Prop_Maraca_L",
+      "socket": "Socket_LeftMaracaGrip",
+      "clips": ["wiggle"],
+      "fadeIn": 0.14,
+      "fadeOut": 0.14,
+      "behavior": "standard"
+    },
+    {
+      "id": "wiggleRightMaraca",
+      "nodeName": "Prop_Maraca_R",
+      "socket": "Socket_RightMaracaGrip",
+      "clips": ["wiggle"],
+      "fadeIn": 0.14,
+      "fadeOut": 0.14,
+      "behavior": "standard"
+    },
+    {
+      "id": "perfectCrown",
+      "nodeName": "Prop_PerfectCrown",
+      "socket": "Socket_HeadCrown",
+      "clips": ["perfect_crown"],
+      "fadeIn": 0.14,
+      "fadeOut": 0.14,
+      "behavior": "standard"
+    }
+  ],
+  "facialNodes": {
+    "socket": "Socket_HeadFace",
+    "nodes": {
+      "eyelidLeft": "Prop_Eyelid_L",
+      "eyelidRight": "Prop_Eyelid_R",
+      "browLeft": "Prop_Brow_L",
+      "browRight": "Prop_Brow_R",
+      "mouthSmile": "Prop_Mouth_Smile",
+      "mouthO": "Prop_Mouth_O"
+    },
+    "eyelidLeftOffset": [17.3, 36.5, 32.9],
+    "eyelidRightOffset": [-17.3, 35.6, 33.95],
+    "eyelidScale": [0.95, 0.88, 0.8],
+    "eyelidOpenRotX": -1.55,
+    "eyelidClosedRotX": 0.92,
+    "eyelidLeftYawRad": 0.3,
+    "eyelidRightYawRad": -0.28,
+    "browLeftOffset": [17.3, 41.2, 36.2],
+    "browRightOffset": [-17.3, 40.4, 37.65],
+    "browScale": [1.0, 1.0, 0.58],
+    "browArcRad": 2.1362830044410597,
+    "browBaseRotZ": 0.5026548245743667,
+    "browRestSlopeRad": 0.14,
+    "browLeftYawRad": 0.42,
+    "browRightYawRad": -0.38,
+    "mouthPivotY": 18.0
+  }
+}
