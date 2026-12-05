@@ -606,13 +606,13 @@ def attach_bear_accessories(arm, include_facial=True):
     obj_hat.data.materials.append(mat_red)
     props['bow'] = [obj_hat]
 
-    # 5. Wavy 3D Pennant Flag (RightHand) — 72 cm staff angled outward (+X) with closed 38 x 30 cm pennant
+    # 5. Wavy 3D Pennant Flag (RightHand) — 66 cm staff gripped inside closed fist along +local Z
     bm = bmesh.new()
-    holder = _orient_y_matrix((-2.2, 12.0, -2.5), (0.0, 0.99, 0.14))
+    holder = _orient_y_matrix((-5.2, 13.5, -14.0), (0.0, 0.14, 0.99))
     _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=14, radius1=2.0, radius2=2.0, depth=66.0), holder @ Matrix.Translation((0.0, 33.0, 0.0)) @ cyl_y, 0)
     _add_part(bm, lambda t: bmesh.ops.create_uvsphere(t, u_segments=16, v_segments=12, radius=3.8), holder @ Matrix.Translation((0.0, 67.0, 0.0)), 1)
     segs_x = 16
-    yaw = 2.05
+    yaw = 0.25
     cos_y, sin_y = math.cos(yaw), math.sin(yaw)
     half_thick = 0.7
     front_cols = []
@@ -656,18 +656,18 @@ def attach_bear_accessories(arm, include_facial=True):
     obj_flag.data.materials.append(mat_flag_cloth)
     props['march'] = [obj_flag]
 
-    # 6. Symmetric Upright Fiesta Maracas (LeftHand + RightHand)
+    # 6. Symmetric Upright Fiesta Maracas (LeftHand + RightHand) gripped inside closed fists along +local Z
     wiggle_objs = []
     for side_bone, origin, dir_vec in [
-        ('LeftHand', (2.5, 13.0, 1.5), (-0.28, 0.90, 0.33)),
-        ('RightHand', (-2.2, 13.0, -2.0), (0.28, 0.90, 0.33)),
+        ('LeftHand', (5.2, 13.5, -10.0), (-0.08, 0.18, 0.98)),
+        ('RightHand', (-5.2, 13.5, -10.0), (0.08, 0.18, 0.98)),
     ]:
         bm = bmesh.new()
         holder = _orient_y_matrix(origin, dir_vec)
-        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=14, radius1=2.8, radius2=2.3, depth=30.0), holder @ Matrix.Translation((0.0, 10.0, 0.0)) @ cyl_y, 0)
-        _add_part(bm, lambda t: bmesh.ops.create_uvsphere(t, u_segments=22, v_segments=16, radius=14.5), holder @ Matrix.Translation((0.0, 38.0, 0.0)) @ Matrix.Diagonal((1.0, 1.24, 1.0, 1.0)), 1)
-        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=22, radius1=14.8, radius2=14.8, depth=3.2), holder @ Matrix.Translation((0.0, 38.0, 0.0)) @ cyl_y, 2)
-        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=22, radius1=14.2, radius2=14.2, depth=2.6), holder @ Matrix.Translation((0.0, 44.0, 0.0)) @ cyl_y, 3)
+        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=14, radius1=2.8, radius2=2.3, depth=30.0), holder @ Matrix.Translation((0.0, 16.0, 0.0)) @ cyl_y, 0)
+        _add_part(bm, lambda t: bmesh.ops.create_uvsphere(t, u_segments=22, v_segments=16, radius=14.5), holder @ Matrix.Translation((0.0, 42.0, 0.0)) @ Matrix.Diagonal((1.0, 1.24, 1.0, 1.0)), 1)
+        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=22, radius1=14.8, radius2=14.8, depth=3.2), holder @ Matrix.Translation((0.0, 42.0, 0.0)) @ cyl_y, 2)
+        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=22, radius1=14.2, radius2=14.2, depth=2.6), holder @ Matrix.Translation((0.0, 48.0, 0.0)) @ cyl_y, 3)
         m_mar = bpy.data.meshes.new(f'Prop_Maraca_{side_bone}')
         bm.to_mesh(m_mar)
         bm.free()
@@ -861,13 +861,15 @@ def sync_bear_accessories(props, clip_name, normalized_progress=None, elapsed_se
 
     m_pose = compute_mouth_pose(clip_name, progress)
     bear_obj = bpy.data.objects.get('Bear_fixed_outfit')
-    has_jaw_morph = bool(
-        bear_obj
-        and getattr(bear_obj.data, 'shape_keys', None)
-        and 'jaw_open' in bear_obj.data.shape_keys.key_blocks
-    )
+    sk = getattr(bear_obj.data, 'shape_keys', None) if bear_obj else None
+    has_jaw_morph = bool(sk and 'jaw_open' in sk.key_blocks)
     if has_jaw_morph:
-        bear_obj.data.shape_keys.key_blocks['jaw_open'].value = m_pose['jawOpen']
+        sk.key_blocks['jaw_open'].value = m_pose['jawOpen']
+    if sk:
+        if 'fist_right' in sk.key_blocks:
+            sk.key_blocks['fist_right'].value = prop_scale if clip_name in ('march', 'wiggle') else 0.0
+        if 'fist_left' in sk.key_blocks:
+            sk.key_blocks['fist_left'].value = prop_scale if clip_name == 'wiggle' else 0.0
 
     mouths = props.get('__mouth__', [])
     if mouths:

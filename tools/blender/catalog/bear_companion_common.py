@@ -288,9 +288,10 @@ def decimate_and_normalize_skin(mesh, arm, ratio=0.28, min_weight=1e-3, max_infl
 
 
 def clean_tshirt_hem_weights(mesh, arm):
-    """Transfer stray leg weights on torso blue t-shirt hem vertices onto Hips (80%) and Spine02 (20%)."""
+    """Transfer stray leg weights off the entire blue t-shirt hem onto Hips (80%) / Spine02 (20%)
+    and smoothly blend the upper pants waistband beneath the hem onto Hips so jump/march never tear."""
     if not mesh.data.materials or not mesh.data.uv_layers.active:
-        return {'transferred_vertices': 0}
+        return {'transferred_vertices': 0, 'blended_waist_vertices': 0}
     mat = mesh.data.materials[0]
     tex_imgs = [node.image for node in mat.node_tree.nodes if node.type == 'TEX_IMAGE' and node.image]
     img_color = next(
@@ -298,7 +299,7 @@ def clean_tshirt_hem_weights(mesh, arm):
         None,
     )
     if img_color is None:
-        return {'transferred_vertices': 0}
+        return {'transferred_vertices': 0, 'blended_waist_vertices': 0}
 
     hips_vg = mesh.vertex_groups.get('Hips') or mesh.vertex_groups.new(name='Hips')
     spine_name = 'Spine02' if 'Spine02' in arm.data.bones else 'Spine'
@@ -314,10 +315,11 @@ def clean_tshirt_hem_weights(mesh, arm):
     w, h = img_color.size
     pixels = np.array(img_color.pixels[:], dtype=np.float32).reshape((h, w, 4))
     transferred = 0
+    blended_waist = 0
     for v in mesh.data.vertices:
         wp = mesh.matrix_world @ v.co
-        # Stay strictly inside torso hem belt (excluding blue arms |x|>0.30 and blue sneakers z<0.35).
-        if not (0.76 <= wp.z <= 0.98 and abs(wp.x) <= 0.30):
+        # Stay strictly below armpit/sleeves (z<=0.88) and above sneakers (z>=0.63).
+        if not (0.63 <= wp.z <= 0.88 and abs(wp.x) <= 0.45):
             continue
         uv = vert_uv.get(v.index)
         if uv is None:
@@ -325,23 +327,41 @@ def clean_tshirt_hem_weights(mesh, arm):
         ix = min(w - 1, max(0, int((uv.x % 1.0) * w)))
         iy = min(h - 1, max(0, int((uv.y % 1.0) * h)))
         rgb = pixels[iy, ix, :3]
-        if not (rgb[2] > rgb[0] + 0.12 and rgb[2] > 0.45):
-            continue
-        leg_total = sum(g.weight for g in v.groups if vg_by_idx.get(g.group) in leg_names and g.weight > 0.0)
+        leg_entries = [
+            (vg_by_idx.get(g.group), g.weight)
+            for g in v.groups
+            if vg_by_idx.get(g.group) in leg_names and g.weight > 0.0
+        ]
+        leg_total = sum(wt for _, wt in leg_entries)
         if leg_total <= 1e-6:
             continue
-        for lname in leg_names:
-            vg = mesh.vertex_groups.get(lname)
-            if vg is not None:
-                try:
-                    vg.remove([v.index])
-                except RuntimeError:
-                    pass
-        hips_vg.add([v.index], leg_total * 0.80, 'ADD')
-        spine_vg.add([v.index], leg_total * 0.20, 'ADD')
-        transferred += 1
+
+        is_shirt_blue = (rgb[2] > rgb[0] + 0.12 and rgb[2] > 0.42 and wp.z >= 0.68)
+        if is_shirt_blue:
+            for lname, _ in leg_entries:
+                vg = mesh.vertex_groups.get(lname)
+                if vg is not None:
+                    try:
+                        vg.remove([v.index])
+                    except RuntimeError:
+                        pass
+            hips_vg.add([v.index], leg_total * 0.80, 'ADD')
+            spine_vg.add([v.index], leg_total * 0.20, 'ADD')
+            transferred += 1
+        elif wp.z <= 0.76:
+            # Smoothly bridge the upper pants waistband tucked directly beneath the shirt hem onto Hips
+            # so flexing thighs in jump/march never shear or poke through the lower hem.
+            t = max(0.0, min(1.0, (wp.z - 0.63) / 0.11))
+            blend = (0.5 - 0.5 * math.cos(math.pi * t)) * 0.85
+            if blend > 1e-3:
+                for lname, wt in leg_entries:
+                    vg = mesh.vertex_groups.get(lname)
+                    if vg is not None:
+                        vg.add([v.index], wt * (1.0 - blend), 'REPLACE')
+                hips_vg.add([v.index], leg_total * blend, 'ADD')
+                blended_waist += 1
     mesh.data.update()
-    return {'transferred_vertices': transferred}
+    return {'transferred_vertices': transferred, 'blended_waist_vertices': blended_waist}
 
 
 def _rasterize_uv_coverage(mesh, width, height):
@@ -631,6 +651,86 @@ def add_jaw_open_shape_key(mesh, arm):
         'affected_vertices': affected_vertices,
         'max_chin_drop_cm': round(max_chin_drop_cm, 3),
     }
+
+
+def add_fist_shape_keys(mesh, arm):
+    """Author sparse `fist_left` and `fist_right` shape keys curling the paw fingers & thumb
+    around a local-Z grip tunnel for march flagpole and wiggle maracas."""
+    if not mesh.data.shape_keys:
+        mesh.shape_key_add(name='Basis', from_mix=False)
+    basis = mesh.data.shape_keys.key_blocks['Basis']
+
+    def _cos_ramp(t):
+        clamped = max(0.0, min(1.0, t))
+        return 0.5 - 0.5 * math.cos(math.pi * clamped)
+
+    stats = {}
+    for side, key_name, palm_dir in [('Left', 'fist_left', 1.0), ('Right', 'fist_right', -1.0)]:
+        bone_name = f'{side}Hand'
+        hand_vg = mesh.vertex_groups.get(bone_name)
+        bone = arm.data.bones.get(bone_name)
+        if hand_vg is None or bone is None:
+            stats[key_name] = {'affected_vertices': 0, 'max_curl_cm': 0.0}
+            continue
+        hand_idx = hand_vg.index
+        to_hand = bone.matrix_local.inverted()
+        to_mesh = bone.matrix_local
+
+        existing = mesh.data.shape_keys.key_blocks.get(key_name)
+        if existing is not None:
+            mesh.shape_key_remove(existing)
+        fist_key = mesh.shape_key_add(name=key_name, from_mix=False)
+
+        # Curl sign around +local Z so +local Y fingers roll inward toward palm_dir * local X
+        curl_sign = -palm_dir
+        affected = 0
+        max_disp = 0.0
+        for i, v in enumerate(mesh.data.vertices):
+            hw = sum(g.weight for g in v.groups if g.group == hand_idx)
+            if hw <= 0.15:
+                fist_key.data[i].co = basis.data[i].co.copy()
+                continue
+            smooth_hw = _cos_ramp((hw - 0.15) / 0.55)
+            p = to_hand @ basis.data[i].co
+            displaced = p.copy()
+
+            # 1. Four-finger smooth chained MCP + PIP knuckle curl around the local-Z grip tunnel
+            if p.y > 9.5 and p.z < 11.5:
+                finger_mask = (1.0 - _cos_ramp((p.z - 5.5) / 6.0)) * smooth_hw
+                w1 = _cos_ramp((p.y - 9.5) / 8.5) * finger_mask
+                mcp_pivot = Vector((palm_dir * 5.0, 12.0, p.z))
+                rot1 = Quaternion((0.0, 0.0, 1.0), math.radians(curl_sign * 74.0 * w1))
+                if w1 > 1e-4:
+                    displaced = mcp_pivot + (rot1 @ (displaced - mcp_pivot))
+                w2 = _cos_ramp((p.y - 16.5) / 10.5) * finger_mask
+                if w2 > 1e-4:
+                    pip_rest = Vector((palm_dir * 4.5, 17.5, p.z))
+                    pip_pivot = mcp_pivot + (rot1 @ (pip_rest - mcp_pivot))
+                    rot2 = Quaternion((0.0, 0.0, 1.0), math.radians(curl_sign * 34.0 * w2))
+                    displaced = pip_pivot + (rot2 @ (displaced - pip_pivot))
+
+            # 2. Gentle thumb wrap over the front/side of the curled index finger (no web fold)
+            if p.z > 6.5 and p.y > 4.0:
+                thumb_mask = _cos_ramp((p.z - 6.5) / 5.5) * _cos_ramp((p.y - 4.0) / 6.0) * smooth_hw
+                if thumb_mask > 1e-4:
+                    thumb_pivot = Vector((palm_dir * 4.0, 10.5, 6.5))
+                    rot_ty = Quaternion((0.0, 1.0, 0.0), math.radians(palm_dir * 32.0 * thumb_mask))
+                    rot_tx = Quaternion((1.0, 0.0, 0.0), math.radians(-14.0 * thumb_mask))
+                    displaced = thumb_pivot + (rot_tx @ (rot_ty @ (displaced - thumb_pivot)))
+
+            disp_len = (displaced - p).length
+            if disp_len < 0.08:
+                fist_key.data[i].co = basis.data[i].co.copy()
+            else:
+                fist_key.data[i].co = to_mesh @ displaced
+                affected += 1
+                max_disp = max(max_disp, disp_len)
+
+        fist_key.value = 0.0
+        stats[key_name] = {'affected_vertices': affected, 'max_curl_cm': round(max_disp, 3)}
+
+    mesh.data.update()
+    return stats
 
 
 def export_model(path, arm, meshes, animation=False, animation_mode='ACTIVE_ACTIONS', force_sampling=True):

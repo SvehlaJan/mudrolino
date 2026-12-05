@@ -43,9 +43,9 @@ const steps = [];
 let previous = input;
 for (const [name, command, options] of [
   ['resized.glb', 'resize', ['--width', '640', '--height', '640']],
-  ['resized-normal.glb', 'resize', ['--width', '256', '--height', '256', '--pattern', '*normal*']],
+  ['resized-normal.glb', 'resize', ['--width', '192', '--height', '192', '--pattern', '*normal*']],
   ['resized-mr.glb', 'resize', ['--width', '128', '--height', '128', '--pattern', '*metallic*']],
-  ['webp.glb', 'webp', ['--quality', '66', '--effort', '80']],
+  ['webp.glb', 'webp', ['--quality', '60', '--effort', '80']],
 ]) {
   const output = path.join(directory, name);
   execFileSync(process.execPath, [cli, command, previous, output, ...options], { stdio: 'inherit' });

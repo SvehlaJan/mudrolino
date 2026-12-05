@@ -12,6 +12,7 @@ import {
   computeBlinkAmount,
   computeBowHatPose,
   computeBrowPose,
+  computeFistPose,
   computeMouthPose,
   computePropScale,
   syncCompanionAccessories,
@@ -220,7 +221,7 @@ describe('companionAccessories', () => {
       expect(thinkBulb.visible).toBe(false);
     });
 
-    it('holds marchFlag upright inside framing on RightHand with 66 cm pole and 34 cm pennant', () => {
+    it('holds marchFlag along closed-fist grip tunnel (+Z on RightHand) with 66 cm pole and 34 cm pennant', () => {
       const scene = createRigScene({ includeBearMesh: true });
       syncCompanionAccessories(scene, 'march', 0.5, 1.0);
 
@@ -230,7 +231,7 @@ describe('companionAccessories', () => {
 
       const holder = marchFlag.children[0] as Group;
       const holderYAxis = new Vector3(0, 1, 0).applyQuaternion(holder.quaternion);
-      expect(holderYAxis.y).toBeGreaterThanOrEqual(0.98);
+      expect(holderYAxis.z).toBeGreaterThanOrEqual(0.98);
       expect(holderYAxis.x).toBeCloseTo(0, 2);
 
       const meshes = collectMeshes(marchFlag);
@@ -252,7 +253,7 @@ describe('companionAccessories', () => {
       expect(marchFlag.visible).toBe(false);
     });
 
-    it('scales oversized fiesta maracas on LeftHand and RightHand only during wiggle', () => {
+    it('scales oversized fiesta maracas inside closed fists on LeftHand and RightHand only during wiggle', () => {
       const scene = createRigScene({ includeBearMesh: true });
       syncCompanionAccessories(scene, 'wiggle', 0.5, 1.0);
 
@@ -269,11 +270,42 @@ describe('companionAccessories', () => {
       );
       expect(handleMesh).toBeDefined();
       const gourdMesh = meshes.find((m) => m.geometry.type === 'SphereGeometry')!;
-      expect(gourdMesh.position.y).toBe(38);
+      expect(gourdMesh.position.y).toBe(42);
 
       syncCompanionAccessories(scene, 'celebrate', 0.5, 1.0);
       expect(leftMaraca.visible).toBe(false);
       expect(rightMaraca.visible).toBe(false);
+    });
+
+    it('drives fist_left and fist_right morph targets on march (right) and wiggle (both) while preserving frame-0 and legacy GLB safety', () => {
+      expect(computeFistPose('march', 0)).toEqual({ left: 0, right: 0 });
+      expect(computeFistPose('march', 0.5)).toEqual({ left: 0, right: 1 });
+      expect(computeFistPose('wiggle', 0.5)).toEqual({ left: 1, right: 1 });
+      expect(computeFistPose('clap', 0.5)).toEqual({ left: 0, right: 0 });
+
+      const fistScene = createRigScene({ includeBearMesh: true });
+      const fistMesh = new Mesh();
+      fistMesh.name = 'Bear_fixed_outfit';
+      fistMesh.morphTargetDictionary = { jaw_open: 0, fist_left: 1, fist_right: 2 };
+      fistMesh.morphTargetInfluences = [0, 0, 0];
+      fistScene.remove(fistScene.getObjectByName('Bear_fixed_outfit')!);
+      fistScene.add(fistMesh);
+
+      syncCompanionAccessories(fistScene, 'march', 0.5, 0.5);
+      expect(fistMesh.morphTargetInfluences[1]).toBe(0);
+      expect(fistMesh.morphTargetInfluences[2]).toBe(1);
+
+      syncCompanionAccessories(fistScene, 'wiggle', 0.5, 0.5);
+      expect(fistMesh.morphTargetInfluences[1]).toBe(1);
+      expect(fistMesh.morphTargetInfluences[2]).toBe(1);
+
+      syncCompanionAccessories(fistScene, 'wiggle', 0, 0);
+      expect(fistMesh.morphTargetInfluences[1]).toBe(0);
+      expect(fistMesh.morphTargetInfluences[2]).toBe(0);
+
+      syncCompanionAccessories(fistScene, 'idle', 0.5, 0.5);
+      expect(fistMesh.morphTargetInfluences[1]).toBe(0);
+      expect(fistMesh.morphTargetInfluences[2]).toBe(0);
     });
 
     it('keeps bowHat seated on Head between the ears throughout the entire bow clip', () => {

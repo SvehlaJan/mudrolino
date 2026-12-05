@@ -12,6 +12,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bear_accessories import create_studio_accessories, set_active_studio_accessory
 from bear_companion_common import (
+    add_fist_shape_keys,
     add_jaw_open_shape_key,
     decimate_and_normalize_skin,
     digest,
@@ -563,18 +564,20 @@ def pose_clap(arm, mesh, phase, design):
 
     for side, sign in [('Left', 1), ('Right', -1)]:
         rotate_world(arm, f'{side}Shoulder', (0, 1, 0), -sign * (1.6 * rest - 2.0 * lift))
-        rotate_world(arm, f'{side}Shoulder', (0, 0, 1), -sign * (20.0 * lift + 5.0 * clap_pulse))
+        rotate_world(arm, f'{side}Shoulder', (0, 0, 1), -sign * (22.0 * lift + 5.0 * clap_pulse))
 
-        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm * rest + (relaxed_arm - 12.0) * lift))
-        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * rest + 54.0 * lift + 12.0 * clap_pulse))
-        rotate_world(arm, f'{side}Arm', (1, 0, 0), -4.0 * rest - 22.0 * lift)
+        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm * rest + (relaxed_arm - 15.0) * lift))
+        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * rest + 51.0 * lift + 12.0 * clap_pulse))
+        rotate_world(arm, f'{side}Arm', (1, 0, 0), -4.0 * rest - 16.0 * lift)
 
-        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 30.0) * lift)
-        rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * (4.0 * rest + 10.0 * lift + 46.0 * clap_pulse))
+        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 22.0) * lift)
+        rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * (4.0 * rest + 11.0 * lift + 49.0 * clap_pulse))
         rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest + 4.0 * lift))
+        # Supinate forearm + wrist together so palms face directly palm-to-palm with thumbs up, clear of chin & chest
+        rotate_local(arm, f'{side}ForeArm', (0, 1, 0), -sign * 42.0 * lift)
 
-        rotate_local(arm, f'{side}Hand', (0, 1, 0), -sign * 42.0 * lift)
-        rotate_world(arm, f'{side}Hand', (1, 0, 0), -18.0 * lift)
+        rotate_local(arm, f'{side}Hand', (0, 1, 0), -sign * 52.0 * lift)
+        rotate_world(arm, f'{side}Hand', (1, 0, 0), -8.0 * lift)
         rotate_world(arm, f'{side}Hand', (0, 0, 1), sign * (26.0 * lift + 36.0 * clap_pulse))
 
     return apply_floor_and_hop(arm, mesh, 0.0)
@@ -966,12 +969,14 @@ def pose_listen(arm, mesh, phase, design):
     rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest_r - 10.0 * limb_env)
 
     rotate_local(arm, 'RightForeArm', (0, 0, 1), -82.0 * limb_env + 4.0 * nod)
+    rotate_local(arm, 'RightForeArm', (0, 1, 0), 26.0 * limb_env)
     rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_r - 16.0 * limb_env)
     rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_r + 12.0 * limb_env)
     rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest_r)
 
-    rotate_world(arm, 'RightHand', (1, 0, 0), -10.0 * limb_env)
-    rotate_local(arm, 'RightHand', (0, 1, 0), -18.0 * limb_env)
+    # Rotate cupped palm perpendicular to the right ear (facing forward toward sound, thumb tucked behind ear)
+    rotate_world(arm, 'RightHand', (1, 0, 0), 8.0 * limb_env)
+    rotate_local(arm, 'RightHand', (0, 1, 0), 28.0 * limb_env)
     return apply_floor_and_hop(arm, mesh, 0.0)
 
 
@@ -1205,12 +1210,13 @@ def pose_march(arm, mesh, phase, design):
     rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest_l + (-relaxed_arm + 22.0) * limb_env + 5.0 * limb_wave)
     rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest_l + 30.0 * limb_env - 4.0 * limb_wave)
     rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest_l - 14.0 * limb_env + 4.0 * limb_wave)
-    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_l + 58.0 * limb_env + 5.0 * limb_wave)
-    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_l + (-relaxed_forearm - 12.0) * limb_env + 4.0 * limb_wave)
-    rotate_world(arm, 'RightForeArm', (0, 0, 1), 16.0 * limb_env)
+    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_l + 44.0 * limb_env + 5.0 * limb_wave)
+    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_l + (-relaxed_forearm - 18.0) * limb_env + 4.0 * limb_wave)
+    rotate_world(arm, 'RightForeArm', (0, 0, 1), 18.0 * limb_env)
     rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest_l)
-    rotate_world(arm, 'RightHand', (0, 1, 0), -8.0 * limb_env + 10.0 * limb_wave)
-    rotate_world(arm, 'RightHand', (1, 0, 0), -10.0 * limb_env + 6.0 * limb_wave)
+    # Orient closed RightHand fist so thumb (+local Z) points straight up carrying the vertical flagpole
+    rotate_world(arm, 'RightHand', (0, 1, 0), -46.0 * limb_env + 8.0 * limb_wave)
+    rotate_world(arm, 'RightHand', (1, 0, 0), -8.0 * limb_env + 5.0 * limb_wave)
 
     rotate_world(arm, 'LeftShoulder', (0, 0, 1), -4.0 * limb_env - 6.0 * limb_wave)
     rotate_world(arm, 'LeftArm', (0, 1, 0), relaxed_arm - 4.0 * limb_env)
@@ -1273,8 +1279,9 @@ def pose_wiggle(arm, mesh, phase, design):
         rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * (4.0 * rest_l + 20.0 * limb_env))
         rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest_l * (1.0 - 0.5 * env) - 16.0 * limb_env) + 5.0 * w_limb)
 
-        rotate_world(arm, f'{side}Hand', (1, 0, 0), 10.0 * shake)
-        rotate_world(arm, f'{side}Hand', (0, 1, 0), 5.0 * w_limb)
+        # Orient closed fists with thumb (+local Z) pointing upward & slightly outward holding maracas
+        rotate_world(arm, f'{side}Hand', (0, 1, 0), sign * 44.0 * limb_env + 5.0 * w_limb)
+        rotate_world(arm, f'{side}Hand', (1, 0, 0), -10.0 * limb_env + 10.0 * shake)
 
         rotate_world(arm, f'{side}UpLeg', (0, 1, 0), 9.0 * w)
         rotate_world(arm, f'{side}UpLeg', (0, 0, 1), -10.0 * w)
@@ -2167,6 +2174,7 @@ def main():
     baked_forehead_cleaned_texels = clean_baked_forehead(mesh, arm)
     bake_stats['baked_forehead_cleaned_texels'] = baked_forehead_cleaned_texels
     jaw_open_stats = add_jaw_open_shape_key(mesh, arm)
+    fist_keys_stats = add_fist_shape_keys(mesh, arm)
     bpy.data.objects.remove(bake_src, do_unlink=True)
     bpy.ops.outliner.orphans_purge(do_recursive=True)
 
@@ -2345,6 +2353,7 @@ def main():
         'decimation': decimate_stats,
         'bake': bake_stats,
         'jaw_open': jaw_open_stats,
+        'fist_keys': fist_keys_stats,
         'animation': 'celebrate',
         'duration_seconds': 1.4,
         'fps': 30,

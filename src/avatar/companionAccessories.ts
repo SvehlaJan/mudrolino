@@ -251,9 +251,14 @@ interface SharedAccessoryResources {
   mouthTongueMat: MeshStandardMaterial;
 }
 
-interface JawMorphTarget {
+interface MorphTargetBinding {
   influences: number[];
   index: number;
+}
+
+export interface FistPose {
+  left: number;
+  right: number;
 }
 
 interface AccessoryNodes {
@@ -275,7 +280,9 @@ interface AccessoryNodes {
   mouthGroup: Group;
   mouthCavity: Mesh;
   mouthTongue: Mesh;
-  jawMorph: JawMorphTarget | null;
+  jawMorph: MorphTargetBinding | null;
+  fistLeftMorph: MorphTargetBinding | null;
+  fistRightMorph: MorphTargetBinding | null;
 }
 
 let sharedResources: SharedAccessoryResources | null = null;
@@ -455,10 +462,10 @@ function buildMaskStrapGeometry(): BufferGeometry {
 }
 
 function buildWavyPennantGeometry(): BufferGeometry {
-  // 16-segment closed 34 x 28 cm wavy pennant streaming back/inward inside camera frame
+  // 16-segment closed 34 x 28 cm wavy pennant streaming cleanly off closed-fist flagpole
   const segsX = 16;
   const length = 34.0;
-  const yaw = 2.05;
+  const yaw = 0.25;
   const cosY = Math.cos(yaw);
   const sinY = Math.sin(yaw);
   const halfThick = 0.7;
@@ -845,7 +852,7 @@ function createTopHat(res: SharedAccessoryResources): { root: Group; visual: Gro
 function createPennantFlag(res: SharedAccessoryResources): Group {
   const root = createAccessoryRoot('marchFlag');
   const holder = new Group();
-  orientGroupYAlong(holder, [-2.2, 12.0, -2.5], [0.0, 0.99, 0.14]);
+  orientGroupYAlong(holder, [-5.2, 13.5, -14.0], [0.0, 0.14, 0.99]);
   root.add(holder);
 
   const pole = new Mesh(res.flagPoleGeo, res.flagWoodMat);
@@ -864,27 +871,27 @@ function createPennantFlag(res: SharedAccessoryResources): Group {
 
 function createMaraca(res: SharedAccessoryResources, side: 'left' | 'right'): Group {
   const root = createAccessoryRoot(side === 'left' ? 'wiggleLeftMaraca' : 'wiggleRightMaraca');
-  const origin: [number, number, number] = side === 'left' ? [2.5, 13.0, 1.5] : [-2.2, 13.0, -2.0];
-  const dir: [number, number, number] = side === 'left' ? [-0.28, 0.90, 0.33] : [0.28, 0.90, 0.33];
+  const origin: [number, number, number] = side === 'left' ? [5.2, 13.5, -10.0] : [-5.2, 13.5, -10.0];
+  const dir: [number, number, number] = side === 'left' ? [-0.08, 0.18, 0.98] : [0.08, 0.18, 0.98];
   const holder = new Group();
   orientGroupYAlong(holder, origin, dir);
   root.add(holder);
 
   const handle = new Mesh(res.maracaHandleGeo, res.maracaWoodMat);
-  handle.position.set(0, 10.0, 0);
+  handle.position.set(0, 16.0, 0);
   holder.add(handle);
 
   const gourd = new Mesh(res.maracaGourdGeo, res.maracaGourdMat);
   gourd.scale.set(1, 1.24, 1);
-  gourd.position.set(0, 38.0, 0);
+  gourd.position.set(0, 42.0, 0);
   holder.add(gourd);
 
   const band1 = new Mesh(res.maracaBand1Geo, res.maracaStripeMat);
-  band1.position.set(0, 38.0, 0);
+  band1.position.set(0, 42.0, 0);
   holder.add(band1);
 
   const band2 = new Mesh(res.maracaBand2Geo, res.maracaTealMat);
-  band2.position.set(0, 44.0, 0);
+  band2.position.set(0, 48.0, 0);
   holder.add(band2);
 
   return root;
@@ -1123,10 +1130,26 @@ export function computeBrowPose(
   };
 }
 
-function findJawMorphTarget(scene: Object3D, bearMesh: Object3D): JawMorphTarget | null {
-  const readMorph = (obj: Object3D): JawMorphTarget | null => {
+export function computeFistPose(
+  activeClipName: string | undefined | null,
+  normalizedProgress = 0.5,
+): FistPose {
+  if (!activeClipName) return { left: 0, right: 0 };
+  const grip = computePropScale(normalizedProgress);
+  if (grip <= 0) return { left: 0, right: 0 };
+  if (activeClipName === 'march') return { left: 0, right: grip };
+  if (activeClipName === 'wiggle') return { left: grip, right: grip };
+  return { left: 0, right: 0 };
+}
+
+function findNamedMorphTarget(
+  scene: Object3D,
+  bearMesh: Object3D,
+  targetName: string,
+): MorphTargetBinding | null {
+  const readMorph = (obj: Object3D): MorphTargetBinding | null => {
     const candidate = obj as Mesh;
-    const index = candidate.morphTargetDictionary?.jaw_open;
+    const index = candidate.morphTargetDictionary?.[targetName];
     if (
       typeof index === 'number' &&
       Array.isArray(candidate.morphTargetInfluences) &&
@@ -1141,7 +1164,7 @@ function findJawMorphTarget(scene: Object3D, bearMesh: Object3D): JawMorphTarget
   const direct = readMorph(bearMesh);
   if (direct) return direct;
 
-  let found: JawMorphTarget | null = null;
+  let found: MorphTargetBinding | null = null;
   scene.traverse((obj) => {
     if (found) return;
     if (('isSkinnedMesh' in obj || 'isMesh' in obj) && obj.name !== ACCESSORY_GROUP_NAME) {
@@ -1168,7 +1191,9 @@ function ensureAccessories(scene: Object3D): AccessoryNodes | null {
   const leftBrow = createBrow(res, 'left');
   const rightBrow = createBrow(res, 'right');
   const { mouthGroup, mouthCavity, mouthTongue } = createMouthGroup(res);
-  const jawMorph = findJawMorphTarget(scene, bearMesh);
+  const jawMorph = findNamedMorphTarget(scene, bearMesh, 'jaw_open');
+  const fistLeftMorph = findNamedMorphTarget(scene, bearMesh, 'fist_left');
+  const fistRightMorph = findNamedMorphTarget(scene, bearMesh, 'fist_right');
   facialGroup.add(leftEyelid, rightEyelid, leftBrow, rightBrow, mouthGroup);
 
   const searchGlass = createMagnifyingGlass(res);
@@ -1226,6 +1251,8 @@ function ensureAccessories(scene: Object3D): AccessoryNodes | null {
     mouthCavity,
     mouthTongue,
     jawMorph,
+    fistLeftMorph,
+    fistRightMorph,
   };
 
   sceneAccessoryCache.set(scene, nodes);
@@ -1257,10 +1284,18 @@ export function syncCompanionAccessories(
 
   applyPivotScale(nodes.searchGlass, activeClipName === 'search' ? propScale : 0, [0, 12, 0]);
   applyPivotScale(nodes.flexMask, activeClipName === 'flex' ? propScale : 0, MASK_PIVOT);
-  applyPivotScale(nodes.marchFlag, activeClipName === 'march' ? propScale : 0, [0, 12, 0]);
-  applyPivotScale(nodes.wiggleLeftMaraca, activeClipName === 'wiggle' ? propScale : 0, [2.5, 13.0, 1.5]);
-  applyPivotScale(nodes.wiggleRightMaraca, activeClipName === 'wiggle' ? propScale : 0, [-2.2, 13.0, -2.0]);
+  applyPivotScale(nodes.marchFlag, activeClipName === 'march' ? propScale : 0, [-5.2, 13.5, 0]);
+  applyPivotScale(nodes.wiggleLeftMaraca, activeClipName === 'wiggle' ? propScale : 0, [5.2, 13.5, 0]);
+  applyPivotScale(nodes.wiggleRightMaraca, activeClipName === 'wiggle' ? propScale : 0, [-5.2, 13.5, 0]);
   applyPivotScale(nodes.perfectCrown, activeClipName === 'perfect_crown' ? propScale : 0);
+
+  const fistPose = computeFistPose(activeClipName, normalizedProgress);
+  if (nodes.fistLeftMorph) {
+    nodes.fistLeftMorph.influences[nodes.fistLeftMorph.index] = fistPose.left;
+  }
+  if (nodes.fistRightMorph) {
+    nodes.fistRightMorph.influences[nodes.fistRightMorph.index] = fistPose.right;
+  }
 
   if (activeClipName === 'bow') {
     const hatPose = computeBowHatPose(normalizedProgress);

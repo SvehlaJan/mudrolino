@@ -1675,52 +1675,52 @@
       "size": 20520044
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/celebration.blend": {
-      "sha256": "0dc30e99dc12c934adb2a96af34d84c7715ffd70e9744947fe5fc409059756b8",
-      "size": 7126138
+      "sha256": "ac29d4393e940b7211a104a387d09794a9f4f2a2eaeb66ba462f6f9532eba29e",
+      "size": 7130947
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/celebration.glb": {
-      "sha256": "8f575a8a8f8b45446b8899aac2554aa36cb2ec3f53ba7dfead4551d8b0f35711",
-      "size": 5579128
+      "sha256": "9d9a12bb0df89fefc6e8ee7eb437e4b87aa83e412bb7b731f16cb3d307eacd64",
+      "size": 5590776
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/model.glb": {
-      "sha256": "579ce74bfafd4d8fd1ea7cc9f33eb8cedfafbc1f68be5a0cf53c214bbda4e938",
-      "size": 1455184
+      "sha256": "8115798a7a4d2f8489e0737a9854dc76df8b86708a3d31d10ef6f35b115bc5e1",
+      "size": 1461124
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/packed.glb": {
-      "sha256": "fe6db6ed0a5ed9f1e98bf7f215daa495a084e31731e1d9b142fe3ce492f32f78",
-      "size": 1455136
+      "sha256": "5749d59f3310ecce81d32ac7edd0c3a8b2ab870a58c6b5839103519c91c9b13c",
+      "size": 1461076
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/pruned.glb": {
-      "sha256": "63f397a0f5c1a1bdb55767441e98df8fc9d4cbc0e355a8e3931eb41496af1a50",
-      "size": 1496636
+      "sha256": "8be9e243b7c00cb23fb26fb6898aff1988f40f9276e480285889993d1ddba310",
+      "size": 1502696
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/resized-mr.glb": {
-      "sha256": "7cae4150755e66474e20f9455f03c6f4e9434490604ec357bf9b3afaffb3962e",
-      "size": 2522588
+      "sha256": "3acd61829df3b7c05a5f1a2c4180ca7a80cccff145d66d22e70380b6ad13c617",
+      "size": 2483152
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/resized-normal.glb": {
-      "sha256": "36a9463ebbca27999cdf2f91092daf6ce524d95e6e7a15382ae07995bf521dc6",
-      "size": 2643620
+      "sha256": "fda93090437b3a893b502c4ef36ab79db4ec7bedf70f5890b4d93b25f513af9f",
+      "size": 2604188
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/resized.glb": {
-      "sha256": "61ff8e6b99b5ce0487ac52ac8547492f59141e0047972271ce7b197501cf0118",
-      "size": 2851332
+      "sha256": "928a3e40aa8650177423bb3323fa8b76cdb77daf28ad2ba3be5af14a8c44d179",
+      "size": 2862868
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/sparse.glb": {
-      "sha256": "fe6db6ed0a5ed9f1e98bf7f215daa495a084e31731e1d9b142fe3ce492f32f78",
-      "size": 1455136
+      "sha256": "5749d59f3310ecce81d32ac7edd0c3a8b2ab870a58c6b5839103519c91c9b13c",
+      "size": 1461076
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/tangent8.glb": {
-      "sha256": "5b0b1f2a8742f0e4248c7503686b510925ea3c6ffd9766f9a68fcec9afddbc8f",
-      "size": 1549068
+      "sha256": "a1faf28b93e8b808119b09fe32ddf3dcaf914a5adcbccf22ff6bc1bb5ad93dc2",
+      "size": 1555008
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/tangents.glb": {
-      "sha256": "ff66292b85ba042b5e4db3815cf4a7b939cf64491dd1f838d056e0cf65f01ce9",
-      "size": 1690000
+      "sha256": "fdbc57e9022c8fe97900bab6d7fd07aaed0ba142e8bf64b1532a4de7fc3522ea",
+      "size": 1695940
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/webp.glb": {
-      "sha256": "c0a613dba36d920337b40a12e90243e98ba55467111a4d3dcc6555d23982170b",
-      "size": 1762424
+      "sha256": "6e9b23cf2f6309c25d780e6c9ec0a910cf3b1e99767ba31d37afaa21d51496b9",
+      "size": 1768564
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v2/celebration.blend": {
       "sha256": "41bfa7023493474200382a81806a58efdb77f247be373e56b4fe2e3727952df8",
