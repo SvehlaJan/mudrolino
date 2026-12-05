@@ -187,18 +187,24 @@ describe('companionAccessories', () => {
       expect(flexMask.visible).toBe(false);
     });
 
-    it('positions thinkBulb clear of crown/ears near [-30, 82.5, 22] and pulses within [0.48, 0.94] on think', () => {
+    it('centers thinkBulb upright above the head at [0, 84.5, 4] and pulses within [0.48, 0.94] on think', () => {
       const scene = createRigScene({ includeBearMesh: true });
       syncCompanionAccessories(scene, 'think', 0.71, 1.0);
 
       const head = scene.getObjectByName('Head')!;
       const thinkBulb = findAccessoryGroup(head, 'thinkBulb');
 
-      expect(thinkBulb.position.x).toBe(-30);
-      expect(Math.abs(thinkBulb.position.y - 82.5)).toBeLessThanOrEqual(1.3);
-      expect(thinkBulb.position.z).toBe(22);
+      expect(thinkBulb.position.x).toBe(0);
+      expect(Math.abs(thinkBulb.position.y - 84.5)).toBeLessThanOrEqual(1.3);
+      expect(thinkBulb.position.z).toBe(4);
+      expect(thinkBulb.rotation.z).toBe(0);
       expect(thinkBulb.visible).toBe(true);
       expect(thinkBulb.scale.x).toBeCloseTo(1, 5);
+
+      const globeMesh = collectMeshes(thinkBulb).find(
+        (m) => m.position.y > 5 && m.geometry.type === 'SphereGeometry',
+      );
+      expect(globeMesh).toBeDefined();
 
       syncCompanionAccessories(scene, 'think', 0.52, 0.9);
       expect(thinkBulb.visible).toBe(true);
@@ -214,7 +220,7 @@ describe('companionAccessories', () => {
       expect(thinkBulb.visible).toBe(false);
     });
 
-    it('leans marchFlag outward away from Head (+X on RightHand) with pole <= 42 and shows only during march', () => {
+    it('holds marchFlag upright inside framing on RightHand with 66 cm pole and 34 cm pennant', () => {
       const scene = createRigScene({ includeBearMesh: true });
       syncCompanionAccessories(scene, 'march', 0.5, 1.0);
 
@@ -224,52 +230,117 @@ describe('companionAccessories', () => {
 
       const holder = marchFlag.children[0] as Group;
       const holderYAxis = new Vector3(0, 1, 0).applyQuaternion(holder.quaternion);
-      expect(holderYAxis.x).toBeGreaterThanOrEqual(0.08);
+      expect(holderYAxis.y).toBeGreaterThanOrEqual(0.98);
+      expect(holderYAxis.x).toBeCloseTo(0, 2);
 
       const meshes = collectMeshes(marchFlag);
       const poleMesh = meshes.find((m) => m.geometry instanceof CylinderGeometry)!;
       const poleGeo = poleMesh.geometry as CylinderGeometry;
-      expect(poleGeo.parameters.height).toBeLessThanOrEqual(42);
+      expect(poleGeo.parameters.height).toBe(66);
+
+      const pennantMesh = meshes.find((m) => m.geometry.type === 'BufferGeometry')!;
+      const penPos = pennantMesh.geometry.getAttribute('position');
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (let i = 0; i < penPos.count; i++) {
+        minY = Math.min(minY, penPos.getY(i));
+        maxY = Math.max(maxY, penPos.getY(i));
+      }
+      expect(maxY - minY).toBeGreaterThanOrEqual(27);
 
       syncCompanionAccessories(scene, 'wiggle', 0.5, 1.0);
       expect(marchFlag.visible).toBe(false);
     });
 
-    it('parents bowHat to Head between the ears at rest and doffs smoothly during bow sweep', () => {
+    it('scales oversized fiesta maracas on LeftHand and RightHand only during wiggle', () => {
+      const scene = createRigScene({ includeBearMesh: true });
+      syncCompanionAccessories(scene, 'wiggle', 0.5, 1.0);
+
+      const leftHand = scene.getObjectByName('LeftHand')!;
+      const rightHand = scene.getObjectByName('RightHand')!;
+      const leftMaraca = findAccessoryGroup(leftHand, 'wiggleLeftMaraca');
+      const rightMaraca = findAccessoryGroup(rightHand, 'wiggleRightMaraca');
+      expect(leftMaraca.visible).toBe(true);
+      expect(rightMaraca.visible).toBe(true);
+
+      const meshes = collectMeshes(leftMaraca);
+      const handleMesh = meshes.find(
+        (m) => m.geometry instanceof CylinderGeometry && (m.geometry as CylinderGeometry).parameters.height === 30,
+      );
+      expect(handleMesh).toBeDefined();
+      const gourdMesh = meshes.find((m) => m.geometry.type === 'SphereGeometry')!;
+      expect(gourdMesh.position.y).toBe(38);
+
+      syncCompanionAccessories(scene, 'celebrate', 0.5, 1.0);
+      expect(leftMaraca.visible).toBe(false);
+      expect(rightMaraca.visible).toBe(false);
+    });
+
+    it('keeps bowHat seated on Head between the ears throughout the entire bow clip', () => {
       const scene = createRigScene({ includeBearMesh: true });
       const head = scene.getObjectByName('Head')!;
       const rightHand = scene.getObjectByName('RightHand')!;
 
-      syncCompanionAccessories(scene, 'bow', 0.08, 0.1);
-      const bowHat = findAccessoryGroup(head, 'bowHat');
-      expect(rightHand.children.some((c) => c.userData?.accessoryId === 'bowHat')).toBe(false);
-      expect(bowHat.visible).toBe(true);
-      expect(bowHat.position.x).toBeCloseTo(0, 4);
-      expect(bowHat.position.y).toBeGreaterThanOrEqual(75);
+      for (const progress of [0.08, 0.25, 0.5, 0.75, 0.9]) {
+        const pose = computeBowHatPose(progress);
+        expect(pose.position).toEqual([0, 72.8, 0.4]);
+        expect(pose.rotation).toEqual([-0.05, 0, 0]);
+        expect(pose.scale).toBeGreaterThan(0.8);
 
-      const doffPeak = computeBowHatPose(0.5);
-      expect(doffPeak.position[0]).toBeLessThan(-45);
-      expect(doffPeak.position[2]).toBeGreaterThan(25);
-      expect(doffPeak.scale).toBe(1);
-
-      syncCompanionAccessories(scene, 'bow', 0.5, 0.8);
-      expect(bowHat.position.x).toBeCloseTo(-56, 3);
-      expect(bowHat.position.y).toBeCloseTo(30, 3);
+        syncCompanionAccessories(scene, 'bow', progress, progress);
+        const bowHat = findAccessoryGroup(head, 'bowHat');
+        expect(rightHand.children.some((c) => c.userData?.accessoryId === 'bowHat')).toBe(false);
+        expect(bowHat.visible).toBe(true);
+        expect(bowHat.position.x).toBeCloseTo(0, 5);
+        expect(bowHat.position.y).toBeCloseTo(72.8, 5);
+        expect(bowHat.position.z).toBeCloseTo(0.4, 5);
+        expect(bowHat.rotation.x).toBeCloseTo(-0.05, 5);
+      }
 
       syncCompanionAccessories(scene, 'celebrate', 0.5, 1.0);
-      expect(bowHat.visible).toBe(false);
+      expect(findAccessoryGroup(head, 'bowHat').visible).toBe(false);
     });
 
-    it('renders jeweled golden perfectCrown between the ears only during perfect_crown', () => {
+    it('renders golden perfectCrown with collar torus and tip jewels aligned directly on the 5 peaks', () => {
       const scene = createRigScene({ includeBearMesh: true });
       syncCompanionAccessories(scene, 'perfect_crown', 0.5, 0.8);
 
       const head = scene.getObjectByName('Head')!;
       const crown = findAccessoryGroup(head, 'perfectCrown');
       expect(crown.visible).toBe(true);
-      expect(crown.position.y).toBeGreaterThanOrEqual(73.5);
+      expect(crown.position.x).toBeCloseTo(0, 5);
+      expect(crown.position.y).toBeCloseTo(72.2, 5);
+      expect(crown.position.z).toBeCloseTo(0.8, 5);
+      expect(crown.rotation.x).toBeCloseTo(-0.04, 5);
       expect(crown.scale.x).toBeCloseTo(1, 5);
-      expect(collectMeshes(crown).length).toBeGreaterThanOrEqual(11);
+
+      const crownMeshes = collectMeshes(crown);
+      expect(crownMeshes).toHaveLength(12); // scalloped band + base collar torus + 5 peak jewels + 5 band jewels
+
+      const bandMesh = crownMeshes.find((m) => m.geometry.type === 'BufferGeometry')!;
+      const bandPos = bandMesh.geometry.getAttribute('position');
+      const peakJewels = crownMeshes.filter(
+        (m) => m.geometry.type === 'OctahedronGeometry' && m.position.y > 10,
+      );
+      expect(peakJewels).toHaveLength(5);
+
+      // Peak #0 sits dead-center front at +Z
+      expect(peakJewels[0].position.x).toBeCloseTo(0, 4);
+      expect(peakJewels[0].position.z).toBeCloseTo(18.9, 4);
+      expect(peakJewels[0].position.y).toBeCloseTo(16.2, 4);
+
+      // Every tip jewel embeds within 0.65 cm of a crown wall peak vertex
+      const topVertices: Vector3[] = [];
+      for (let i = 0; i < bandPos.count; i++) {
+        if (bandPos.getY(i) >= 15.7) {
+          topVertices.push(new Vector3(bandPos.getX(i), bandPos.getY(i), bandPos.getZ(i)));
+        }
+      }
+      expect(topVertices.length).toBeGreaterThanOrEqual(10);
+      for (const jewel of peakJewels) {
+        const minDist = Math.min(...topVertices.map((v) => v.distanceTo(jewel.position)));
+        expect(minDist).toBeLessThan(0.75);
+      }
 
       syncCompanionAccessories(scene, 'celebrate', 0.5, 0.8);
       expect(crown.visible).toBe(false);
@@ -349,24 +420,92 @@ describe('companionAccessories', () => {
       expect(rightEyelid.visible).toBe(false);
     });
 
-    it('animates mouthGroup open pose on joyful, yawning, surprised, giggling, and speaking clips', () => {
-      expect(computeMouthPose('idle_breathe', 0.5).open).toBe(0);
-      expect(computeMouthPose('celebrate', 0).open).toBe(0);
-      expect(computeMouthPose('celebrate', 0.5).open).toBeGreaterThan(0.7);
-      expect(computeMouthPose('sleepy_yawn', 0.51).open).toBeGreaterThan(0.9);
-      expect(computeMouthPose('rule_surprise', 0.5).wide).toBeLessThan(0.8);
+    it('animates mouthGroup open pose, jawOpen morph influence, and O vs smile shape across clips', () => {
+      expect(computeMouthPose(null, 0.5)).toEqual({ open: 0, wide: 1, jawOpen: 0, shape: 'smile' });
+      expect(computeMouthPose('idle_breathe', 0.5)).toEqual({ open: 0, wide: 1, jawOpen: 0, shape: 'smile' });
+      expect(computeMouthPose('celebrate', 0)).toEqual({ open: 0, wide: 1, jawOpen: 0, shape: 'smile' });
+
+      const celebratePose = computeMouthPose('celebrate', 0.5);
+      expect(celebratePose.open).toBeCloseTo(0.78, 5);
+      expect(celebratePose.wide).toBeCloseTo(1.12, 5);
+      expect(celebratePose.jawOpen).toBeCloseTo(0.5, 5);
+      expect(celebratePose.shape).toBe('smile');
+
+      const surprisePose = computeMouthPose('rule_surprise', 0.5);
+      expect(surprisePose.open).toBeCloseTo(0.92, 5);
+      expect(surprisePose.wide).toBeCloseTo(0.94, 5);
+      expect(surprisePose.jawOpen).toBeCloseTo(0.95, 5);
+      expect(surprisePose.shape).toBe('o');
+
+      const yawnPose = computeMouthPose('sleepy_yawn', 0.51);
+      expect(yawnPose.open).toBeGreaterThan(0.9);
+      expect(yawnPose.wide).toBeCloseTo(0.78, 5);
+      expect(yawnPose.jawOpen).toBeGreaterThan(0.85);
+      expect(yawnPose.shape).toBe('o');
+
+      expect(computeMouthPose('wiggle', 0.5).jawOpen).toBeCloseTo(0.35, 5);
       expect(computeMouthPose('tickle_giggle', 0.5).open).toBeGreaterThan(0.4);
+      expect(computeMouthPose('tickle_giggle', 0.5).jawOpen).toBeGreaterThan(0.25);
+      expect(computeMouthPose('talk_explain', 0.5).jawOpen).toBeCloseTo(0.22 * 0.42, 5);
+      expect(computeMouthPose('talk_explain', 0.25).jawOpen).toBeCloseTo(0.64 * 0.42, 5);
 
-      const scene = createRigScene({ includeBearMesh: true });
-      const head = scene.getObjectByName('Head')!;
-      const mouthGroup = (syncCompanionAccessories(scene, 'perfect_crown', 0.5, 0.5),
-        head.getObjectByName('mouthGroup') as Group);
-      expect(mouthGroup.visible).toBe(true);
-      expect(mouthGroup.scale.y).toBeGreaterThan(0.7);
-      expect(collectMeshes(mouthGroup)).toHaveLength(2);
+      // Without jaw_open morph target (older GLB safety)
+      const legacyScene = createRigScene({ includeBearMesh: true });
+      const legacyMesh = new Mesh();
+      legacyMesh.name = 'Bear_fixed_outfit';
+      legacyMesh.morphTargetDictionary = { unrelated: 0 };
+      legacyMesh.morphTargetInfluences = [0.3];
+      legacyScene.remove(legacyScene.getObjectByName('Bear_fixed_outfit')!);
+      legacyScene.add(legacyMesh);
 
-      syncCompanionAccessories(scene, 'idle_breathe', 0.5, 0.5);
-      expect(mouthGroup.visible).toBe(false);
+      syncCompanionAccessories(legacyScene, 'rule_surprise', 0.5, 0.5);
+      const legacyHead = legacyScene.getObjectByName('Head')!;
+      const legacyMouth = legacyHead.getObjectByName('mouthGroup') as Group;
+      expect(legacyMouth.visible).toBe(true);
+      expect(legacyMouth.position.y).toBeCloseTo(18.0 - 0.95 * 1.15, 4);
+      expect(legacyMouth.position.z).toBe(0);
+      expect(legacyMesh.morphTargetInfluences).toEqual([0.3]);
+
+      // With jaw_open morph target present
+      const jawScene = createRigScene({ includeBearMesh: true });
+      const jawMesh = new Mesh();
+      jawMesh.name = 'Bear_fixed_outfit';
+      jawMesh.morphTargetDictionary = { unrelated: 0, jaw_open: 1 };
+      jawMesh.morphTargetInfluences = [0.25, 0];
+      jawScene.remove(jawScene.getObjectByName('Bear_fixed_outfit')!);
+      jawScene.add(jawMesh);
+
+      syncCompanionAccessories(jawScene, 'perfect_crown', 0.5, 0.5);
+      const jawHead = jawScene.getObjectByName('Head')!;
+      const jawMouth = jawHead.getObjectByName('mouthGroup') as Group;
+      const cavity = jawMouth.getObjectByName('mouthCavity') as Mesh;
+      const smileCavityGeo = cavity.geometry;
+      expect(jawMouth.visible).toBe(true);
+      expect(jawMouth.scale.y).toBeGreaterThan(0.7);
+      expect(collectMeshes(jawMouth)).toHaveLength(2);
+      expect(jawMesh.morphTargetInfluences[1]).toBeCloseTo(0.5, 5);
+      expect(jawMesh.morphTargetInfluences[0]).toBe(0.25);
+
+      syncCompanionAccessories(jawScene, 'rule_surprise', 0.5, 0.5);
+      expect(jawMesh.morphTargetInfluences[1]).toBeCloseTo(0.95, 5);
+      expect(jawMouth.position.y).toBeCloseTo(18.0 - 0.95 * 1.15, 4);
+      expect(jawMouth.position.z).toBe(0);
+      expect(cavity.geometry).not.toBe(smileCavityGeo);
+
+      syncCompanionAccessories(jawScene, null, 0.5, 0.5);
+      expect(jawMouth.visible).toBe(false);
+      expect(jawMesh.morphTargetInfluences[1]).toBe(0);
+      expect(jawMesh.morphTargetInfluences[0]).toBe(0.25);
+
+      // Fallback lookup when jaw_open is on a sibling mesh in scene
+      const siblingScene = createRigScene({ includeBearMesh: true });
+      const siblingMorphMesh = new Mesh();
+      siblingMorphMesh.name = 'Bear_jaw_target';
+      siblingMorphMesh.morphTargetDictionary = { jaw_open: 0 };
+      siblingMorphMesh.morphTargetInfluences = [0];
+      siblingScene.add(siblingMorphMesh);
+      syncCompanionAccessories(siblingScene, 'rule_surprise', 0.5, 0.5);
+      expect(siblingMorphMesh.morphTargetInfluences[0]).toBeCloseTo(0.95, 5);
     });
 
     it('computes phase-aware brow poses across all 35 clips and preserves backward-compatible API', () => {

@@ -1675,48 +1675,52 @@
       "size": 20520044
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/celebration.blend": {
-      "sha256": "565ee927319665e3ff713d5595746520fb82c3f0037c7e6e66c274440d4ff0b5",
-      "size": 6999890
+      "sha256": "0dc30e99dc12c934adb2a96af34d84c7715ffd70e9744947fe5fc409059756b8",
+      "size": 7126138
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/celebration.glb": {
-      "sha256": "0b1b26fc2257ffa4878d8529c0bd33f51f4ed699251d21c75a8eb6a804c015ab",
-      "size": 5565920
+      "sha256": "8f575a8a8f8b45446b8899aac2554aa36cb2ec3f53ba7dfead4551d8b0f35711",
+      "size": 5579128
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/model.glb": {
-      "sha256": "01064d871bdfd33008c773ff6d84386cafc49f9d5cc07a70f296bd2a2dbb169a",
-      "size": 1452456
+      "sha256": "579ce74bfafd4d8fd1ea7cc9f33eb8cedfafbc1f68be5a0cf53c214bbda4e938",
+      "size": 1455184
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/packed.glb": {
-      "sha256": "67116f7a3a313ff0b5bbc94dbcf5f5bfad2fb6c6d138eef45f06b1eea66d2725",
-      "size": 1452408
+      "sha256": "fe6db6ed0a5ed9f1e98bf7f215daa495a084e31731e1d9b142fe3ce492f32f78",
+      "size": 1455136
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/pruned.glb": {
-      "sha256": "3cfd83a6dff4e9b829a2f0d7b649d9a8b386b79b211b0455143864693769c54f",
-      "size": 1493928
+      "sha256": "63f397a0f5c1a1bdb55767441e98df8fc9d4cbc0e355a8e3931eb41496af1a50",
+      "size": 1496636
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/resized-mr.glb": {
-      "sha256": "503047a4a18416b83f76044855ed236770d1c56c148598147dc23a6c816a8056",
-      "size": 2716880
+      "sha256": "7cae4150755e66474e20f9455f03c6f4e9434490604ec357bf9b3afaffb3962e",
+      "size": 2522588
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/resized-normal.glb": {
-      "sha256": "4b092a09a11612aafb7bad804d3a4496d13b1eb81b14855c801cf5f174eb858c",
-      "size": 2837916
+      "sha256": "36a9463ebbca27999cdf2f91092daf6ce524d95e6e7a15382ae07995bf521dc6",
+      "size": 2643620
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/resized.glb": {
-      "sha256": "2abde8bc742966de6be38722e87efff7150b7c19e7d0bc00c320cbd5449a954e",
-      "size": 3045628
+      "sha256": "61ff8e6b99b5ce0487ac52ac8547492f59141e0047972271ce7b197501cf0118",
+      "size": 2851332
+    },
+    "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/sparse.glb": {
+      "sha256": "fe6db6ed0a5ed9f1e98bf7f215daa495a084e31731e1d9b142fe3ce492f32f78",
+      "size": 1455136
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/tangent8.glb": {
-      "sha256": "04f662e0dfd18d360488f32c5fa53ad8145dd6d751d64eed17b6f176a123fcab",
-      "size": 1546340
+      "sha256": "5b0b1f2a8742f0e4248c7503686b510925ea3c6ffd9766f9a68fcec9afddbc8f",
+      "size": 1549068
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/tangents.glb": {
-      "sha256": "71cbb185c3e7f5f091bac3c9f2ed6293bf2f70d14856da9209e7bd40d73ddec8",
-      "size": 1687276
+      "sha256": "ff66292b85ba042b5e4db3815cf4a7b939cf64491dd1f838d056e0cf65f01ce9",
+      "size": 1690000
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/webp.glb": {
-      "sha256": "9b7fdf233b211a5dac379310018a1a367ca97c6c83172e421057916a78d25db1",
-      "size": 1759340
+      "sha256": "c0a613dba36d920337b40a12e90243e98ba55467111a4d3dcc6555d23982170b",
+      "size": 1762424
     },
     "assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v2/celebration.blend": {
       "sha256": "41bfa7023493474200382a81806a58efdb77f247be373e56b4fe2e3727952df8",

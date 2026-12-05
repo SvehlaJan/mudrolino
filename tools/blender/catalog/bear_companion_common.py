@@ -550,6 +550,89 @@ def reunwrap_and_bake_from_source(target_mesh, source_mesh, angle_limit_deg=66.0
     }
 
 
+def add_jaw_open_shape_key(mesh, arm):
+    """Add a smooth lower-jaw/chin opening shape key ('jaw_open') in Head-local cm space."""
+    if mesh.data.shape_keys is None or 'Basis' not in mesh.data.shape_keys.key_blocks:
+        mesh.shape_key_add(name='Basis', from_mix=False)
+    key_blocks = mesh.data.shape_keys.key_blocks
+    if 'jaw_open' in key_blocks:
+        mesh.shape_key_remove(key_blocks['jaw_open'])
+    basis = key_blocks['Basis']
+    jaw_open = mesh.shape_key_add(name='jaw_open', from_mix=False)
+    jaw_open.value = 0.0
+    jaw_open.slider_min = 0.0
+    jaw_open.slider_max = 1.0
+
+    head_bone = arm.data.bones['Head']
+    head_mtx = arm.matrix_world @ head_bone.matrix_local
+    head_inv = head_mtx.inverted()
+    to_head_cm = head_inv @ mesh.matrix_world
+    to_mesh = to_head_cm.inverted()
+
+    head_vg = mesh.vertex_groups.get('Head')
+    neck_vg = mesh.vertex_groups.get('neck')
+    head_idx = head_vg.index if head_vg is not None else -1
+    neck_idx = neck_vg.index if neck_vg is not None else -1
+
+    pivot = Vector((0.0, 22.0, 18.0))
+
+    def _cos_ramp(t):
+        clamped = max(0.0, min(1.0, t))
+        return 0.5 - 0.5 * math.cos(math.pi * clamped)
+
+    affected_vertices = 0
+    max_chin_drop_cm = 0.0
+    for i, v in enumerate(mesh.data.vertices):
+        head_neck_w = sum(g.weight for g in v.groups if g.group in (head_idx, neck_idx))
+        if head_neck_w <= 0.05:
+            jaw_open.data[i].co = basis.data[i].co.copy()
+            continue
+
+        p = to_head_cm @ basis.data[i].co
+        mouth_y = 15.8 + 0.032 * (p.x * p.x)
+        upper_y = mouth_y + 1.4
+        lower_y = mouth_y - 3.6
+        if p.y >= upper_y or p.y <= -2.0:
+            smooth_y = 0.0
+        elif p.y >= lower_y:
+            smooth_y = _cos_ramp((upper_y - p.y) / (upper_y - lower_y))
+        elif p.y >= 11.5:
+            smooth_y = 1.0
+        else:
+            smooth_y = _cos_ramp((p.y + 2.0) / 13.5)
+
+        smooth_z = _cos_ramp((p.z - 16.0) / (36.0 - 16.0))
+        smooth_x = 1.0 - _cos_ramp((abs(p.x) - 6.0) / (28.0 - 6.0))
+        smooth_hw = _cos_ramp((head_neck_w - 0.05) / 0.70)
+        w = smooth_y * smooth_z * smooth_x * smooth_hw
+        if w < 1e-4:
+            jaw_open.data[i].co = basis.data[i].co.copy()
+            continue
+
+        rot = Quaternion((1.0, 0.0, 0.0), math.radians(11.0 * w))
+        displaced = pivot + (rot @ (p - pivot))
+
+        recess_top = mouth_y + 1.5
+        recess_bot = 9.5
+        if abs(p.x) < 10.5 and recess_bot < p.y < recess_top and p.z > 50.0:
+            # Flat-bottomed pocket across |x|<5.5 so cheeks never clip the sides of Prop_Mouth_O
+            rx = 1.0 if abs(p.x) <= 5.2 else _cos_ramp(1.0 - (abs(p.x) - 5.2) / 5.3)
+            ry = 0.5 - 0.5 * math.cos(2.0 * math.pi * (p.y - recess_bot) / (recess_top - recess_bot))
+            rz = _cos_ramp((p.z - 50.0) / 5.0)
+            displaced.z -= 3.2 * (rx * ry * rz)
+
+        jaw_open.data[i].co = to_mesh @ displaced
+        affected_vertices += 1
+        max_chin_drop_cm = max(max_chin_drop_cm, p.y - displaced.y)
+
+    jaw_open.value = 0.0
+    mesh.data.update()
+    return {
+        'affected_vertices': affected_vertices,
+        'max_chin_drop_cm': round(max_chin_drop_cm, 3),
+    }
+
+
 def export_model(path, arm, meshes, animation=False, animation_mode='ACTIVE_ACTIONS', force_sampling=True):
     """Explicit skinned roots, UVs and active/all actions; no cameras or old gaits."""
     # glTF export_apply=False deliberately preserves skinning, but ignores MASK.
@@ -593,6 +676,7 @@ def export_model(path, arm, meshes, animation=False, animation_mode='ACTIVE_ACTI
             export_nla_strips=False, export_bake_animation=False,
             export_nla_strips_merged_animation_name='celebrate',
             export_optimize_animation_size=False, export_def_bones=False,
+            export_morph=True, export_morph_normal=False, export_morph_tangent=False,
         )
     finally:
         for obj, parent, matrix in records:

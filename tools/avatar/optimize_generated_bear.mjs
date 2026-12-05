@@ -1,8 +1,10 @@
-// Texture/normal packing + dead animation track pruning; preserve positions, float32 weights, joints and posed tracks.
+// Texture/normal packing, dead animation track pruning, and sparse morph target compression;
+// preserve positions, float32 weights, joints, morph targets and posed tracks.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { parseArgs } from 'node:util';
 import { NodeIO } from '@gltf-transform/core';
@@ -34,15 +36,16 @@ const input = values.input, directory = values['output-dir'];
 if (fs.existsSync(directory) && fs.readdirSync(directory).length) throw new Error('Use a new or empty output directory');
 fs.mkdirSync(directory, { recursive: true });
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-const cli = fs.realpathSync('node_modules/.bin/gltf-transform');
-const version = JSON.parse(fs.readFileSync('node_modules/@gltf-transform/cli/package.json')).version;
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const cli = fs.realpathSync(path.join(repoRoot, 'node_modules/.bin/gltf-transform'));
+const version = JSON.parse(fs.readFileSync(path.join(repoRoot, 'node_modules/@gltf-transform/cli/package.json'))).version;
 const steps = [];
 let previous = input;
 for (const [name, command, options] of [
-  ['resized.glb', 'resize', ['--width', '768', '--height', '768']],
+  ['resized.glb', 'resize', ['--width', '640', '--height', '640']],
   ['resized-normal.glb', 'resize', ['--width', '256', '--height', '256', '--pattern', '*normal*']],
   ['resized-mr.glb', 'resize', ['--width', '128', '--height', '128', '--pattern', '*metallic*']],
-  ['webp.glb', 'webp', ['--quality', '68', '--effort', '80']],
+  ['webp.glb', 'webp', ['--quality', '66', '--effort', '80']],
 ]) {
   const output = path.join(directory, name);
   execFileSync(process.execPath, [cli, command, previous, output, ...options], { stdio: 'inherit' });
@@ -134,7 +137,7 @@ previous = prunedOutput;
 for (const [name, command, options] of [
   ['tangents.glb', 'tangents', []],
   ['tangent8.glb', 'quantize', ['--pattern', 'TANGENT', '--quantize-normal', '8']],
-  ['packed.glb', 'quantize', ['--pattern', '{NORMAL,TEXCOORD_*}', '--quantize-normal', '12', '--quantize-texcoord', '14']],
+  ['packed.glb', 'quantize', ['--pattern', '{NORMAL,TEXCOORD_*}', '--quantize-normal', '10', '--quantize-texcoord', '12']],
 ]) {
   const output = path.join(directory, name);
   execFileSync(process.execPath, [cli, command, previous, output, ...options], { stdio: 'inherit' });
@@ -174,6 +177,42 @@ for (const [name, command, options] of [
   steps.push(stepEntry);
   previous = output;
 }
+
+// Compress named morph target attributes (e.g. jaw_open) using sparse accessors after
+// quantize, because quantizeAttribute() resets quantized attributes to dense storage.
+const morphTargets = [];
+let sparseMorphAccessors = 0;
+const sparseDoc = await io.read(previous);
+for (const mesh of sparseDoc.getRoot().listMeshes()) {
+  for (const prim of mesh.listPrimitives()) {
+    for (const primTarget of prim.listTargets()) {
+      const targetName = primTarget.getName();
+      if (!targetName) continue;
+      if (!morphTargets.includes(targetName)) morphTargets.push(targetName);
+      for (const semantic of primTarget.listSemantics()) {
+        const acc = primTarget.getAttribute(semantic);
+        if (acc) {
+          acc.setSparse(true);
+          sparseMorphAccessors++;
+        }
+      }
+    }
+  }
+}
+if (sparseMorphAccessors > 0) {
+  const sparseOutput = path.join(directory, 'sparse.glb');
+  await io.write(sparseOutput, sparseDoc);
+  steps.push({
+    command: 'sparse-morph-targets',
+    input: previous,
+    output: sparseOutput,
+    morphTargets,
+    sparseMorphAccessors,
+    sha256: hash(fs.readFileSync(sparseOutput)),
+  });
+  previous = sparseOutput;
+}
+
 // Explicitly declare packed NORMAL/TANGENT formats. Partial quantization with
 // 4.3.0 can omit this marker when POSITION remains floating point.
 const packed = fs.readFileSync(previous), jsonLength = packed.readUInt32LE(12);
@@ -198,13 +237,13 @@ const validation = await validator.validateBytes(new Uint8Array(model), { uri: o
 const report = { status: 'pending', input, input_sha256: hash(fs.readFileSync(input)), output,
   glb_sha256: hash(model), bytes: model.length, gzip_bytes: gzipSync(model).length,
   max_gzip_bytes: MAX_GZIP_BYTES, pruned_channels: prunedChannels, kept_channels: keptChannels,
-  pruned_samplers: prunedSamplers, tool: 'gltf-transform', tool_version: version, node_version: process.version,
+  pruned_samplers: prunedSamplers, morph_targets: morphTargets, tool: 'gltf-transform', tool_version: version, node_version: process.version,
   optimizer_sha256: hash(fs.readFileSync(new URL(import.meta.url))), steps,
   errors: validation.issues.numErrors, warnings: validation.issues.numWarnings,
   issues: validation.issues.messages,
-  scope: 'Texture resize/WebP, dead animation channel/sampler pruning, and normal/tangent/UV packing; skinning, source parity and actual texture appearance require separate checks.' };
+  scope: 'Texture resize/WebP, dead animation channel/sampler pruning, sparse morph target packing, and normal/tangent/UV packing; skinning, source parity and actual texture appearance require separate checks.' };
 report.status = report.errors === 0 && report.warnings === 0 && report.gzip_bytes <= MAX_GZIP_BYTES ? 'passed' : 'failed';
 fs.writeFileSync(path.join(directory, 'optimization-report.json'), `${JSON.stringify(report, null, 2)}\n`);
 console.log(JSON.stringify({ status: report.status, output, bytes: report.bytes, gzipBytes: report.gzip_bytes,
-  prunedChannels, keptChannels, errors: report.errors, warnings: report.warnings }));
+  prunedChannels, keptChannels, morphTargets, errors: report.errors, warnings: report.warnings }));
 if (report.status !== 'passed') process.exitCode = 1;

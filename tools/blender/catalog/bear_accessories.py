@@ -51,11 +51,11 @@ STRAP_RING_Y355 = (
 )
 
 MASK_PIVOT = (0.0, 36.2, 36.0)
-THINK_BULB_POS = (-30.0, 82.5, 22.0)
-BOW_HAT_REST_POS = (0.0, 75.5, 0.5)
-BOW_HAT_REST_ROT_X = -0.04
-PERFECT_CROWN_POS = (0.0, 74.2, 1.0)
-PERFECT_CROWN_ROT_X = -0.03
+THINK_BULB_POS = (0.0, 84.5, 4.0)
+BOW_HAT_REST_POS = (0.0, 72.8, 0.4)
+BOW_HAT_REST_ROT_X = -0.05
+PERFECT_CROWN_POS = (0.0, 72.2, 0.8)
+PERFECT_CROWN_ROT_X = -0.04
 MOUTH_PIVOT_Y = 18.0
 
 MUZZLE_Y_MIN = 10.0
@@ -121,11 +121,6 @@ BROW_POSE_BY_CLIP = {
 
 def _clamp01(v):
     return max(0.0, min(1.0, v))
-
-
-def _smooth5(u):
-    c = _clamp01(u)
-    return c * c * c * (10.0 + c * (-15.0 + 6.0 * c))
 
 
 def compute_prop_scale(progress, fade_in=0.14, fade_out=0.14):
@@ -196,55 +191,43 @@ _mask_point = mask_surface_point
 def compute_bow_hat_pose(normalized_progress):
     p = _clamp01(normalized_progress)
     scale = compute_prop_scale(p, 0.10, 0.10)
-    if p <= 0.14 or p >= 0.86:
-        return {'position': list(BOW_HAT_REST_POS), 'rotation': [BOW_HAT_REST_ROT_X, 0.0, 0.0], 'scale': scale}
-    if p < 0.34:
-        u = _smooth5((p - 0.14) / 0.20)
-    elif p > 0.66:
-        u = _smooth5((0.86 - p) / 0.20)
-    else:
-        u = 1.0
-    lift_arc = math.sin(math.pi * u) * 22.0
     return {
-        'position': [
-            BOW_HAT_REST_POS[0] + (-56.0 - BOW_HAT_REST_POS[0]) * u,
-            BOW_HAT_REST_POS[1] + (30.0 - BOW_HAT_REST_POS[1]) * u + lift_arc,
-            BOW_HAT_REST_POS[2] + (34.0 - BOW_HAT_REST_POS[2]) * u + math.sin(math.pi * u) * 14.0,
-        ],
-        'rotation': [
-            BOW_HAT_REST_ROT_X + (0.28 - BOW_HAT_REST_ROT_X) * u,
-            -0.30 * u,
-            0.56 * u,
-        ],
+        'position': list(BOW_HAT_REST_POS),
+        'rotation': [BOW_HAT_REST_ROT_X, 0.0, 0.0],
         'scale': scale,
     }
 
 
+def _mouth_pose(open_amt, wide, jaw_open, shape):
+    return {'open': open_amt, 'wide': wide, 'jawOpen': jaw_open, 'shape': shape}
+
+
 def compute_mouth_pose(active_clip_name, normalized_progress):
     if not active_clip_name:
-        return {'open': 0.0, 'wide': 1.0}
+        return _mouth_pose(0.0, 1.0, 0.0, 'smile')
     p = _clamp01(normalized_progress)
     if p <= 0.08 or p >= 0.92:
-        return {'open': 0.0, 'wide': 1.0}
+        return _mouth_pose(0.0, 1.0, 0.0, 'smile')
     env = compute_prop_scale(p, 0.14, 0.14)
     if active_clip_name == 'sleepy_yawn':
         if p < 0.20 or p > 0.82:
-            return {'open': 0.0, 'wide': 1.0}
+            return _mouth_pose(0.0, 1.0, 0.0, 'smile')
         u = (p - 0.20) / 0.62
-        return {'open': _clamp01(math.sin(math.pi * u) ** 1.15), 'wide': 0.84}
+        yawn = _clamp01(math.sin(math.pi * u) ** 1.15)
+        return _mouth_pose(yawn, 0.78, _clamp01(0.95 * yawn), 'o')
     if active_clip_name in ('celebrate', 'finale', 'jump', 'perfect_crown', 'happy_spin', 'high_five'):
-        return {'open': 0.78 * env, 'wide': 1.12}
+        return _mouth_pose(0.78 * env, 1.12, 0.50 * env, 'smile')
     if active_clip_name in ('wiggle', 'warm_hug'):
-        return {'open': 0.54 * env, 'wide': 1.08}
+        return _mouth_pose(0.54 * env, 1.08, 0.35 * env, 'smile')
     if active_clip_name == 'tickle_giggle':
         giggle = 0.42 + 0.52 * abs(math.sin(p * math.pi * 3.0))
-        return {'open': _clamp01(giggle * env), 'wide': 1.16}
+        return _mouth_pose(_clamp01(giggle * env), 1.16, _clamp01(giggle * 0.62 * env), 'smile')
     if active_clip_name == 'rule_surprise':
-        return {'open': 0.86 * env, 'wide': 0.68}
+        return _mouth_pose(0.92 * env, 0.94, 0.95 * env, 'o')
     if active_clip_name in ('talk_explain', 'count_one_two_three', 'encourage', 'compare_tilt', 'sort_sequence'):
         talk = 0.22 + 0.42 * (0.5 - 0.5 * math.cos(p * math.pi * 4.0))
-        return {'open': _clamp01(talk * env), 'wide': 0.96}
-    return {'open': 0.0, 'wide': 1.0}
+        return _mouth_pose(_clamp01(talk * env), 0.96, _clamp01(talk * 0.42 * env), 'smile')
+    return _mouth_pose(0.0, 1.0, 0.0, 'smile')
 
 
 def compute_blink_amount(active_clip_name, normalized_progress=0.5, elapsed_seconds=0.0):
@@ -438,19 +421,22 @@ def _add_torus(bm, major_r, minor_r, maj_segs=32, min_segs=14, matrix=Matrix.Ide
                 pass
 
 
-def _build_curved_mouth_shell(bm, rx, top_offset, bot_offset, z_offset, mat_index):
+def _build_curved_mouth_shell(bm, rx, top_offset, bot_offset, z_offset, mat_index, smile_lift=0.0):
     rings = 5
     segs = 28
-    center = bm.verts.new((0.0, (top_offset + bot_offset) * 0.5, _sample_muzzle_z(0.0, MOUTH_PIVOT_Y + (top_offset + bot_offset) * 0.5) + z_offset))
+    center_y = (top_offset + bot_offset) * 0.5
+    ry = (top_offset - bot_offset) * 0.5
+    center = bm.verts.new((0.0, center_y, _sample_muzzle_z(0.0, MOUTH_PIVOT_Y + center_y) + z_offset))
     ring_verts = []
     for r in range(1, rings + 1):
         t = r / rings
         row = []
         for s in range(segs):
             a = (2.0 * math.pi * s) / segs
-            x = rx * t * math.cos(a)
+            ca = math.cos(a)
             sa = math.sin(a)
-            y_off = top_offset * t * sa if sa >= 0.0 else bot_offset * t * (-sa)
+            x = rx * t * ca
+            y_off = center_y + ry * t * sa + smile_lift * (ca * ca) * t
             z = _sample_muzzle_z(x, MOUTH_PIVOT_Y + y_off) + z_offset
             row.append(bm.verts.new((x, y_off, z)))
         ring_verts.append(row)
@@ -535,21 +521,21 @@ def attach_bear_accessories(arm, include_facial=True):
     obj_search.data.materials.append(mat_lens)
     props['search'] = [obj_search]
 
-    # 2. Pop-up Lightbulb (Head) — raised clear of crown & ear (>= 4.0 cm)
+    # 2. Pop-up Lightbulb (Head) — centered upright above top of skull dome inside portrait framing
     bm = bmesh.new()
-    _add_part(bm, lambda t: bmesh.ops.create_uvsphere(t, u_segments=24, v_segments=18, radius=7.8), Matrix.Translation((0.0, 4.8, 0.0)), 0)
-    _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=20, radius1=3.8, radius2=6.2, depth=4.6), cyl_y, 0)
-    _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=20, radius1=3.4, radius2=3.8, depth=3.8), Matrix.Translation((0.0, -3.3, 0.0)) @ cyl_y, 1)
-    _add_part(bm, lambda t: bmesh.ops.create_uvsphere(t, u_segments=16, v_segments=12, radius=2.2), Matrix.Translation((0.0, -5.4, 0.0)), 2)
+    _add_part(bm, lambda t: bmesh.ops.create_uvsphere(t, u_segments=24, v_segments=18, radius=9.2), Matrix.Translation((0.0, 5.6, 0.0)), 0)
+    _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=20, radius1=4.6, radius2=7.4, depth=5.4), cyl_y, 0)
+    _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=20, radius1=4.0, radius2=4.6, depth=4.4), Matrix.Translation((0.0, -3.8, 0.0)) @ cyl_y, 1)
+    _add_part(bm, lambda t: bmesh.ops.create_uvsphere(t, u_segments=16, v_segments=12, radius=2.5), Matrix.Translation((0.0, -6.4, 0.0)), 2)
     for i in range(5):
         angle = -math.pi * 0.38 + (i / 4.0) * math.pi * 0.76
-        ray_mat = Matrix.Translation((math.sin(angle) * 10.2, 4.8 + math.cos(angle) * 10.2, 0.0)) @ Euler((0.0, 0.0, -angle)).to_matrix().to_4x4() @ cyl_y
-        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=10, radius1=0.85, radius2=0.85, depth=3.2), ray_mat, 0)
+        ray_mat = Matrix.Translation((math.sin(angle) * 12.6, 5.6 + math.cos(angle) * 12.6, 0.0)) @ Euler((0.0, 0.0, -angle)).to_matrix().to_4x4() @ cyl_y
+        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=10, radius1=1.05, radius2=1.05, depth=4.0), ray_mat, 0)
     m_bulb = bpy.data.meshes.new('Prop_Think_Bulb')
     bm.to_mesh(m_bulb)
     bm.free()
     obj_bulb = _bone_child_mesh('Prop_Think_Bulb', m_bulb, mat_bulb, arm, 'Head', local_offset=THINK_BULB_POS)
-    obj_bulb.rotation_euler = Euler((0.0, 0.0, 0.10))
+    obj_bulb.rotation_euler = Euler((0.0, 0.0, 0.0))
     obj_bulb.data.materials.append(mat_silver)
     obj_bulb.data.materials.append(mat_dark)
     props['think'] = [obj_bulb]
@@ -606,7 +592,7 @@ def attach_bear_accessories(arm, include_facial=True):
     obj_mask.data.materials.append(mat_strap)
     props['flex'] = [obj_mask]
 
-    # 4. Magician's Top Hat (Head) — sits cleanly between ears at rest & doffs smoothly during bow
+    # 4. Magician's Top Hat (Head) — sits snugly between ears on the skull dome throughout bow
     bm = bmesh.new()
     _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=32, radius1=20.8, radius2=20.6, depth=2.2), Matrix.Translation((0.0, 1.1, 0.0)) @ cyl_y, 0)
     _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=32, radius1=14.6, radius2=14.6, depth=4.2), Matrix.Translation((0.0, 3.8, 0.0)) @ cyl_y, 1)
@@ -620,23 +606,24 @@ def attach_bear_accessories(arm, include_facial=True):
     obj_hat.data.materials.append(mat_red)
     props['bow'] = [obj_hat]
 
-    # 5. Wavy 3D Pennant Flag (RightHand) — compact 42 cm staff angled outward (+X) with pennant fluttering upward/back inside portrait frame
+    # 5. Wavy 3D Pennant Flag (RightHand) — 72 cm staff angled outward (+X) with closed 38 x 30 cm pennant
     bm = bmesh.new()
-    holder = _orient_y_matrix((-2.2, 12.0, -2.5), (0.10, 0.95, 0.30))
-    _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=14, radius1=1.5, radius2=1.5, depth=42.0), holder @ Matrix.Translation((0.0, 21.0, 0.0)) @ cyl_y, 0)
-    _add_part(bm, lambda t: bmesh.ops.create_uvsphere(t, u_segments=16, v_segments=12, radius=2.8), holder @ Matrix.Translation((0.0, 42.8, 0.0)), 1)
-    segs_x = 12
-    yaw = 2.35
+    holder = _orient_y_matrix((-2.2, 12.0, -2.5), (0.0, 0.99, 0.14))
+    _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=14, radius1=2.0, radius2=2.0, depth=66.0), holder @ Matrix.Translation((0.0, 33.0, 0.0)) @ cyl_y, 0)
+    _add_part(bm, lambda t: bmesh.ops.create_uvsphere(t, u_segments=16, v_segments=12, radius=3.8), holder @ Matrix.Translation((0.0, 67.0, 0.0)), 1)
+    segs_x = 16
+    yaw = 2.05
     cos_y, sin_y = math.cos(yaw), math.sin(yaw)
-    half_thick = 0.45
-    for z_side in (1.0, -1.0):
-        cols = []
+    half_thick = 0.7
+    front_cols = []
+    back_cols = []
+    for z_side, cols in ((1.0, front_cols), (-1.0, back_cols)):
         for i in range(segs_x + 1):
             u = i / segs_x
-            x_raw = u * 18.0
-            y_top = 41.2 - 3.8 * u + 1.1 * math.sin(u * math.pi * 1.8)
-            y_bot = 25.0 + 5.2 * u + 1.1 * math.sin(u * math.pi * 1.8)
-            wave = 2.8 * math.sin(u * math.pi * 2.1) * (u ** 0.85) + z_side * half_thick
+            x_raw = u * 34.0
+            y_top = 65.0 - 5.0 * u + 1.6 * math.sin(u * math.pi * 1.8)
+            y_bot = 37.0 + 7.5 * u + 1.6 * math.sin(u * math.pi * 1.8)
+            wave = 4.2 * math.sin(u * math.pi * 2.1) * (u ** 0.85) + z_side * half_thick
             xr = x_raw * cos_y - wave * sin_y
             zr = x_raw * sin_y + wave * cos_y
             cols.append((bm.verts.new(holder @ Vector((xr, y_top, zr))), bm.verts.new(holder @ Vector((xr, y_bot, zr)))))
@@ -647,6 +634,20 @@ def attach_bear_accessories(arm, include_facial=True):
             f = bm.faces.new(face_verts)
             f.material_index = 2
             f.smooth = True
+    for i in range(segs_x):
+        f_top = bm.faces.new((front_cols[i][0], front_cols[i + 1][0], back_cols[i + 1][0], back_cols[i][0]))
+        f_top.material_index = 2
+        f_top.smooth = False
+        f_bot = bm.faces.new((front_cols[i][1], back_cols[i][1], back_cols[i + 1][1], front_cols[i + 1][1]))
+        f_bot.material_index = 2
+        f_bot.smooth = False
+    f_hoist = bm.faces.new((front_cols[0][0], back_cols[0][0], back_cols[0][1], front_cols[0][1]))
+    f_hoist.material_index = 2
+    f_hoist.smooth = False
+    f_tip = bm.faces.new((front_cols[-1][0], front_cols[-1][1], back_cols[-1][1], back_cols[-1][0]))
+    f_tip.material_index = 2
+    f_tip.smooth = False
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     m_flag = bpy.data.meshes.new('Prop_March_Flag')
     bm.to_mesh(m_flag)
     bm.free()
@@ -663,10 +664,10 @@ def attach_bear_accessories(arm, include_facial=True):
     ]:
         bm = bmesh.new()
         holder = _orient_y_matrix(origin, dir_vec)
-        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=14, radius1=2.2, radius2=1.8, depth=24.0), holder @ Matrix.Translation((0.0, 8.0, 0.0)) @ cyl_y, 0)
-        _add_part(bm, lambda t: bmesh.ops.create_uvsphere(t, u_segments=22, v_segments=16, radius=9.4), holder @ Matrix.Translation((0.0, 29.5, 0.0)) @ Matrix.Diagonal((1.0, 1.24, 1.0, 1.0)), 1)
-        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=22, radius1=9.6, radius2=9.6, depth=2.2), holder @ Matrix.Translation((0.0, 29.5, 0.0)) @ cyl_y, 2)
-        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=22, radius1=8.4, radius2=8.4, depth=1.8), holder @ Matrix.Translation((0.0, 33.6, 0.0)) @ cyl_y, 3)
+        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=14, radius1=2.8, radius2=2.3, depth=30.0), holder @ Matrix.Translation((0.0, 10.0, 0.0)) @ cyl_y, 0)
+        _add_part(bm, lambda t: bmesh.ops.create_uvsphere(t, u_segments=22, v_segments=16, radius=14.5), holder @ Matrix.Translation((0.0, 38.0, 0.0)) @ Matrix.Diagonal((1.0, 1.24, 1.0, 1.0)), 1)
+        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=22, radius1=14.8, radius2=14.8, depth=3.2), holder @ Matrix.Translation((0.0, 38.0, 0.0)) @ cyl_y, 2)
+        _add_part(bm, lambda t: bmesh.ops.create_cone(t, cap_ends=True, segments=22, radius1=14.2, radius2=14.2, depth=2.6), holder @ Matrix.Translation((0.0, 44.0, 0.0)) @ cyl_y, 3)
         m_mar = bpy.data.meshes.new(f'Prop_Maraca_{side_bone}')
         bm.to_mesh(m_mar)
         bm.free()
@@ -677,16 +678,17 @@ def attach_bear_accessories(arm, include_facial=True):
         wiggle_objs.append(obj_mar)
     props['wiggle'] = wiggle_objs
 
-    # 7. Golden 5-Point Scalloped Crown + Jewels (Head) for perfect_crown
+    # 7. Golden 5-Point Scalloped Crown + Base Collar + Jewels (Head) for perfect_crown
     bm = bmesh.new()
     segs_c = 60
-    r_in, r_out_b = 12.2, 13.6
+    r_in, r_out_b = 15.0, 17.2
+    h_base, h_lobe, flare_max = 6.2, 9.6, 2.2
     rings_c = []
     for i in range(segs_c):
         theta = (2.0 * math.pi * i) / segs_c
-        lobe = (0.5 + 0.5 * math.cos(5.0 * theta)) ** 1.75
-        h_c = 4.0 + 6.2 * lobe
-        flare = 1.6 * lobe
+        lobe = (0.5 + 0.5 * math.cos(5.0 * (theta - math.pi * 0.5))) ** 1.65
+        h_c = h_base + h_lobe * lobe
+        flare = flare_max * lobe
         c, s = math.cos(theta), math.sin(theta)
         rings_c.append([
             bm.verts.new((r_out_b * c, 0.0, r_out_b * s)),
@@ -704,12 +706,24 @@ def attach_bear_accessories(arm, include_facial=True):
                 f.smooth = True
             except ValueError:
                 pass
+    _add_torus(
+        bm,
+        16.4,
+        1.4,
+        maj_segs=48,
+        min_segs=16,
+        matrix=Matrix.Translation((0.0, 0.8, 0.0)) @ Euler((math.pi / 2.0, 0.0, 0.0)).to_matrix().to_4x4(),
+        mat_index=0,
+    )
     jewel_order = (1, 2, 3, 4, 1)  # mats appended: 1=red, 2=sapphire, 3=emerald, 4=amethyst
+    tip_r = r_out_b + flare_max - 0.5
+    tip_y = h_base + h_lobe + 0.4
+    band_r = r_out_b + 0.1
     for i in range(5):
         theta = (2.0 * math.pi * i) / 5.0 + math.pi * 0.5
-        _add_part(bm, lambda t: bmesh.ops.create_icosphere(t, subdivisions=1, radius=1.7), Matrix.Translation((15.2 * math.cos(theta), 10.7, 15.2 * math.sin(theta))), jewel_order[i])
+        _add_part(bm, lambda t: bmesh.ops.create_icosphere(t, subdivisions=1, radius=2.3), Matrix.Translation((tip_r * math.cos(theta), tip_y, tip_r * math.sin(theta))), jewel_order[i])
         mtheta = theta + math.pi / 5.0
-        _add_part(bm, lambda t: bmesh.ops.create_icosphere(t, subdivisions=1, radius=1.28), Matrix.Translation((14.0 * math.cos(mtheta), 2.1, 14.0 * math.sin(mtheta))), jewel_order[(i + 2) % 5])
+        _add_part(bm, lambda t: bmesh.ops.create_icosphere(t, subdivisions=1, radius=1.65), Matrix.Translation((band_r * math.cos(mtheta), 3.2, band_r * math.sin(mtheta))), jewel_order[(i + 2) % 5])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     m_crown = bpy.data.meshes.new('Prop_Perfect_Crown')
     bm.to_mesh(m_crown)
@@ -740,13 +754,25 @@ def attach_bear_accessories(arm, include_facial=True):
         props['__brows__'] = [left_brow, right_brow]
 
         bm_m = bmesh.new()
-        _build_curved_mouth_shell(bm_m, 7.6, 1.4, -6.0, 0.75, 0)
-        _build_curved_mouth_shell(bm_m, 4.0, -2.2, -5.0, 0.96, 1)
-        m_mouth = bpy.data.meshes.new('Prop_Bear_Mouth')
-        bm_m.to_mesh(m_mouth)
+        _build_curved_mouth_shell(bm_m, 7.4, 1.2, -5.6, 0.35, 0, smile_lift=1.4)
+        _build_curved_mouth_shell(bm_m, 3.8, -2.0, -5.0, 0.48, 1, smile_lift=0.4)
+        m_mouth_smile = bpy.data.meshes.new('Prop_Bear_Mouth')
+        bm_m.to_mesh(m_mouth_smile)
         bm_m.free()
-        obj_mouth = _bone_child_mesh('mouthGroup', m_mouth, mat_mouth_dark, arm, 'Head', local_offset=(0.0, MOUTH_PIVOT_Y, 0.0))
+
+        bm_mo = bmesh.new()
+        _build_curved_mouth_shell(bm_mo, 5.2, -0.3, -6.5, 0.78, 0, smile_lift=0.25)
+        _build_curved_mouth_shell(bm_mo, 3.0, -3.4, -5.9, 0.90, 1, smile_lift=0.1)
+        m_mouth_o = bpy.data.meshes.new('Prop_Bear_Mouth_O')
+        bm_mo.to_mesh(m_mouth_o)
+        bm_mo.free()
+        m_mouth_o.materials.append(mat_mouth_dark)
+        m_mouth_o.materials.append(mat_tongue)
+
+        obj_mouth = _bone_child_mesh('mouthGroup', m_mouth_smile, mat_mouth_dark, arm, 'Head', local_offset=(0.0, MOUTH_PIVOT_Y, 0.0))
         obj_mouth.data.materials.append(mat_tongue)
+        obj_mouth['__mouth_smile_mesh'] = m_mouth_smile.name
+        obj_mouth['__mouth_o_mesh'] = m_mouth_o.name
         props['__mouth__'] = [obj_mouth]
 
     sync_bear_accessories(props, None)
@@ -833,14 +859,37 @@ def sync_bear_accessories(props, clip_name, normalized_progress=None, elapsed_se
             left_brow.rotation_euler = Euler((0.0, BROW_LEFT_YAW_RAD, BROW_BASE_ROT_Z - BROW_REST_SLOPE_RAD + pose['leftTiltRad']), 'ZYX')
             right_brow.rotation_euler = Euler((0.0, BROW_RIGHT_YAW_RAD, BROW_BASE_ROT_Z + BROW_REST_SLOPE_RAD + pose['rightTiltRad']), 'ZYX')
 
+    m_pose = compute_mouth_pose(clip_name, progress)
+    bear_obj = bpy.data.objects.get('Bear_fixed_outfit')
+    has_jaw_morph = bool(
+        bear_obj
+        and getattr(bear_obj.data, 'shape_keys', None)
+        and 'jaw_open' in bear_obj.data.shape_keys.key_blocks
+    )
+    if has_jaw_morph:
+        bear_obj.data.shape_keys.key_blocks['jaw_open'].value = m_pose['jawOpen']
+
     mouths = props.get('__mouth__', [])
     if mouths:
         mouth_obj = mouths[0]
-        m_pose = compute_mouth_pose(clip_name, progress)
         m_show = m_pose['open'] > 0.04
         _set_obj_visible(mouth_obj, m_show)
+        bl = get_head_len(mouth_obj)
         if m_show:
+            mesh_key = '__mouth_o_mesh' if m_pose['shape'] == 'o' else '__mouth_smile_mesh'
+            target_mesh_name = mouth_obj.get(mesh_key)
+            if target_mesh_name and target_mesh_name in bpy.data.meshes:
+                mouth_obj.data = bpy.data.meshes[target_mesh_name]
+            jaw_drop = m_pose['jawOpen'] * (1.15 if m_pose['shape'] == 'o' else 2.2)
+            jaw_recess_z = 0.0 if m_pose['shape'] == 'o' else (-m_pose['jawOpen'] * 0.45 if has_jaw_morph else 0.0)
+            mouth_obj.location = (
+                0.0,
+                -bl + MOUTH_PIVOT_Y - jaw_drop,
+                jaw_recess_z,
+            )
             mouth_obj.scale = (m_pose['wide'], m_pose['open'], 1.0)
+        else:
+            mouth_obj.location = (0.0, -bl + MOUTH_PIVOT_Y, 0.0)
 
 
 def create_studio_accessories(arm, include_facial=True):

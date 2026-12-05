@@ -1,7 +1,7 @@
-# Bear Companion Audit & `celebration-v10` Overhaul Review (2026-12-04)
+# Bear Companion Audit & `celebration-v10` Overhaul Review (2026-12-04, refreshed 2026-12-05)
 
 **Branch:** `feat/bear-v10-companion-overhaul`  
-**Candidate Model (`celebration-v10`):** `assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/model.glb` (`1,452,456` raw / `896,729` gzip bytes, `13,079` triangles, SHA-256 `01064d871bdfd33008c773ff6d84386cafc49f9d5cc07a70f296bd2a2dbb169a`)  
+**Candidate Model (`celebration-v10`):** `assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/model.glb` (`1,455,184` raw / `898,107` gzip bytes, `13,079` triangles, sparse `jaw_open` morph target, SHA-256 `579ce74bfafd4d8fd1ea7cc9f33eb8cedfafbc1f68be5a0cf53c214bbda4e938`)  
 **Published Baseline (`celebration-v9`):** `assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v9/web-v1/model.glb` (`1,328,332` raw / `893,228` gzip bytes, `24` clips, SHA-256 `c242d6c98fc537291287df0b1199eb6764b6ad6b0f0949ff3eadc5234b2cc1b7`)  
 **Production Publication Status:** **Local preview ready (`artReview.status: "pending"`).** Production [`src/avatar/companions/bear-v1.json`](file:///home/skclaw/PROJECTS/mudrolino/src/avatar/companions/bear-v1.json) and [`src/avatar/companions/bear-still.png`](file:///home/skclaw/PROJECTS/mudrolino/src/avatar/companions/bear-still.png) remain intentionally untouched on `celebration-v9` pending morning visual sign-off from Mr. Tinkleberry. **0 Meshy credits spent.**
 
@@ -26,8 +26,21 @@
 2. **Posture & motion refinements (`celebration-v10`):**
    - Tightened resting arm angle (`relaxedArmDegrees: 15`, `relaxedForearmDropDegrees: 13.5` in `motion-design.json`), cleared cheek/chin clearance on `think`, smoothed `walk` (`key_step: 1`), `sort_sequence`, `happy_spin`, `warm_hug`, and kept `29` clips at `key_step: 1` + `6` slow/smooth clips (`idle`, `idle_breathe`, `gentle_try_again`, `sort_sequence`, `warm_hug`, `mini_nod`) at `key_step: 2`.
 3. **Optimizer (`tools/avatar/optimize_generated_bear.mjs`):**
-   - Kept raw `FLOAT32` animation keyframe accuracy (avoiding irregular per-channel thinning and `INT16` quantization), pruned `232` dead channels / `232` samplers while keeping `643` active channels, packed `768×768` albedo + `256×256` normal + `128×128` metallicRoughness WebP (`--quality 68 --effort 80`), recomputed/sanitized tangents, and packed `TANGENT` (8-bit) + `{NORMAL,TEXCOORD_*}` (12/14-bit).
-   - Output fits comfortably under budget at **`1,452,456` bytes (`896,729` gzip bytes <= `900,000`)** with **`0` glTF-Validator errors and `0` warnings**, **`28.04 µm`** worst-case 120 Hz Blender ↔ Three.js vertex parity across `9,227` subframes (`<= 30 µm`), and **`0` new arm-torso-leg / `0` new arm-head BVH contacts**.
+   - Kept raw `FLOAT32` animation keyframe accuracy (avoiding irregular per-channel thinning and `INT16` quantization), pruned `230` dead channels / `230` samplers while keeping `645` active channels, packed `640×640` albedo + `256×256` normal + `128×128` metallicRoughness WebP (`--quality 66 --effort 80`), recomputed/sanitized tangents, packed `TANGENT` (8-bit) + `{NORMAL,TEXCOORD_*}` (10/12-bit), and added a post-`quantize` `sparse-morph-targets` pass preserving `jaw_open` as a sparse glTF morph target.
+   - Output fits comfortably under budget at **`1,455,184` bytes (`898,107` gzip bytes <= `900,000`)** with **`0` glTF-Validator errors and `0` warnings**, **`28.04 µm`** worst-case 120 Hz Blender ↔ Three.js vertex parity across `9,323` subframes (`<= 30 µm`), and **`0` new arm-torso-leg / `0` new arm-head BVH contacts**.
+
+### 11-Fix Visual, Motion & Jaw-Rig Refinement Pass (2026-12-05)
+1. **`perfect_crown`:** Enlarged crown band (`R = 16.4–18.4 cm`), added base collar torus with 5 embedded gems, aligned peak jewels strictly at `0° + i·72°` (`peak_angle_offset` fix).
+2. **`high_five`:** Smooth bent-elbow wind-up (`-54°`) into forward palm press (`+26°`) with controlled wrist rotation (`maxVel = 322.7°/s`, `19.21 µm` parity).
+3. **`clap`:** Brought palms together to meet cleanly at chest center across all 3 claps (`23.93 µm` parity, `0/0` arm-torso/head BVH overlaps).
+4. **`flex` (Superman Flight):** Replaced biceps curl with airborne hover (`hop_m = 0.085`, `max_floor = 0.095 m`) and skyward `72°` right fist punch wearing red domino mask (`0/0` BVH clearance, ears framed cleanly).
+5. **`bow`:** Removed right-hand hat grab/slide (`computeBowHatPose` fixed to `[0, 72.8, 0.4]`, `-0.05 rad` on `Head`) so the magician's top hat stays snugly seated on head throughout the forward sweep.
+6. **`march`:** Switched to a proud bent-elbow vertical carry pose holding a `66 cm` staff with a `34 × 28 cm` red wavy pennant (`yaw = 2.05`), bold and 100% inside portrait framing.
+7. **`wiggle`:** Enlarged both fiesta maracas (`30 cm` handles, `14.5 cm` gourds) with outer `14.2 cm` teal `band2` rings clear of the gourd equator.
+8. **`listen`:** Sharply bent right elbow cupping behind the right ear (`maxVel = 360.5°/s`, `20.52 µm` parity) with relaxed opposite arm.
+9. **`rule_surprise` (+ procedural `jaw_open` rig):** Added `add_jaw_open_shape_key()` (`102` vertices, `6.532 cm` chin drop, monotonic `11°` jaw hinge across `-2..11.5 cm` below `mouth_y = 15.8 + 0.032·x²`, flat-bottomed `-3.2 cm` inner cavity pocket) exported with `export_morph=True`, preserved sparsely by `optimize_generated_bear.mjs`, and driven in Three.js/Blender beneath `Prop_Bear_Mouth_O` (`mouthOCavityGeo` / `mouthOTongueGeo`, `z_offset = 0.78`) strictly below the philtrum.
+10. **`search`:** Slowed magnifying-glass scan from `2.2s` to **`3.0s`** (`90` frames, `key_step = 1`, `91` keyframes, single calm sweep, `maxAccel = 1,302°/s²`, `7.53 µm` parity).
+11. **`think`:** Centered larger glowing lightbulb squarely above the skull dome (`THINK_BULB_POS = [0, 84.5, 4]`, `9.2 cm` globe, `12.6 cm` rays) cleanly inside portrait headroom.
 
 ### Phase 3 — WebGL Polish & Full 21-Game Integration
 - **Lighting, framing & brows (`src/avatar/AvatarScene.tsx`, `AvatarModel.tsx`, `HomeCompanion.tsx`, `PromptCompanion.tsx`, `LearningCompanion.tsx`):** Balanced warm key + cool fill + warm rim directional rig (`[0, 1.4, -3.5]`), `cameraDistance: 5.85` (matched with `still-v1/bear-still.png`), soft CSS ground-shadow oval under companion slots, `alwaysShowBrows` enabled on `idle_breathe` and `walk`, and `keepAlive` (`idleAfterOnce: 'idle_breathe'`) on completion overlays.
@@ -44,30 +57,30 @@ Sources: [`v9-quality.json`](file:///home/skclaw/PROJECTS/mudrolino/artifacts/ve
 
 | Clip | Dur (`v10`) | Keys | Moving Bones | Legs Active | Max Vel (°/s) | Max Accel (°/s²) | Loop Seam (°/s) | 120 Hz Parity (`v10`) | BVH Contacts (Arm-Torso/Head) | Warnings | `v9` Dur / Accel |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `bow` | `2.2s` | `67` | `19` | `yes` | `344.6` | `3273` | `3.9` | `27.68 µm` | `0/0` | `none` | `2.2s / 2200` |
+| `bow` | `2.2s` | `67` | `19` | `yes` | `196.5` | `1822` | `2.2` | `4.58 µm` | `0/0` | `none` | `2.2s / 2200` |
 | `celebrate` | `1.4s` | `43` | `19` | `yes` | `196.5` | `1221` | `18.7` | `5.76 µm` | `0/0` | `none` | `1.4s / 1222` |
-| `clap` | `2.2s` | `67` | `18` | `yes` | `217.6` | `2149` | `8.9` | `8.75 µm` | `0/0` | `none` | `2.2s / 2153` |
+| `clap` | `2.2s` | `67` | `18` | `yes` | `321.5` | `4143` | `15.0` | `23.93 µm` | `0/0` | `none` | `2.2s / 2153` |
 | `compare_tilt` | `2.2s` | `67` | `17` | `yes` | `324.4` | `2383` | `9.9` | `15.30 µm` | `0/0` | `none` | `NEW` |
 | `count_one_two_three` | `2.4s` | `73` | `17` | `yes` | `273.0` | `3014` | `0.0` | `18.17 µm` | `0/0` | `none` | `2.4s / 3086` |
 | `encourage` | `2.0s` | `61` | `18` | `yes` | `296.6` | `2778` | `14.7` | `13.36 µm` | `0/0` | `none` | `2.0s / 2826` |
 | `finale` | `2.8s` | `85` | `20` | `yes` | `314.6` | `4473` | `5.4` | `25.54 µm` | `0/0` | `none` | `2.8s / 4473` |
-| `flex` | `2.2s` | `67` | `18` | `yes` | `249.7` | `2465` | `3.8` | `8.92 µm` | `0/0` | `none` | `2.2s / 3424` |
+| `flex` | `2.2s` | `67` | `18` | `yes` | `303.3` | `4075` | `12.1` | `18.40 µm` | `0/0` | `none` | `2.2s / 3424` |
 | `gentle_try_again` | `2.2s` | `34` | `17` | `yes` | `209.0` | `1265` | `17.1` | `26.07 µm` | `0/0` | `none` | `2.2s / 1355` |
 | `happy_spin` | `2.2s` | `67` | `15` | `yes` | `320.3` | `2736` | `26.1` | `24.09 µm` | `0/0` | `none` | `NEW` |
-| `high_five` | `1.8s` | `55` | `15` | `yes` | `325.5` | `1826` | `12.0` | `19.22 µm` | `0/0` | `none` | `NEW` |
+| `high_five` | `1.8s` | `55` | `15` | `yes` | `322.7` | `2862` | `5.2` | `19.21 µm` | `0/0` | `none` | `NEW` |
 | `hint_spotlight` | `2.0s` | `61` | `16` | `yes` | `297.9` | `2403` | `11.1` | `16.20 µm` | `0/0` | `none` | `NEW` |
 | `idle` | `3.2s` | `49` | `19` | `yes` | `21.0` | `113` | `7.5` | `1.30 µm` | `0/0` | `none` | `3.2s / 198` |
 | `idle_breathe` | `3.6s` | `55` | `19` | `yes` | `17.2` | `80` | `5.3` | `1.33 µm` | `0/0` | `none` | `3.6s / 143` |
 | `jump` | `1.6s` | `49` | `19` | `yes` | `316.5` | `3965` | `40.0` | `14.71 µm` | `0/0` | `none` | `1.6s / 3965` |
-| `listen` | `2.2s` | `67` | `17` | `yes` | `333.5` | `2366` | `4.6` | `27.56 µm` | `0/0` | `none` | `2.2s / 2523` |
-| `march` | `2.4s` | `73` | `19` | `yes` | `303.3` | `4844` | `4.8` | `12.09 µm` | `0/0` | `none` | `2.4s / 4844` |
+| `listen` | `2.2s` | `67` | `17` | `yes` | `360.5` | `2095` | `5.9` | `20.52 µm` | `0/0` | `none` | `2.2s / 2523` |
+| `march` | `2.4s` | `73` | `19` | `yes` | `303.3` | `4844` | `5.8` | `9.13 µm` | `0/0` | `none` | `2.4s / 4844` |
 | `mini_nod` | `1.0s` | `16` | `15` | `yes` | `109.2` | `1355` | `19.0` | `7.58 µm` | `0/0` | `none` | `NEW` |
 | `navigate_step` | `2.2s` | `67` | `15` | `yes` | `253.0` | `2428` | `7.3` | `10.05 µm` | `0/0` | `none` | `NEW` |
 | `peekaboo` | `2.2s` | `67` | `18` | `yes` | `350.8` | `2211` | `11.8` | `28.04 µm` | `0/0` | `none` | `2.2s / 2186` |
 | `perfect_crown` | `2.6s` | `79` | `17` | `yes` | `292.3` | `3381` | `1.3` | `17.23 µm` | `0/0` | `none` | `NEW` |
 | `point_down` | `2.0s` | `61` | `17` | `yes` | `232.3` | `2131` | `10.9` | `7.86 µm` | `0/0` | `none` | `2.0s / 2133` |
 | `rule_surprise` | `1.8s` | `55` | `18` | `yes` | `312.8` | `2670` | `11.2` | `22.02 µm` | `0/0` | `none` | `NEW` |
-| `search` | `2.2s` | `67` | `17` | `yes` | `273.8` | `4931` | `8.8` | `18.22 µm` | `0/0` | `none` | `2.2s / 4931` |
+| `search` | `3.0s` | `91` | `17` | `yes` | `201.8` | `1302` | `3.6` | `7.53 µm` | `0/0` | `none` | `2.2s / 4931` |
 | `shrug` | `2.0s` | `61` | `17` | `yes` | `367.6` | `2694` | `11.6` | `15.37 µm` | `0/0` | `none` | `2.0s / 2190` |
 | `sleepy_yawn` | `2.6s` | `79` | `17` | `yes` | `301.2` | `1695` | `1.0` | `19.04 µm` | `0/0` | `none` | `2.6s / 1538` |
 | `sort_sequence` | `2.2s` | `34` | `17` | `yes` | `149.0` | `982` | `0.0` | `18.93 µm` | `0/0` | `none` | `NEW` |
@@ -86,23 +99,23 @@ Sources: [`v9-quality.json`](file:///home/skclaw/PROJECTS/mudrolino/artifacts/ve
 
 ### Visual Review (`<= 320px` Images Inspected)
 - **Blender Cycles renders (`320px`):** `front`, `back`, `still-v1/bear-still.png`, and peak-frame renders across the refined/new clips (`sort_sequence`, `warm_hug`, `mini_nod`, `think`, `bow`, `listen`, `high_five`, `happy_spin`, `perfect_crown`, `hint_spotlight`, `compare_tilt`, `navigate_step`, `rule_surprise`, `tickle_giggle`) — clean forehead texture, no hem stretching, seated `bowHat` / contoured `flexMask` / upright maracas / fitted `perfectCrown`.
-- **WebGL contact sheets (`70` strips across all `35` clips × `front`/`three-quarter`):** `render_bear_contact_sheets.mjs` (`{"rendered":70,"warningCount":0}`), inspected across all prop, refined, and new clips with clean expressions and zero Z-fighting.
+- **WebGL contact sheets (`artifacts/verification/bear-companion/contact-sheets-v10-fixes`):** `render_bear_contact_sheets.mjs` (`{"rendered":24,"warningCount":0}` across 12 fixed/expressive clips × `front`/`three-quarter`), plus Playwright check on `Bear_fixed_outfit` confirming `morphTargetDictionary['jaw_open'] === 0` and `morphTargetInfluences[0] === 0.95` during `rule_surprise`.
 - **In-game geometry captures (`artifacts/verification/bear-companion/game-reviews/geometry-*.png`):** Inspected crisp rim lighting, soft ground oval shadow, `keepAlive` completion overlay, reduced-motion still framing, and zero top-bar / HUD collisions.
 
 ### Automated Verification Summary
 - **3D & Asset Contracts (`celebration-v10`):**
-  - `web-v1/optimization-report.json`: `status: "passed"`, `1,452,456` bytes (`896,729` gzip bytes <= `900,000`), `errors: 0`, `warnings: 0`, `pruned_channels: 232`, `kept_channels: 643`.
+  - `web-v1/optimization-report.json`: `status: "passed"`, `1,455,184` bytes (`898,107` gzip bytes <= `900,000`), `errors: 0`, `warnings: 0`, `morph_targets: ["jaw_open"]`, `pruned_channels: 230`, `kept_channels: 645`.
   - `audit_bear_animation_quality.mjs`: `clipCount: 35`, `warningCount: 0`.
   - `sample_generated_bear_runtime.mjs` (`runtime-report.json`): `status: "passed"`, `failures: []`, `frames: 169`, `13,079` triangles, `maximumMotion: 1.3643711651214894`.
-  - `verify_generated_bear_motion.py` (`native-runtime-parity.json`): `status: "passed"`, `total_sampled_frames: 9,227` (120 Hz), `maximum_vertex_error_m: 28.04 µm` (`<= 30 µm`), `minimum_floor_m: -0.635 mm` (`>= -7 mm`).
-  - `audit_generated_bear_clearance.py` (`arm-clearance-audit.json`): `status: "passed"`, `9,227` subframes, `maximum_new_arm_torso_leg_pairs: 0`, `maximum_new_arm_head_pairs: 0` (`source_bind_contacts: 40`, `maximum_total_contacts: 90`).
+  - `verify_generated_bear_motion.py` (`native-runtime-parity.json`): `status: "passed"`, `total_sampled_frames: 9,323` (120 Hz), `maximum_vertex_error_m: 28.04 µm` (`<= 30 µm`), `minimum_floor_m: -0.635 mm` (`>= -7 mm`).
+  - `audit_generated_bear_clearance.py` (`arm-clearance-audit.json`): `status: "passed"`, `9,323` subframes, `maximum_new_arm_torso_leg_pairs: 0`, `maximum_new_arm_head_pairs: 0` (`source_bind_contacts: 40`, `maximum_total_contacts: 238`).
   - `verify_bear_runtime.mjs` (`browser-report.json`): `status: "passed"`, `captures: 30`, `moving: true`, `unframed: []`.
   - `npm run assets:manifest && npm run assets:verify`: `{"missing":0,"changed":0,"unlisted":0,"links":0}`.
 - **Unit, Lint, Pure, Bundle & Standalone E2E:**
-  - `npm run test:unit`: **111 files / 774 tests passed**.
+  - `npm run test:unit`: **112 files / 782 tests passed** (includes `13/13` in `src/avatar/companionAccessories.test.ts`).
   - `npm run lint`: **0 errors** (1 pre-existing `react-refresh/only-export-components` warning in `ContentContext.tsx`).
-  - `npm run verify:pure`, `npm run build && npm run verify:bundle`: passed (`dist/assets/index-*.js` ~403 kB, `AvatarScene-*.js` lazy ~1,019 kB / 276 kB gzip).
-  - `npm run test:e2e:dev`: **2 passed**; `npm run test:e2e:production-guards`: **4 passed**; `npm run test:e2e:offline`: **4 passed**.
+  - `npm run verify:pure`, `npm run build && npm run verify:bundle`: passed (`dist/assets/AvatarScene-*.js` lazy ~1,019.39 kB / 276.37 kB gzip).
+  - `npm run test:e2e:dev`: **2 passed**; `npm run test:e2e:production-guards`: **4 passed**.
   - `e2e/avatar-companion.spec.ts` + `e2e/companion-measurement.spec.ts`: **76/78 passed** in parallel `--workers=3` (2 `120s` timeouts on `narrowPhone`/`shortLandscape` in `@geometry all 11 games with prompt-companion fit without overflow or overlap`), followed by **3/3 passed** when run serially (`--workers=1`).
 - **`npm run verify:edit -- --base=main` (`artifacts/verification/2026-12-04T02-59-35-961Z-integration.json`):**
   - Selected `integration` profile (unmapped dependency `assets/avatar/asset-manifest.json`). Gates `lint`, `unit`, `pure`, `audio inventory`, `test build`, `development browser` (`2 passed`), `production build`, and `production bundle` all exited `0`.
