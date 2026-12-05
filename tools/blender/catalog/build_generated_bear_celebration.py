@@ -6,22 +6,21 @@ from pathlib import Path
 import sys
 
 import bpy
-from mathutils import Matrix, Vector
-import numpy as np
+from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bear_accessories import create_studio_accessories, set_active_studio_accessory
 from bear_companion_common import (
-    add_fist_shape_keys,
-    add_jaw_open_shape_key,
-    decimate_and_normalize_skin,
     digest,
     export_model,
     material,
-    reunwrap_and_bake_from_source,
     rotate_local,
     rotate_world,
     write_json,
+)
+from build_bear_base import (
+    build_bear_base_scene,
+    reset_pose,
 )
 from build_catalog_t01 import setup_render, world_mesh
 from prepare_catalog_body import action_curves
@@ -61,295 +60,6 @@ def window_bell(phase, start, end, ramp=0.28):
     if u > 1.0 - ramp:
         return smooth5((1.0 - u) / ramp)
     return 1.0
-
-
-def _feather_box_weight(val, inner_lo, inner_hi, outer_lo, outer_hi):
-    if val <= outer_lo or val >= outer_hi:
-        return 0.0
-    if inner_lo <= val <= inner_hi:
-        return 1.0
-    if val < inner_lo:
-        u = (val - outer_lo) / (inner_lo - outer_lo)
-        return 0.5 - 0.5 * math.cos(math.pi * u)
-    u = (outer_hi - val) / (outer_hi - inner_hi)
-    return 0.5 - 0.5 * math.cos(math.pi * u)
-
-
-def _replace_packed_image(mat, old_img, new_arr):
-    w, h = old_img.size
-    orig_name = old_img.name
-    cs = old_img.colorspace_settings.name
-    nodes = [
-        node for node in mat.node_tree.nodes if node.type == 'TEX_IMAGE' and node.image == old_img
-    ]
-    new_img = bpy.data.images.new(name=f'{orig_name}_tmp', width=w, height=h, alpha=True)
-    new_img.colorspace_settings.name = cs
-    new_img.pixels.foreach_set(np.clip(new_arr, 0.0, 1.0).astype(np.float32).ravel())
-    new_img.update()
-    new_img.pack()
-    for node in nodes:
-        node.image = new_img
-    bpy.data.images.remove(old_img)
-    new_img.name = orig_name
-    return new_img
-
-
-def _rasterize_forehead_masks(mesh, arm, w, h, brow_min_y=43.8, clean_min_y=42.2):
-    to_head = (arm.matrix_world @ arm.data.bones['Head'].matrix_local).inverted() @ mesh.matrix_world
-    mesh.data.calc_loop_triangles()
-    uv_layer = mesh.data.uv_layers.active.data
-    brow_zone = np.zeros((h, w), dtype=bool)
-    clean_forehead = np.zeros((h, w), dtype=bool)
-    for tri in mesh.data.loop_triangles:
-        pts = [to_head @ mesh.data.vertices[mesh.data.loops[li].vertex_index].co for li in tri.loops]
-        if (
-            max(p.z for p in pts) < 23.5
-            or max(p.y for p in pts) < min(brow_min_y, clean_min_y) - 0.5
-            or min(p.y for p in pts) > 64.5
-            or min(abs(p.x) for p in pts) > 35.0
-        ):
-            continue
-        uvs = [uv_layer[li].uv for li in tri.loops]
-        u0, v0 = uvs[0].x, uvs[0].y
-        pxs = [(uv.x - round(uv.x - u0)) * w for uv in uvs]
-        pys = [(uv.y - round(uv.y - v0)) * h for uv in uvs]
-        x0 = max(0, int(math.floor(min(pxs))) - 1)
-        x1 = min(w - 1, int(math.ceil(max(pxs))) + 1)
-        y0 = max(0, int(math.floor(min(pys))) - 1)
-        y1 = min(h - 1, int(math.ceil(max(pys))) + 1)
-        denom = (pys[1] - pys[2]) * (pxs[0] - pxs[2]) + (pxs[2] - pxs[1]) * (pys[0] - pys[2])
-        if x1 < x0 or y1 < y0 or abs(denom) < 1e-6:
-            continue
-        gy, gx = np.mgrid[y0 : y1 + 1, x0 : x1 + 1]
-        w0 = ((pys[1] - pys[2]) * (gx + 0.5 - pxs[2]) + (pxs[2] - pxs[1]) * (gy + 0.5 - pys[2])) / denom
-        w1 = ((pys[2] - pys[0]) * (gx + 0.5 - pxs[2]) + (pxs[0] - pxs[2]) * (gy + 0.5 - pys[2])) / denom
-        w2 = 1.0 - w0 - w1
-        inside = (w0 >= -0.08) & (w1 >= -0.08) & (w2 >= -0.08)
-        hx = w0 * pts[0].x + w1 * pts[1].x + w2 * pts[2].x
-        hy = w0 * pts[0].y + w1 * pts[1].y + w2 * pts[2].y
-        hz = w0 * pts[0].z + w1 * pts[1].z + w2 * pts[2].z
-        brow_zone[y0 : y1 + 1, x0 : x1 + 1] |= (
-            inside & (np.abs(hx) >= 7.8) & (np.abs(hx) <= 32.0) & (hy >= brow_min_y) & (hy <= 61.5) & (hz >= 24.0)
-        )
-        clean_forehead[y0 : y1 + 1, x0 : x1 + 1] |= (
-            inside & (np.abs(hx) >= 4.5) & (np.abs(hx) <= 34.5) & (hy >= clean_min_y) & (hy <= 64.0) & (hz >= 23.0)
-        )
-    return brow_zone, clean_forehead
-
-
-def _inpaint_forehead_region(
-    mat, img_color, img_norm, img_mr, mask, clean_forehead, med_rgb, smooth_passes=55, norm_dilate=5
-):
-    w, h = img_color.size
-    carr = np.array(img_color.pixels[:], dtype=np.float32).reshape((h, w, 4))
-    out_rgb = carr[:, :, :3].copy()
-    out_rgb[mask] = med_rgb
-    for _ in range(smooth_passes):
-        nb_sum = np.zeros_like(out_rgb)
-        nb_cnt = np.zeros((h, w, 1), dtype=np.float32)
-        for dy, dx in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]:
-            ys_dst = slice(max(0, dy), h + min(0, dy))
-            ys_src = slice(max(0, -dy), h - max(0, dy))
-            xs_dst = slice(max(0, dx), w + min(0, dx))
-            xs_src = slice(max(0, -dx), w - max(0, dx))
-            w_n = clean_forehead[ys_src, xs_src].astype(np.float32)[..., None]
-            nb_sum[ys_dst, xs_dst] += out_rgb[ys_src, xs_src] * w_n
-            nb_cnt[ys_dst, xs_dst] += w_n
-        upd = mask & (nb_cnt[:, :, 0] > 0)
-        out_rgb[upd] = nb_sum[upd] / nb_cnt[upd]
-    carr[:, :, :3] = out_rgb
-    _replace_packed_image(mat, img_color, carr)
-
-    norm_mask = mask.copy()
-    for _ in range(norm_dilate):
-        dil = norm_mask.copy()
-        dil[1:, :] |= norm_mask[:-1, :]
-        dil[:-1, :] |= norm_mask[1:, :]
-        dil[:, 1:] |= norm_mask[:, :-1]
-        dil[:, :-1] |= norm_mask[:, 1:]
-        norm_mask = dil & clean_forehead
-
-    if img_norm is not None:
-        nw, nh = img_norm.size
-        narr = np.array(img_norm.pixels[:], dtype=np.float32).reshape((nh, nw, 4))
-        n_weight = np.where(norm_mask, 1.0, 0.0).astype(np.float32)
-        if (nw, nh) != (w, h):
-            # Downsample via max-block when normal map is smaller than albedo (e.g. 512 vs 2048)
-            by = max(1, h // nh)
-            bx = max(1, w // nw)
-            if h >= nh and w >= nw and (h % nh == 0) and (w % nw == 0):
-                n_weight = n_weight.reshape((nh, by, nw, bx)).max(axis=(1, 3))
-            else:
-                sy = max(1, nh // h)
-                sx = max(1, nw // w)
-                n_weight = np.repeat(np.repeat(n_weight, sy, axis=0), sx, axis=1)[:nh, :nw]
-        inner = n_weight.copy()
-        for _ in range(min(4, max(1, norm_dilate))):
-            er = inner.copy()
-            er[1:, :] = np.minimum(er[1:, :], inner[:-1, :])
-            er[:-1, :] = np.minimum(er[:-1, :], inner[1:, :])
-            er[:, 1:] = np.minimum(er[:, 1:], inner[:, :-1])
-            er[:, :-1] = np.minimum(er[:, :-1], inner[:, 1:])
-            inner = er
-        feather = np.clip(0.5 * n_weight + 0.5 * inner, 0.0, 1.0)[..., None]
-        narr[:, :, :3] = (1.0 - feather) * narr[:, :, :3] + feather * np.array([0.5, 0.5, 1.0], dtype=np.float32)
-        _replace_packed_image(mat, img_norm, narr)
-
-    if img_mr is not None:
-        mr_w, mr_h = img_mr.size
-        marr = np.array(img_mr.pixels[:], dtype=np.float32).reshape((mr_h, mr_w, 4))
-        sy = max(1, mr_h // h)
-        sx = max(1, mr_w // w)
-        mr_mask = np.repeat(np.repeat(norm_mask, sy, axis=0), sx, axis=1)[:mr_h, :mr_w]
-        mr_clean = np.repeat(np.repeat(clean_forehead & (~norm_mask), sy, axis=0), sx, axis=1)[:mr_h, :mr_w]
-        if mr_clean.any() and mr_mask.any():
-            marr[mr_mask, :3] = np.median(marr[mr_clean, :3], axis=0)
-            _replace_packed_image(mat, img_mr, marr)
-
-
-def clean_sculpted_eyebrows(mesh, arm):
-    """Flatten Meshy's sculpted eyebrow ridges with a per-side quadric surface and inpaint texture maps."""
-    to_head = (arm.matrix_world @ arm.data.bones['Head'].matrix_local).inverted() @ mesh.matrix_world
-    from_head = to_head.inverted()
-
-    vert_stats = {}
-    for side_name, sign in [('left', 1.0), ('right', -1.0)]:
-        fit_pts = []
-        for v in mesh.data.vertices:
-            p = to_head @ v.co
-            ax = sign * p.x
-            if p.z > 23.0 and 4.5 <= ax <= 34.0 and 41.8 <= p.y <= 64.5:
-                in_bump = (8.8 <= ax <= 30.2) and (44.0 <= p.y <= 59.2)
-                if not in_bump:
-                    fit_pts.append((p.x, p.y, p.z))
-        arr_p = np.asarray(fit_pts, dtype=np.float64)
-        design_m = np.column_stack([
-            np.ones(len(arr_p)),
-            arr_p[:, 0],
-            arr_p[:, 1],
-            arr_p[:, 0] ** 2,
-            arr_p[:, 0] * arr_p[:, 1],
-            arr_p[:, 1] ** 2,
-        ])
-        coef, *_ = np.linalg.lstsq(design_m, arr_p[:, 2], rcond=None)
-        max_delta = 0.0
-        moved = 0
-        for v in mesh.data.vertices:
-            p = to_head @ v.co
-            ax = sign * p.x
-            if p.z > 24.5 and 7.8 <= ax <= 31.5 and 43.0 <= p.y <= 60.2:
-                wx = _feather_box_weight(ax, 9.8, 28.8, 7.8, 31.5)
-                wy = _feather_box_weight(p.y, 44.8, 58.2, 43.0, 60.2)
-                w = wx * wy
-                if w > 0.0:
-                    z_fit = float(
-                        coef[0]
-                        + coef[1] * p.x
-                        + coef[2] * p.y
-                        + coef[3] * p.x * p.x
-                        + coef[4] * p.x * p.y
-                        + coef[5] * p.y * p.y
-                    )
-                    new_z = (1.0 - w) * p.z + w * z_fit
-                    max_delta = max(max_delta, abs(p.z - new_z))
-                    v.co = from_head @ Vector((p.x, p.y, new_z))
-                    moved += 1
-        vert_stats[side_name] = {'fit_pts': len(fit_pts), 'moved': moved, 'max_delta_cm': round(max_delta, 3)}
-    mesh.data.update()
-
-    mat = mesh.data.materials[0]
-    tex_imgs = [node.image for node in mat.node_tree.nodes if node.type == 'TEX_IMAGE' and node.image]
-    img_color = next(
-        im for im in tex_imgs if 'normal' not in im.name.lower() and 'metallic' not in im.name.lower()
-    )
-    img_norm = next(im for im in tex_imgs if 'normal' in im.name.lower())
-    img_mr = next(im for im in tex_imgs if 'metallic' in im.name.lower())
-
-    w, h = img_color.size
-    carr = np.array(img_color.pixels[:], dtype=np.float32).reshape((h, w, 4))
-    brow_zone, clean_forehead = _rasterize_forehead_masks(mesh, arm, w, h)
-    lum = 0.2126 * carr[:, :, 0] + 0.7152 * carr[:, :, 1] + 0.0722 * carr[:, :, 2]
-    blue_spill = clean_forehead & (carr[:, :, 2] > carr[:, :, 0] + 0.02)
-    dark_speck = clean_forehead & (lum < 0.46)
-    mask = (brow_zone & (lum < 0.545)) | blue_spill | dark_speck
-    for _ in range(16):
-        dil = mask.copy()
-        dil[1:, :] |= mask[:-1, :]
-        dil[:-1, :] |= mask[1:, :]
-        dil[:, 1:] |= mask[:, :-1]
-        dil[:, :-1] |= mask[:, 1:]
-        mask = dil & clean_forehead
-
-    valid_ref = clean_forehead & (~mask) & (lum >= 0.46)
-    if not valid_ref.any():
-        valid_ref = clean_forehead & (~mask)
-    med_rgb = np.median(carr[valid_ref, :3], axis=0)
-    _inpaint_forehead_region(mat, img_color, img_norm, img_mr, mask, clean_forehead, med_rgb, smooth_passes=55, norm_dilate=5)
-    return {'vertices': vert_stats, 'cleaned_texels': int(mask.sum())}
-
-
-def clean_baked_forehead(mesh, arm):
-    """Eliminate any residual post-bake ray/seam outlier texels on forehead albedo and normal maps."""
-    mat = mesh.data.materials[0]
-    tex_imgs = [node.image for node in mat.node_tree.nodes if node.type == 'TEX_IMAGE' and node.image]
-    img_color = next(
-        im for im in tex_imgs if 'normal' not in im.name.lower() and 'metallic' not in im.name.lower()
-    )
-    img_norm = next(im for im in tex_imgs if 'normal' in im.name.lower())
-    w, h = img_color.size
-    carr = np.array(img_color.pixels[:], dtype=np.float32).reshape((h, w, 4))
-    _, clean_forehead = _rasterize_forehead_masks(mesh, arm, w, h, brow_min_y=45.0, clean_min_y=44.5)
-    lum = 0.2126 * carr[:, :, 0] + 0.7152 * carr[:, :, 1] + 0.0722 * carr[:, :, 2]
-    blue_ratio_high = carr[:, :, 2] > carr[:, :, 0] * 0.36
-    mask = clean_forehead & ((lum < 0.47) | blue_ratio_high | (carr[:, :, 0] < 0.72) | (carr[:, :, 1] < 0.43))
-    cleaned_color = 0
-    if int(mask.sum()) > 0:
-        for _ in range(3):
-            dil = mask.copy()
-            dil[1:, :] |= mask[:-1, :]
-            dil[:-1, :] |= mask[1:, :]
-            dil[:, 1:] |= mask[:, :-1]
-            dil[:, :-1] |= mask[:, 1:]
-            mask = dil & clean_forehead
-        valid_ref = clean_forehead & (~mask)
-        med_rgb = np.median(carr[valid_ref, :3], axis=0)
-        _inpaint_forehead_region(mat, img_color, img_norm, None, mask, clean_forehead, med_rgb, smooth_passes=30, norm_dilate=3)
-        cleaned_color = int(mask.sum())
-        img_norm = next(
-            node.image for node in mat.node_tree.nodes
-            if node.type == 'TEX_IMAGE' and node.image and 'normal' in node.image.name.lower()
-        )
-
-    # Also flatten any tangent-space normal pinholes across the entire clean forehead
-    nw, nh = img_norm.size
-    _, norm_forehead = _rasterize_forehead_masks(mesh, arm, nw, nh, brow_min_y=45.5, clean_min_y=45.0)
-    narr = np.array(img_norm.pixels[:], dtype=np.float32).reshape((nh, nw, 4))
-    norm_bad = norm_forehead & (
-        (narr[:, :, 2] < 0.90)
-        | (np.abs(narr[:, :, 0] - 0.5) > 0.16)
-        | (np.abs(narr[:, :, 1] - 0.5) > 0.16)
-    )
-    cleaned_norm = int(norm_bad.sum())
-    if cleaned_norm > 0:
-        nmask = norm_bad.copy()
-        for _ in range(2):
-            dil = nmask.copy()
-            dil[1:, :] |= nmask[:-1, :]
-            dil[:-1, :] |= nmask[1:, :]
-            dil[:, 1:] |= nmask[:, :-1]
-            dil[:, :-1] |= nmask[:, 1:]
-            nmask = dil & norm_forehead
-        narr[nmask, :3] = np.array([0.5, 0.5, 1.0], dtype=np.float32)
-        _replace_packed_image(mat, img_norm, narr)
-    return cleaned_color + cleaned_norm
-
-
-def reset_pose(arm):
-    arm.animation_data.action = None
-    for bone in arm.pose.bones:
-        bone.matrix_basis = Matrix.Identity(4)
-        bone.rotation_mode = 'QUATERNION'
-    bpy.context.view_layer.update()
 
 
 def apply_floor_and_hop(arm, mesh, hop_m):
@@ -2125,21 +1835,7 @@ CLIP_BUILDERS = [
 ]
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--glb', required=True, type=Path)
-    parser.add_argument('--design', required=True, type=Path)
-    parser.add_argument('--output-dir', required=True, type=Path)
-    parser.add_argument('--only-clips', default='', help='Optional comma-separated clip names for fast probes')
-    args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
-    if args.output_dir.exists() and any(args.output_dir.iterdir()):
-        raise ValueError('Preserve prior motion; choose a new revision directory')
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    design = json.loads(args.design.read_text())
-    for obj in list(bpy.data.objects):
-        bpy.data.objects.remove(obj, do_unlink=True)
-    bpy.ops.import_scene.gltf(filepath=str(args.glb.resolve()))
-    bpy.context.preferences.filepaths.save_version = 0
+def _find_bear_arm_and_mesh():
     armatures = [obj for obj in bpy.data.objects if obj.type == 'ARMATURE']
     if len(armatures) != 1:
         raise ValueError('Expected one fitted armature')
@@ -2152,40 +1848,136 @@ def main():
         raise ValueError('Expected the fixed-outfit skinned bear surface')
     mesh = meshes[0]
     mesh.name = 'Bear_fixed_outfit'
-    for bone in arm.pose.bones:
-        bone.custom_shape = None
-    for obj in list(bpy.data.objects):
-        if obj not in [arm, mesh] and obj.type == 'MESH':
-            bpy.data.objects.remove(obj, do_unlink=True)
-    arm.animation_data_clear()
-    arm.animation_data_create()
-    for action in list(bpy.data.actions):
-        bpy.data.actions.remove(action, do_unlink=True)
-    reset_pose(arm)
-    brow_clean_stats = clean_sculpted_eyebrows(mesh, arm)
-    bake_src = mesh.copy()
-    bake_src.data = mesh.data.copy()
-    bake_src.name = 'Bear_bake_source'
-    bpy.context.collection.objects.link(bake_src)
-    decimate_stats = decimate_and_normalize_skin(
-        mesh, arm, ratio=float(design.get('decimateRatio', 0.28))
-    )
-    bake_stats = reunwrap_and_bake_from_source(mesh, bake_src)
-    baked_forehead_cleaned_texels = clean_baked_forehead(mesh, arm)
-    bake_stats['baked_forehead_cleaned_texels'] = baked_forehead_cleaned_texels
-    jaw_open_stats = add_jaw_open_shape_key(mesh, arm)
-    fist_keys_stats = add_fist_shape_keys(mesh, arm)
-    bpy.data.objects.remove(bake_src, do_unlink=True)
-    bpy.ops.outliner.orphans_purge(do_recursive=True)
+    return arm, mesh
 
-    scene = bpy.context.scene
-    scene.render.fps = 30
-    scene.render.fps_base = 1
+
+def _read_optional_json(path):
+    if path.is_file():
+        try:
+            return json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            return None
+    return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--glb', required=True, type=Path)
+    parser.add_argument('--design', required=True, type=Path)
+    parser.add_argument('--output-dir', required=True, type=Path)
+    parser.add_argument('--only-clips', default='', help='Optional comma-separated clip names for fast probes')
+    parser.add_argument(
+        '--base-blend',
+        default=None,
+        type=Path,
+        help='Optional cached base-baked.blend to open instead of re-importing and baking --glb',
+    )
+    parser.add_argument(
+        '--patch-blend',
+        default=None,
+        type=Path,
+        help='Optional existing celebration.blend to patch with --only-clips while preserving other clips',
+    )
+    parser.add_argument(
+        '--skip-renders',
+        action='store_true',
+        help='Skip Cycles review PNG rendering after exporting celebration.glb',
+    )
+    parser.add_argument(
+        '--review-samples',
+        default=24,
+        type=int,
+        help='Cycles sample count for review PNG renders (default: 24)',
+    )
+    args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
+    if args.base_blend and args.patch_blend:
+        raise ValueError('Specify at most one of --base-blend or --patch-blend')
+    if args.base_blend and not args.base_blend.is_file():
+        raise FileNotFoundError(f'Base blend not found: {args.base_blend}')
+    if args.patch_blend and not args.patch_blend.is_file():
+        raise FileNotFoundError(f'Patch blend not found: {args.patch_blend}')
+    if args.patch_blend and not args.only_clips.strip():
+        raise ValueError('--patch-blend requires --only-clips')
+    if args.review_samples < 1:
+        raise ValueError('--review-samples must be >= 1')
 
     only_clips = {c.strip() for c in args.only_clips.split(',') if c.strip()} if args.only_clips else None
     builders = [item for item in CLIP_BUILDERS if only_clips is None or item[0] in only_clips]
     if not builders:
         raise ValueError(f'No matching clips found for --only-clips={args.only_clips}')
+    if only_clips is not None:
+        known_clips = {item[0] for item in CLIP_BUILDERS}
+        unknown_clips = sorted(only_clips - known_clips)
+        if unknown_clips:
+            raise ValueError(f'Unknown clip(s) in --only-clips: {", ".join(unknown_clips)}')
+
+    if args.output_dir.exists() and any(args.output_dir.iterdir()):
+        raise ValueError('Preserve prior motion; choose a new revision directory')
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    design = json.loads(args.design.read_text())
+
+    prior_report = None
+    if args.patch_blend:
+        patch_blend_path = args.patch_blend.resolve()
+        bpy.ops.wm.open_mainfile(filepath=str(patch_blend_path))
+        bpy.context.preferences.filepaths.save_version = 0
+        arm, mesh = _find_bear_arm_and_mesh()
+        if arm.animation_data is None:
+            arm.animation_data_create()
+        arm.animation_data.action = None
+        for clip_name, _, _, _ in builders:
+            existing_action = bpy.data.actions.get(clip_name)
+            for track in list(arm.animation_data.nla_tracks):
+                if track.name == clip_name or any(
+                    (existing_action is not None and strip.action == existing_action)
+                    or strip.name == clip_name
+                    for strip in track.strips
+                ):
+                    arm.animation_data.nla_tracks.remove(track)
+            if existing_action is not None:
+                existing_action.use_fake_user = False
+                bpy.data.actions.remove(existing_action, do_unlink=True)
+        for track in arm.animation_data.nla_tracks:
+            track.mute = True
+        reset_pose(arm)
+        prior_report = (
+            _read_optional_json(patch_blend_path.parent / 'celebration-report.json')
+            or _read_optional_json(patch_blend_path.parent / 'base-baked-report.json')
+            or {}
+        )
+        brow_clean_stats = prior_report.get('brow_cleanup')
+        decimate_stats = prior_report.get('decimation')
+        bake_stats = prior_report.get('bake')
+        jaw_open_stats = prior_report.get('jaw_open')
+        fist_keys_stats = prior_report.get('fist_keys')
+    elif args.base_blend:
+        base_blend_path = args.base_blend.resolve()
+        bpy.ops.wm.open_mainfile(filepath=str(base_blend_path))
+        bpy.context.preferences.filepaths.save_version = 0
+        arm, mesh = _find_bear_arm_and_mesh()
+        arm.animation_data_clear()
+        arm.animation_data_create()
+        for action in list(bpy.data.actions):
+            action.use_fake_user = False
+            bpy.data.actions.remove(action, do_unlink=True)
+        reset_pose(arm)
+        base_report = _read_optional_json(base_blend_path.parent / 'base-baked-report.json') or {}
+        brow_clean_stats = base_report.get('brow_cleanup')
+        decimate_stats = base_report.get('decimation')
+        bake_stats = base_report.get('bake')
+        jaw_open_stats = base_report.get('jaw_open')
+        fist_keys_stats = base_report.get('fist_keys')
+    else:
+        arm, mesh, base_stats = build_bear_base_scene(args.glb, design)
+        brow_clean_stats = base_stats['brow_cleanup']
+        decimate_stats = base_stats['decimation']
+        bake_stats = base_stats['bake']
+        jaw_open_stats = base_stats['jaw_open']
+        fist_keys_stats = base_stats['fist_keys']
+
+    scene = bpy.context.scene
+    scene.render.fps = 30
+    scene.render.fps_base = 1
 
     actions_by_name = {}
     clip_summaries = []
@@ -2240,104 +2032,139 @@ def main():
             'max_floor_m': max(row['floor_m'] for row in floors),
         })
 
-    celebrate_action = actions_by_name.get('celebrate') or next(iter(actions_by_name.values()))
+    all_end_frames = {name: end_frame for name, end_frame, _, _ in CLIP_BUILDERS}
+    if args.patch_blend:
+        celebrate_action = (
+            bpy.data.actions.get('celebrate')
+            or actions_by_name.get('celebrate')
+            or next(iter(actions_by_name.values()))
+        )
+    else:
+        celebrate_action = actions_by_name.get('celebrate') or next(iter(actions_by_name.values()))
     arm.animation_data.action = celebrate_action
     if hasattr(arm.animation_data, 'action_slot') and celebrate_action.slots:
         arm.animation_data.action_slot = celebrate_action.slots[0]
-    scene.frame_start, scene.frame_end = 0, next(c[1] for c in builders if c[0] == celebrate_action.name)
+    scene.frame_start, scene.frame_end = 0, all_end_frames.get(
+        celebrate_action.name,
+        int(round(celebrate_action.frame_range[1])),
+    )
     scene.frame_set(0)
     blend = args.output_dir / 'celebration.blend'
     bpy.ops.wm.save_as_mainfile(filepath=str(blend.resolve()))
     glb = args.output_dir / 'celebration.glb'
     export_model(glb, arm, [mesh], animation=True, animation_mode='ACTIONS', force_sampling=False)
-    # Export precedes review-only studio objects; they never enter runtime bytes.
-    studio_props = create_studio_accessories(arm)
-    camera = setup_render()
-    scene.cycles.samples = 24
-    scene.render.film_transparent = False
-    scene.world.use_nodes = True
-    scene.world.node_tree.nodes['Background'].inputs['Color'].default_value = (.83, .79, .72, 1)
-    scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = .75
-    bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -.001))
-    bpy.context.object.data.materials.append(material('Review floor', '#EFE8DB', .9))
-    target = Vector((0, 0, 1.155))
-    camera.data.ortho_scale = 2.60
+
     views = {}
-    end_frames = {name: end_frame for name, end_frame, _, _ in builders}
-    review_shots = [
-        shot for shot in [
-            ('neutral', 'celebrate', 0, (-2, -5, .35)),
-            ('front', 'celebrate', 0, (0, -5, .28)),
-            ('side', 'celebrate', 0, (-5, 0, .28)),
-            ('back', 'celebrate', 0, (0, 5, .28)),
-            ('dance-quarter', 'celebrate', 10, (-2, -5, .35)),
-            ('dance-middle', 'celebrate', 21, (-2, -5, .35)),
-            ('dance-three-quarter', 'celebrate', 31, (-2, -5, .35)),
-            ('wave-peak', 'wave', 31, (-2, -5, .35)),
-            ('clap-peak', 'clap', 33, (-2, -5, .35)),
-            ('jump-peak', 'jump', 22, (-2, -5, .35)),
-            ('finale-peak', 'finale', 28, (-2, -5, .35)),
-            ('idle-peak', 'idle', 24, (-2, -5, .35)),
-            ('idle_breathe-peak', 'idle_breathe', 27, (-2, -5, .35)),
-            ('search-peak', 'search', 30, (-2, -5, .35)),
-            ('think-peak', 'think', 45, (-2, -5, .35)),
-            ('listen-peak', 'listen', 33, (-2, -5, .35)),
-            ('encourage-peak', 'encourage', 30, (-2, -5, .35)),
-            ('shrug-peak', 'shrug', 24, (-2, -5, .35)),
-            ('flex-peak', 'flex', 33, (-2, -5, .35)),
-            ('bow-peak', 'bow', 24, (-2, -5, .35)),
-            ('march-peak', 'march', 18, (-2, -5, .35)),
-            ('wiggle-peak', 'wiggle', 26, (-2, -5, .35)),
-            ('peekaboo-peak', 'peekaboo', 18, (-2, -5, .35)),
-            ('stretch-peak', 'stretch', 27, (-2, -5, .35)),
-            ('walk-step-left', 'walk', 12, (-2, -5, .35)),
-            ('walk-step-right', 'walk', 36, (-2, -5, .35)),
-            ('point_down-peak', 'point_down', 30, (-2, -5, .35)),
-            ('gentle_try_again-peak', 'gentle_try_again', 30, (-2, -5, .35)),
-            ('talk_explain-peak', 'talk_explain', 30, (-2, -5, .35)),
-            ('count_one_two_three-peak', 'count_one_two_three', 39, (-2, -5, .35)),
-            ('sleepy_yawn-peak', 'sleepy_yawn', 38, (-2, -5, .35)),
-            ('hint_spotlight-peak', 'hint_spotlight', 30, (-2, -5, .35)),
-            ('compare_tilt-peak', 'compare_tilt', 20, (-2, -5, .35)),
-            ('navigate_step-peak', 'navigate_step', 22, (-2, -5, .35)),
-            ('rule_surprise-peak', 'rule_surprise', 27, (-2, -5, .35)),
-            ('sort_sequence-peak', 'sort_sequence', 33, (-2, -5, .35)),
-            ('perfect_crown-peak', 'perfect_crown', 45, (-2, -5, .35)),
-            ('happy_spin-peak', 'happy_spin', 26, (-2, -5, .35)),
-            ('high_five-peak', 'high_five', 27, (-2, -5, .35)),
-            ('warm_hug-peak', 'warm_hug', 36, (-2, -5, .35)),
-            ('tickle_giggle-peak', 'tickle_giggle', 30, (-2, -5, .35)),
-            ('mini_nod-peak', 'mini_nod', 15, (-2, -5, .35)),
+    if not args.skip_renders:
+        # Export precedes review-only studio objects; they never enter runtime bytes.
+        studio_props = create_studio_accessories(arm)
+        camera = setup_render()
+        scene.cycles.samples = args.review_samples
+        scene.render.film_transparent = False
+        scene.world.use_nodes = True
+        scene.world.node_tree.nodes['Background'].inputs['Color'].default_value = (.83, .79, .72, 1)
+        scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = .75
+        bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -.001))
+        bpy.context.object.data.materials.append(material('Review floor', '#EFE8DB', .9))
+        target = Vector((0, 0, 1.155))
+        camera.data.ortho_scale = 2.60
+        end_frames = {name: end_frame for name, end_frame, _, _ in builders}
+        review_shots = [
+            shot for shot in [
+                ('neutral', 'celebrate', 0, (-2, -5, .35)),
+                ('front', 'celebrate', 0, (0, -5, .28)),
+                ('side', 'celebrate', 0, (-5, 0, .28)),
+                ('back', 'celebrate', 0, (0, 5, .28)),
+                ('dance-quarter', 'celebrate', 10, (-2, -5, .35)),
+                ('dance-middle', 'celebrate', 21, (-2, -5, .35)),
+                ('dance-three-quarter', 'celebrate', 31, (-2, -5, .35)),
+                ('wave-peak', 'wave', 31, (-2, -5, .35)),
+                ('clap-peak', 'clap', 33, (-2, -5, .35)),
+                ('jump-peak', 'jump', 22, (-2, -5, .35)),
+                ('finale-peak', 'finale', 28, (-2, -5, .35)),
+                ('idle-peak', 'idle', 24, (-2, -5, .35)),
+                ('idle_breathe-peak', 'idle_breathe', 27, (-2, -5, .35)),
+                ('search-peak', 'search', 30, (-2, -5, .35)),
+                ('think-peak', 'think', 45, (-2, -5, .35)),
+                ('listen-peak', 'listen', 33, (-2, -5, .35)),
+                ('encourage-peak', 'encourage', 30, (-2, -5, .35)),
+                ('shrug-peak', 'shrug', 24, (-2, -5, .35)),
+                ('flex-peak', 'flex', 33, (-2, -5, .35)),
+                ('bow-peak', 'bow', 24, (-2, -5, .35)),
+                ('march-peak', 'march', 18, (-2, -5, .35)),
+                ('wiggle-peak', 'wiggle', 26, (-2, -5, .35)),
+                ('peekaboo-peak', 'peekaboo', 18, (-2, -5, .35)),
+                ('stretch-peak', 'stretch', 27, (-2, -5, .35)),
+                ('walk-step-left', 'walk', 12, (-2, -5, .35)),
+                ('walk-step-right', 'walk', 36, (-2, -5, .35)),
+                ('point_down-peak', 'point_down', 30, (-2, -5, .35)),
+                ('gentle_try_again-peak', 'gentle_try_again', 30, (-2, -5, .35)),
+                ('talk_explain-peak', 'talk_explain', 30, (-2, -5, .35)),
+                ('count_one_two_three-peak', 'count_one_two_three', 39, (-2, -5, .35)),
+                ('sleepy_yawn-peak', 'sleepy_yawn', 38, (-2, -5, .35)),
+                ('hint_spotlight-peak', 'hint_spotlight', 30, (-2, -5, .35)),
+                ('compare_tilt-peak', 'compare_tilt', 20, (-2, -5, .35)),
+                ('navigate_step-peak', 'navigate_step', 22, (-2, -5, .35)),
+                ('rule_surprise-peak', 'rule_surprise', 27, (-2, -5, .35)),
+                ('sort_sequence-peak', 'sort_sequence', 33, (-2, -5, .35)),
+                ('perfect_crown-peak', 'perfect_crown', 45, (-2, -5, .35)),
+                ('happy_spin-peak', 'happy_spin', 26, (-2, -5, .35)),
+                ('high_five-peak', 'high_five', 27, (-2, -5, .35)),
+                ('warm_hug-peak', 'warm_hug', 36, (-2, -5, .35)),
+                ('tickle_giggle-peak', 'tickle_giggle', 30, (-2, -5, .35)),
+                ('mini_nod-peak', 'mini_nod', 15, (-2, -5, .35)),
+            ]
+            if shot[1] in actions_by_name
         ]
-        if shot[1] in actions_by_name
-    ]
-    for label, clip_name, frame, offset in review_shots:
-        set_active_studio_accessory(
-            studio_props,
-            clip_name,
-            normalized_progress=frame / end_frames[clip_name],
-            elapsed_seconds=0.0,
-        )
-        act = actions_by_name[clip_name]
-        arm.animation_data.action = act
-        if hasattr(arm.animation_data, 'action_slot') and act.slots:
-            arm.animation_data.action_slot = act.slots[0]
-        scene.frame_set(frame)
-        bpy.context.view_layer.update()
-        camera.location = target + Vector(offset)
-        camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
-        path = args.output_dir / f'{label}-review.png'
-        scene.render.filepath = str(path.resolve())
-        bpy.ops.render.render(write_still=True)
-        views[label] = str(path)
-    set_active_studio_accessory(studio_props, None)
+        for label, clip_name, frame, offset in review_shots:
+            set_active_studio_accessory(
+                studio_props,
+                clip_name,
+                normalized_progress=frame / end_frames[clip_name],
+                elapsed_seconds=0.0,
+            )
+            act = actions_by_name[clip_name]
+            arm.animation_data.action = act
+            if hasattr(arm.animation_data, 'action_slot') and act.slots:
+                arm.animation_data.action_slot = act.slots[0]
+            scene.frame_set(frame)
+            bpy.context.view_layer.update()
+            camera.location = target + Vector(offset)
+            camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
+            path = args.output_dir / f'{label}-review.png'
+            scene.render.filepath = str(path.resolve())
+            bpy.ops.render.render(write_still=True)
+            views[label] = str(path)
+        set_active_studio_accessory(studio_props, None)
 
     arm.animation_data.action = celebrate_action
     if hasattr(arm.animation_data, 'action_slot') and celebrate_action.slots:
         arm.animation_data.action_slot = celebrate_action.slots[0]
     scene.frame_set(0)
 
-    write_json(args.output_dir / 'celebration-report.json', {
+    reported_animations = clip_summaries
+    reported_floors = celebrate_floors
+    if args.patch_blend:
+        rebuilt_by_name = {row['name']: row for row in clip_summaries}
+        prior_by_name = {
+            row['name']: row for row in (prior_report or {}).get('animations', []) if isinstance(row, dict) and 'name' in row
+        }
+        merged = []
+        for clip_name, end_frame, _, _ in CLIP_BUILDERS:
+            if clip_name in rebuilt_by_name:
+                merged.append(rebuilt_by_name[clip_name])
+            elif clip_name in prior_by_name:
+                merged.append(prior_by_name[clip_name])
+            elif clip_name in bpy.data.actions:
+                merged.append({
+                    'name': clip_name,
+                    'duration_seconds': round(end_frame / 30.0, 2),
+                })
+        reported_animations = merged
+        if not reported_floors and prior_report and prior_report.get('floors'):
+            reported_floors = prior_report['floors']
+
+    report_payload = {
         'stage': 'Authored 35-clip living companion motion; runtime, compression, deformation and art checks pending',
         'input_glb': str(args.glb),
         'input_sha256': digest(args.glb),
@@ -2358,8 +2185,8 @@ def main():
         'duration_seconds': 1.4,
         'fps': 30,
         'keyframes': 43,
-        'animations': clip_summaries,
-        'floors': celebrate_floors,
+        'animations': reported_animations,
+        'floors': reported_floors,
         'views': views,
         'review_width': 320,
         'blender_version': bpy.app.version_string,
@@ -2367,8 +2194,14 @@ def main():
             'One fused fixed outfit; wardrobe swapping unproven.',
             'Native keyframes do not establish actual glTF interpolation or skinning.',
         ],
-    })
-    print(json.dumps({'glb': str(glb), 'animations': [c['name'] for c in clip_summaries], 'views': views}))
+    }
+    if args.base_blend:
+        report_payload['base_blend'] = str(args.base_blend)
+    if args.patch_blend:
+        report_payload['patch_blend'] = str(args.patch_blend)
+        report_payload['patched_clips'] = [c['name'] for c in clip_summaries]
+    write_json(args.output_dir / 'celebration-report.json', report_payload)
+    print(json.dumps({'glb': str(glb), 'animations': [c['name'] for c in reported_animations], 'views': views}))
 
 
 if __name__ == '__main__':
