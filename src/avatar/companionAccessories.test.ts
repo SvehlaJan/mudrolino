@@ -1,13 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   BufferGeometry,
-  CylinderGeometry,
   Group,
+  Material,
   Mesh,
-  MeshStandardMaterial,
   Object3D,
   Vector3,
 } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   computeBlinkAmount,
   computeBowHatPose,
@@ -17,8 +19,35 @@ import {
   computePropScale,
   syncCompanionAccessories,
 } from './companionAccessories';
+import { COMPANION_PROPS_SPEC, type SocketName } from './companionPropsSpec';
 
-const ACCESSORY_GROUP_NAME = '__bear_companion_accessory__';
+const BEAR_PROPS_GLB_PATH = path.resolve(process.cwd(), 'src/avatar/companions/bear-props.glb');
+
+let propsTemplate: Object3D;
+let initialTemplateSnapshot: Array<{
+  name: string;
+  visible: boolean;
+  position: [number, number, number];
+  rotation: [number, number, number];
+  scale: [number, number, number];
+}>;
+
+beforeAll(async () => {
+  const buf = fs.readFileSync(BEAR_PROPS_GLB_PATH);
+  const loader = new GLTFLoader();
+  const gltf = await loader.parseAsync(
+    buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+    '',
+  );
+  propsTemplate = gltf.scene;
+  initialTemplateSnapshot = propsTemplate.children.map((child) => ({
+    name: child.name,
+    visible: child.visible,
+    position: [child.position.x, child.position.y, child.position.z],
+    rotation: [child.rotation.x, child.rotation.y, child.rotation.z],
+    scale: [child.scale.x, child.scale.y, child.scale.z],
+  }));
+});
 
 function createRigScene({ includeBearMesh }: { includeBearMesh: boolean }): Group {
   const root = new Group();
@@ -53,70 +82,184 @@ function collectMeshes(root: Object3D): Mesh[] {
   return meshes;
 }
 
-function findAccessoryGroup(parent: Object3D, accessoryId: string): Group {
-  const found = parent.children.find(
-    (child): child is Group =>
-      child instanceof Group &&
-      child.name === ACCESSORY_GROUP_NAME &&
-      child.userData?.accessoryId === accessoryId,
-  );
+function countByName(root: Object3D, name: string): number {
+  let count = 0;
+  root.traverse((obj) => {
+    if (obj.name === name) count += 1;
+  });
+  return count;
+}
+
+function requireChild(parent: Object3D, name: string): Object3D {
+  const found = parent.children.find((child) => child.name === name);
   if (!found) {
-    throw new Error(`Expected accessory group "${accessoryId}" under ${parent.name}`);
+    throw new Error(`Expected direct child "${name}" under "${parent.name}"`);
   }
   return found;
 }
 
 describe('companionAccessories', () => {
   describe('non-bear rig safety', () => {
-    it('attaches zero bear accessory groups when Bear_fixed_outfit is absent', () => {
+    it('attaches zero sockets or props when Bear_fixed_outfit is absent', () => {
       const humanScene = createRigScene({ includeBearMesh: false });
 
-      syncCompanionAccessories(humanScene, 'idle', 0.5, 1.0);
-      syncCompanionAccessories(humanScene, 'celebrate', 0.5, 1.75);
-      syncCompanionAccessories(humanScene, 'flex', 0.5, 1.0);
-      syncCompanionAccessories(humanScene, 'perfect_crown', 0.5, 1.0);
+      syncCompanionAccessories(humanScene, 'idle', 0.5, 1.0, { propsTemplate });
+      syncCompanionAccessories(humanScene, 'celebrate', 0.5, 1.75, { propsTemplate });
+      syncCompanionAccessories(humanScene, 'flex', 0.5, 1.0, { propsTemplate });
+      syncCompanionAccessories(humanScene, 'perfect_crown', 0.5, 1.0, { propsTemplate });
 
-      let accessoryCount = 0;
-      humanScene.traverse((obj) => {
-        if (obj.name === ACCESSORY_GROUP_NAME) {
-          accessoryCount += 1;
-        }
-      });
-
-      expect(accessoryCount).toBe(0);
       expect(humanScene.getObjectByName('Head')?.children).toHaveLength(0);
       expect(humanScene.getObjectByName('LeftHand')?.children).toHaveLength(0);
       expect(humanScene.getObjectByName('RightHand')?.children).toHaveLength(0);
-      expect(humanScene.getObjectByName('leftEyelid')).toBeUndefined();
-      expect(humanScene.getObjectByName('leftBrow')).toBeUndefined();
-      expect(humanScene.getObjectByName('mouthGroup')).toBeUndefined();
+      for (const socketName of Object.keys(COMPANION_PROPS_SPEC.sockets)) {
+        expect(humanScene.getObjectByName(socketName)).toBeUndefined();
+      }
+      expect(humanScene.getObjectByName('Prop_Eyelid_L')).toBeUndefined();
+      expect(humanScene.getObjectByName('Prop_Brow_L')).toBeUndefined();
+      expect(humanScene.getObjectByName('Prop_Mouth_Smile')).toBeUndefined();
     });
   });
 
-  describe('singleton GPU resource sharing', () => {
-    it('shares exact BufferGeometry and MeshStandardMaterial references across distinct bear scenes', () => {
+  describe('virtual sockets, bear-props.glb mounting, clone isolation & GPU sharing', () => {
+    it('mounts all 9 sockets, 8 props, and 6 facial nodes from bear-props.glb with full clone isolation and shared GPU buffers', () => {
       const sceneA = createRigScene({ includeBearMesh: true });
       const sceneB = createRigScene({ includeBearMesh: true });
 
-      syncCompanionAccessories(sceneA, 'celebrate', 0.5, 0);
-      syncCompanionAccessories(sceneB, 'celebrate', 0.5, 0);
+      syncCompanionAccessories(sceneA, 'march', 0.5, 0.5, { propsTemplate });
+      syncCompanionAccessories(sceneB, 'idle', 0.5, 0.5, { propsTemplate });
 
+      // 1. All 9 virtual sockets exist on their spec parentBone with exact transforms
+      for (const [socketName, spec] of Object.entries(COMPANION_PROPS_SPEC.sockets) as [
+        SocketName,
+        (typeof COMPANION_PROPS_SPEC.sockets)[SocketName],
+      ][]) {
+        const boneA = sceneA.getObjectByName(spec.parentBone)!;
+        const socketA = requireChild(boneA, socketName);
+        expect(socketA.position.toArray()).toEqual([...spec.position]);
+        expect(socketA.rotation.x).toBeCloseTo(spec.rotationEulerXYZ[0], 6);
+        expect(socketA.rotation.y).toBeCloseTo(spec.rotationEulerXYZ[1], 6);
+        expect(socketA.rotation.z).toBeCloseTo(spec.rotationEulerXYZ[2], 6);
+      }
+
+      // 2. All 8 props + childNodeNames + 6 facial nodes mounted under their sockets
+      for (const propSpec of COMPANION_PROPS_SPEC.props) {
+        const socketA = sceneA.getObjectByName(propSpec.socket)!;
+        const nodeA = requireChild(socketA, propSpec.nodeName);
+        const socketB = sceneB.getObjectByName(propSpec.socket)!;
+        const nodeB = requireChild(socketB, propSpec.nodeName);
+        const templateNode = propsTemplate.getObjectByName(propSpec.nodeName)!;
+
+        expect(nodeA).not.toBe(templateNode);
+        expect(nodeB).not.toBe(templateNode);
+        expect(nodeA).not.toBe(nodeB);
+
+        for (const childName of propSpec.childNodeNames ?? []) {
+          const childA = nodeA.getObjectByName(childName);
+          const childB = nodeB.getObjectByName(childName);
+          const templateChild = templateNode.getObjectByName(childName);
+          expect(childA).toBeDefined();
+          expect(childB).toBeDefined();
+          expect(childA).not.toBe(templateChild);
+          expect(childA).not.toBe(childB);
+        }
+      }
+
+      const faceSocketA = sceneA.getObjectByName(COMPANION_PROPS_SPEC.facialNodes.socket)!;
+      const faceSocketB = sceneB.getObjectByName(COMPANION_PROPS_SPEC.facialNodes.socket)!;
+      for (const facialNodeName of Object.values(COMPANION_PROPS_SPEC.facialNodes.nodes)) {
+        const fA = requireChild(faceSocketA, facialNodeName);
+        const fB = requireChild(faceSocketB, facialNodeName);
+        const fT = propsTemplate.getObjectByName(facialNodeName)!;
+        expect(fA).not.toBe(fT);
+        expect(fB).not.toBe(fT);
+        expect(fA).not.toBe(fB);
+      }
+
+      // 3. Clone isolation: march on sceneA must NOT show Prop_MarchFlag on sceneB
+      expect(sceneA.getObjectByName('Prop_MarchFlag')!.visible).toBe(true);
+      expect(sceneB.getObjectByName('Prop_MarchFlag')!.visible).toBe(false);
+
+      syncCompanionAccessories(sceneB, 'flex', 0.5, 0.5, { propsTemplate });
+      expect(sceneB.getObjectByName('Prop_FlexMask')!.visible).toBe(true);
+      expect(sceneA.getObjectByName('Prop_FlexMask')!.visible).toBe(false);
+      expect(sceneA.getObjectByName('Prop_MarchFlag')!.visible).toBe(true);
+
+      // 4. Shared GPU BufferGeometry & Material references across cloned bear scenes
       const meshesA = collectMeshes(sceneA);
       const meshesB = collectMeshes(sceneB);
-
-      expect(meshesA.length).toBeGreaterThanOrEqual(28);
+      expect(meshesA.length).toBeGreaterThanOrEqual(25);
       expect(meshesB).toHaveLength(meshesA.length);
-
       for (let i = 0; i < meshesA.length; i++) {
+        expect(meshesA[i]).not.toBe(meshesB[i]);
         expect(meshesA[i].geometry).toBeInstanceOf(BufferGeometry);
-        expect(meshesA[i].material).toBeInstanceOf(MeshStandardMaterial);
+        expect(meshesA[i].material).toBeInstanceOf(Material);
         expect(meshesA[i].geometry).toBe(meshesB[i].geometry);
         expect(meshesA[i].material).toBe(meshesB[i].material);
+        expect(meshesA[i].frustumCulled).toBe(false);
+      }
+
+      // 5. propsTemplate itself was NEVER mutated (children, visibility, transforms preserved)
+      expect(propsTemplate.children).toHaveLength(initialTemplateSnapshot.length);
+      for (let i = 0; i < initialTemplateSnapshot.length; i++) {
+        const snap = initialTemplateSnapshot[i];
+        const live = propsTemplate.children[i];
+        expect(live.name).toBe(snap.name);
+        expect(live.parent).toBe(propsTemplate);
+        expect(live.visible).toBe(snap.visible);
+        expect(live.position.toArray()).toEqual(snap.position);
+        expect([live.rotation.x, live.rotation.y, live.rotation.z]).toEqual(snap.rotation);
+        expect(live.scale.toArray()).toEqual(snap.scale);
       }
     });
   });
 
-  describe('prop bounds, envelopes & clip visibility', () => {
+  describe('graceful fallback without propsTemplate and deferred mounting', () => {
+    it('does not throw when propsTemplate is absent/null, still drives morph targets, and mounts once when propsTemplate arrives later', () => {
+      const scene = createRigScene({ includeBearMesh: true });
+      const morphMesh = new Mesh();
+      morphMesh.name = 'Bear_fixed_outfit';
+      morphMesh.morphTargetDictionary = { jaw_open: 0, fist_left: 1, fist_right: 2 };
+      morphMesh.morphTargetInfluences = [0, 0, 0];
+      scene.remove(scene.getObjectByName('Bear_fixed_outfit')!);
+      scene.add(morphMesh);
+
+      expect(() => syncCompanionAccessories(scene, 'march', 0.5, 0.5)).not.toThrow();
+      expect(morphMesh.morphTargetInfluences[0]).toBe(0);
+      expect(morphMesh.morphTargetInfluences[1]).toBe(0);
+      expect(morphMesh.morphTargetInfluences[2]).toBe(1);
+      expect(scene.getObjectByName('Socket_RightFlagGrip')).toBeDefined();
+      expect(scene.getObjectByName('Prop_MarchFlag')).toBeUndefined();
+
+      expect(() =>
+        syncCompanionAccessories(scene, 'wiggle', 0.5, 0.5, { propsTemplate: null }),
+      ).not.toThrow();
+      expect(morphMesh.morphTargetInfluences[0]).toBeCloseTo(0.35, 5);
+      expect(morphMesh.morphTargetInfluences[1]).toBe(1);
+      expect(morphMesh.morphTargetInfluences[2]).toBe(1);
+
+      expect(() => syncCompanionAccessories(scene, 'rule_surprise', 0.5, 0.5)).not.toThrow();
+      expect(morphMesh.morphTargetInfluences[0]).toBeCloseTo(0.95, 5);
+      expect(morphMesh.morphTargetInfluences[1]).toBe(0);
+      expect(morphMesh.morphTargetInfluences[2]).toBe(0);
+
+      // Later frame: propsTemplate arrives — mounts cleanly once with zero duplicates
+      syncCompanionAccessories(scene, 'march', 0.5, 0.5, { propsTemplate });
+      syncCompanionAccessories(scene, 'march', 0.5, 0.6, { propsTemplate });
+
+      expect(scene.getObjectByName('Prop_MarchFlag')!.visible).toBe(true);
+      for (const socketName of Object.keys(COMPANION_PROPS_SPEC.sockets)) {
+        expect(countByName(scene, socketName)).toBe(1);
+      }
+      for (const propSpec of COMPANION_PROPS_SPEC.props) {
+        expect(countByName(scene, propSpec.nodeName)).toBe(1);
+      }
+      for (const facialNodeName of Object.values(COMPANION_PROPS_SPEC.facialNodes.nodes)) {
+        expect(countByName(scene, facialNodeName)).toBe(1);
+      }
+    });
+  });
+
+  describe('prop visibility, envelopes & clip behaviors', () => {
     it('computes smooth prop scale-in/scale-out envelope peaking at 1.0', () => {
       expect(computePropScale(0)).toBe(0);
       expect(computePropScale(1)).toBe(0);
@@ -128,190 +271,116 @@ describe('companionAccessories', () => {
       expect(computePropScale(0.93)).toBeLessThan(1);
     });
 
-    it('builds solid conformed flexMask shell + back strap under Head without snout clip and shows only on flex', () => {
+    it('shows Prop_SearchGlass on search, Prop_FlexMask on flex, and hides all props on idle', () => {
       const scene = createRigScene({ includeBearMesh: true });
-      syncCompanionAccessories(scene, 'flex', 0.5, 0.5);
+      syncCompanionAccessories(scene, 'search', 0.5, 0.5, { propsTemplate });
 
-      const head = scene.getObjectByName('Head')!;
-      const flexMask = findAccessoryGroup(head, 'flexMask');
+      const searchGlass = scene.getObjectByName('Prop_SearchGlass')!;
+      const flexMask = scene.getObjectByName('Prop_FlexMask')!;
+      expect(searchGlass.parent?.name).toBe('Socket_RightSearch');
+      expect(searchGlass.visible).toBe(true);
+      expect(searchGlass.scale.x).toBeCloseTo(1, 5);
+      expect(flexMask.visible).toBe(false);
+
+      syncCompanionAccessories(scene, 'flex', 0.5, 0.5, { propsTemplate });
+      expect(searchGlass.visible).toBe(false);
+      expect(flexMask.parent?.name).toBe('Socket_HeadMask');
       expect(flexMask.visible).toBe(true);
       expect(flexMask.scale.x).toBeCloseTo(1, 5);
 
-      const maskMeshes = collectMeshes(flexMask);
-      expect(maskMeshes).toHaveLength(2);
-      const shell = maskMeshes.find((m) => m.name === 'flexMaskShell')!;
-      const strap = maskMeshes.find((m) => m.name === 'flexMaskStrap')!;
-      expect(shell).toBeDefined();
-      expect(strap).toBeDefined();
-
-      const pos = shell.geometry.getAttribute('position');
-      let sumY = 0;
-      let minY = Infinity;
-      let maxY = -Infinity;
-      let maxGlabellaZ = -Infinity;
-      let minFrontBridgeZ = Infinity;
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i);
-        const y = pos.getY(i);
-        const z = pos.getZ(i);
-        sumY += y;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-        if (Math.abs(x) < 4 && y >= 39.0 && z > maxGlabellaZ) maxGlabellaZ = z;
-        if (Math.abs(x) < 4 && y <= 37.8 && z > minFrontBridgeZ) {
-          // track forward-most bridge vertex
-        }
-        if (Math.abs(x) < 4 && y <= 37.8) {
-          minFrontBridgeZ = Math.min(minFrontBridgeZ, z);
-        }
-      }
-      const meanY = sumY / pos.count;
-      const centerY = (minY + maxY) * 0.5;
-
-      expect(meanY).toBeLessThan(41.5);
-      expect(centerY).toBeLessThan(41.5);
-      expect(meanY).toBeGreaterThan(34.5);
-      // Conformed to glabella (<= 46.5) with solid 2.0 cm extrusion and wrap-around strap behind skull (z <= -35)
-      expect(maxGlabellaZ).toBeLessThan(47.5);
-      const strapPos = strap.geometry.getAttribute('position');
-      let strapMinZ = Infinity;
-      for (let i = 0; i < strapPos.count; i++) {
-        strapMinZ = Math.min(strapMinZ, strapPos.getZ(i));
-      }
-      expect(strapMinZ).toBeLessThan(-35);
-
-      syncCompanionAccessories(scene, 'flex', 0.05, 0.05);
+      syncCompanionAccessories(scene, 'flex', 0.05, 0.05, { propsTemplate });
       expect(flexMask.visible).toBe(true);
       expect(flexMask.scale.x).toBeLessThan(0.7);
 
-      syncCompanionAccessories(scene, 'celebrate', 0.5, 0.5);
-      expect(flexMask.visible).toBe(false);
+      syncCompanionAccessories(scene, 'idle', 0.5, 0.5, { propsTemplate });
+      for (const propSpec of COMPANION_PROPS_SPEC.props) {
+        expect(scene.getObjectByName(propSpec.nodeName)!.visible).toBe(false);
+      }
     });
 
-    it('centers thinkBulb upright above the head at [0, 84.5, 4] and pulses within [0.48, 0.94] on think', () => {
+    it('centers Prop_ThinkBulb above Head at Socket_HeadBulb [0, 84.5, 4], bobs, and pulses Prop_ThinkBulb_Rays within [0.48, 0.94]', () => {
       const scene = createRigScene({ includeBearMesh: true });
-      syncCompanionAccessories(scene, 'think', 0.71, 1.0);
+      syncCompanionAccessories(scene, 'think', 0.71, 1.0, { propsTemplate });
+      scene.updateMatrixWorld(true);
 
-      const head = scene.getObjectByName('Head')!;
-      const thinkBulb = findAccessoryGroup(head, 'thinkBulb');
+      const socket = scene.getObjectByName('Socket_HeadBulb')!;
+      const thinkBulb = requireChild(socket, 'Prop_ThinkBulb');
+      const rays = thinkBulb.getObjectByName('Prop_ThinkBulb_Rays')!;
 
-      expect(thinkBulb.position.x).toBe(0);
-      expect(Math.abs(thinkBulb.position.y - 84.5)).toBeLessThanOrEqual(1.3);
-      expect(thinkBulb.position.z).toBe(4);
-      expect(thinkBulb.rotation.z).toBe(0);
+      const worldPos = new Vector3();
+      thinkBulb.getWorldPosition(worldPos);
+      expect(worldPos.x).toBeCloseTo(0, 5);
+      expect(Math.abs(worldPos.y - 84.5)).toBeLessThanOrEqual(1.3);
+      expect(worldPos.z).toBeCloseTo(4, 5);
       expect(thinkBulb.visible).toBe(true);
       expect(thinkBulb.scale.x).toBeCloseTo(1, 5);
+      expect(rays.scale.x).toBeCloseTo(rays.scale.y, 5);
+      expect(rays.scale.z).toBe(1);
+      expect(rays.scale.x).toBeGreaterThanOrEqual(0.84);
+      expect(rays.scale.x).toBeLessThanOrEqual(1.16);
 
-      const globeMesh = collectMeshes(thinkBulb).find(
-        (m) => m.position.y > 5 && m.geometry.type === 'SphereGeometry',
-      );
-      expect(globeMesh).toBeDefined();
-
-      syncCompanionAccessories(scene, 'think', 0.52, 0.9);
+      syncCompanionAccessories(scene, 'think', 0.52, 0.9, { propsTemplate });
       expect(thinkBulb.visible).toBe(true);
       expect(thinkBulb.scale.x).toBeGreaterThan(0.01);
 
-      syncCompanionAccessories(scene, 'think', 0.3, 0.5);
+      syncCompanionAccessories(scene, 'think', 0.3, 0.5, { propsTemplate });
       expect(thinkBulb.visible).toBe(false);
 
-      syncCompanionAccessories(scene, 'think', 0.96, 1.5);
+      syncCompanionAccessories(scene, 'think', 0.96, 1.5, { propsTemplate });
       expect(thinkBulb.visible).toBe(false);
 
-      syncCompanionAccessories(scene, 'search', 0.71, 1.0);
+      syncCompanionAccessories(scene, 'search', 0.71, 1.0, { propsTemplate });
       expect(thinkBulb.visible).toBe(false);
     });
 
-    it('holds marchFlag along closed-fist grip tunnel (+Z on RightHand) with 66 cm pole and 34 cm pennant', () => {
-      const scene = createRigScene({ includeBearMesh: true });
-      syncCompanionAccessories(scene, 'march', 0.5, 1.0);
-
-      const rightHand = scene.getObjectByName('RightHand')!;
-      const marchFlag = findAccessoryGroup(rightHand, 'marchFlag');
-      expect(marchFlag.visible).toBe(true);
-
-      const holder = marchFlag.children[0] as Group;
-      const holderYAxis = new Vector3(0, 1, 0).applyQuaternion(holder.quaternion);
-      expect(holderYAxis.z).toBeGreaterThanOrEqual(0.98);
-      expect(holderYAxis.x).toBeCloseTo(0, 2);
-
-      const meshes = collectMeshes(marchFlag);
-      const poleMesh = meshes.find((m) => m.geometry instanceof CylinderGeometry)!;
-      const poleGeo = poleMesh.geometry as CylinderGeometry;
-      expect(poleGeo.parameters.height).toBe(66);
-
-      const pennantMesh = meshes.find((m) => m.geometry.type === 'BufferGeometry')!;
-      const penPos = pennantMesh.geometry.getAttribute('position');
-      let minY = Infinity;
-      let maxY = -Infinity;
-      for (let i = 0; i < penPos.count; i++) {
-        minY = Math.min(minY, penPos.getY(i));
-        maxY = Math.max(maxY, penPos.getY(i));
-      }
-      expect(maxY - minY).toBeGreaterThanOrEqual(27);
-
-      syncCompanionAccessories(scene, 'wiggle', 0.5, 1.0);
-      expect(marchFlag.visible).toBe(false);
-    });
-
-    it('scales oversized fiesta maracas inside closed fists on LeftHand and RightHand only during wiggle', () => {
-      const scene = createRigScene({ includeBearMesh: true });
-      syncCompanionAccessories(scene, 'wiggle', 0.5, 1.0);
-
-      const leftHand = scene.getObjectByName('LeftHand')!;
-      const rightHand = scene.getObjectByName('RightHand')!;
-      const leftMaraca = findAccessoryGroup(leftHand, 'wiggleLeftMaraca');
-      const rightMaraca = findAccessoryGroup(rightHand, 'wiggleRightMaraca');
-      expect(leftMaraca.visible).toBe(true);
-      expect(rightMaraca.visible).toBe(true);
-
-      const meshes = collectMeshes(leftMaraca);
-      const handleMesh = meshes.find(
-        (m) => m.geometry instanceof CylinderGeometry && (m.geometry as CylinderGeometry).parameters.height === 30,
-      );
-      expect(handleMesh).toBeDefined();
-      const gourdMesh = meshes.find((m) => m.geometry.type === 'SphereGeometry')!;
-      expect(gourdMesh.position.y).toBe(42);
-
-      syncCompanionAccessories(scene, 'celebrate', 0.5, 1.0);
-      expect(leftMaraca.visible).toBe(false);
-      expect(rightMaraca.visible).toBe(false);
-    });
-
-    it('drives fist_left and fist_right morph targets on march (right) and wiggle (both) while preserving frame-0 and legacy GLB safety', () => {
+    it('mounts Prop_MarchFlag on Socket_RightFlagGrip during march and dual maracas on wiggle with fist morphs', () => {
       expect(computeFistPose('march', 0)).toEqual({ left: 0, right: 0 });
       expect(computeFistPose('march', 0.5)).toEqual({ left: 0, right: 1 });
       expect(computeFistPose('wiggle', 0.5)).toEqual({ left: 1, right: 1 });
       expect(computeFistPose('clap', 0.5)).toEqual({ left: 0, right: 0 });
 
-      const fistScene = createRigScene({ includeBearMesh: true });
+      const scene = createRigScene({ includeBearMesh: true });
       const fistMesh = new Mesh();
       fistMesh.name = 'Bear_fixed_outfit';
       fistMesh.morphTargetDictionary = { jaw_open: 0, fist_left: 1, fist_right: 2 };
       fistMesh.morphTargetInfluences = [0, 0, 0];
-      fistScene.remove(fistScene.getObjectByName('Bear_fixed_outfit')!);
-      fistScene.add(fistMesh);
+      scene.remove(scene.getObjectByName('Bear_fixed_outfit')!);
+      scene.add(fistMesh);
 
-      syncCompanionAccessories(fistScene, 'march', 0.5, 0.5);
+      syncCompanionAccessories(scene, 'march', 0.5, 0.5, { propsTemplate });
+      const marchFlag = scene.getObjectByName('Prop_MarchFlag')!;
+      const leftMaraca = scene.getObjectByName('Prop_Maraca_L')!;
+      const rightMaraca = scene.getObjectByName('Prop_Maraca_R')!;
+      expect(marchFlag.parent?.name).toBe('Socket_RightFlagGrip');
+      expect(marchFlag.visible).toBe(true);
+      expect(leftMaraca.visible).toBe(false);
+      expect(rightMaraca.visible).toBe(false);
       expect(fistMesh.morphTargetInfluences[1]).toBe(0);
       expect(fistMesh.morphTargetInfluences[2]).toBe(1);
 
-      syncCompanionAccessories(fistScene, 'wiggle', 0.5, 0.5);
+      syncCompanionAccessories(scene, 'wiggle', 0.5, 0.5, { propsTemplate });
+      expect(marchFlag.visible).toBe(false);
+      expect(leftMaraca.parent?.name).toBe('Socket_LeftMaracaGrip');
+      expect(rightMaraca.parent?.name).toBe('Socket_RightMaracaGrip');
+      expect(leftMaraca.visible).toBe(true);
+      expect(rightMaraca.visible).toBe(true);
       expect(fistMesh.morphTargetInfluences[1]).toBe(1);
       expect(fistMesh.morphTargetInfluences[2]).toBe(1);
 
-      syncCompanionAccessories(fistScene, 'wiggle', 0, 0);
+      syncCompanionAccessories(scene, 'wiggle', 0, 0, { propsTemplate });
+      expect(leftMaraca.visible).toBe(false);
+      expect(rightMaraca.visible).toBe(false);
       expect(fistMesh.morphTargetInfluences[1]).toBe(0);
       expect(fistMesh.morphTargetInfluences[2]).toBe(0);
 
-      syncCompanionAccessories(fistScene, 'idle', 0.5, 0.5);
+      syncCompanionAccessories(scene, 'idle', 0.5, 0.5, { propsTemplate });
       expect(fistMesh.morphTargetInfluences[1]).toBe(0);
       expect(fistMesh.morphTargetInfluences[2]).toBe(0);
     });
 
-    it('keeps bowHat seated on Head between the ears throughout the entire bow clip', () => {
+    it('keeps Prop_BowHat seated on Socket_HeadHat throughout bow and Prop_PerfectCrown on Socket_HeadCrown on perfect_crown', () => {
       const scene = createRigScene({ includeBearMesh: true });
-      const head = scene.getObjectByName('Head')!;
-      const rightHand = scene.getObjectByName('RightHand')!;
+      const worldPos = new Vector3();
 
       for (const progress of [0.08, 0.25, 0.5, 0.75, 0.9]) {
         const pose = computeBowHatPose(progress);
@@ -319,106 +388,72 @@ describe('companionAccessories', () => {
         expect(pose.rotation).toEqual([-0.05, 0, 0]);
         expect(pose.scale).toBeGreaterThan(0.8);
 
-        syncCompanionAccessories(scene, 'bow', progress, progress);
-        const bowHat = findAccessoryGroup(head, 'bowHat');
-        expect(rightHand.children.some((c) => c.userData?.accessoryId === 'bowHat')).toBe(false);
+        syncCompanionAccessories(scene, 'bow', progress, progress, { propsTemplate });
+        scene.updateMatrixWorld(true);
+        const bowHat = scene.getObjectByName('Prop_BowHat')!;
+        expect(bowHat.parent?.name).toBe('Socket_HeadHat');
         expect(bowHat.visible).toBe(true);
-        expect(bowHat.position.x).toBeCloseTo(0, 5);
-        expect(bowHat.position.y).toBeCloseTo(72.8, 5);
-        expect(bowHat.position.z).toBeCloseTo(0.4, 5);
-        expect(bowHat.rotation.x).toBeCloseTo(-0.05, 5);
+        bowHat.getWorldPosition(worldPos);
+        expect(worldPos.x).toBeCloseTo(0, 5);
+        expect(worldPos.y).toBeCloseTo(72.8, 5);
+        expect(worldPos.z).toBeCloseTo(0.4, 5);
+        expect(bowHat.scale.x).toBeCloseTo(pose.scale, 5);
       }
 
-      syncCompanionAccessories(scene, 'celebrate', 0.5, 1.0);
-      expect(findAccessoryGroup(head, 'bowHat').visible).toBe(false);
-    });
-
-    it('renders golden perfectCrown with collar torus and tip jewels aligned directly on the 5 peaks', () => {
-      const scene = createRigScene({ includeBearMesh: true });
-      syncCompanionAccessories(scene, 'perfect_crown', 0.5, 0.8);
-
-      const head = scene.getObjectByName('Head')!;
-      const crown = findAccessoryGroup(head, 'perfectCrown');
+      syncCompanionAccessories(scene, 'perfect_crown', 0.5, 0.8, { propsTemplate });
+      scene.updateMatrixWorld(true);
+      const bowHat = scene.getObjectByName('Prop_BowHat')!;
+      const crown = scene.getObjectByName('Prop_PerfectCrown')!;
+      expect(bowHat.visible).toBe(false);
+      expect(crown.parent?.name).toBe('Socket_HeadCrown');
       expect(crown.visible).toBe(true);
-      expect(crown.position.x).toBeCloseTo(0, 5);
-      expect(crown.position.y).toBeCloseTo(72.2, 5);
-      expect(crown.position.z).toBeCloseTo(0.8, 5);
-      expect(crown.rotation.x).toBeCloseTo(-0.04, 5);
+      crown.getWorldPosition(worldPos);
+      expect(worldPos.x).toBeCloseTo(0, 5);
+      expect(worldPos.y).toBeCloseTo(72.2, 5);
+      expect(worldPos.z).toBeCloseTo(0.8, 5);
       expect(crown.scale.x).toBeCloseTo(1, 5);
 
-      const crownMeshes = collectMeshes(crown);
-      expect(crownMeshes).toHaveLength(12); // scalloped band + base collar torus + 5 peak jewels + 5 band jewels
-
-      const bandMesh = crownMeshes.find((m) => m.geometry.type === 'BufferGeometry')!;
-      const bandPos = bandMesh.geometry.getAttribute('position');
-      const peakJewels = crownMeshes.filter(
-        (m) => m.geometry.type === 'OctahedronGeometry' && m.position.y > 10,
-      );
-      expect(peakJewels).toHaveLength(5);
-
-      // Peak #0 sits dead-center front at +Z
-      expect(peakJewels[0].position.x).toBeCloseTo(0, 4);
-      expect(peakJewels[0].position.z).toBeCloseTo(18.9, 4);
-      expect(peakJewels[0].position.y).toBeCloseTo(16.2, 4);
-
-      // Every tip jewel embeds within 0.65 cm of a crown wall peak vertex
-      const topVertices: Vector3[] = [];
-      for (let i = 0; i < bandPos.count; i++) {
-        if (bandPos.getY(i) >= 15.7) {
-          topVertices.push(new Vector3(bandPos.getX(i), bandPos.getY(i), bandPos.getZ(i)));
-        }
-      }
-      expect(topVertices.length).toBeGreaterThanOrEqual(10);
-      for (const jewel of peakJewels) {
-        const minDist = Math.min(...topVertices.map((v) => v.distanceTo(jewel.position)));
-        expect(minDist).toBeLessThan(0.75);
-      }
-
-      syncCompanionAccessories(scene, 'celebrate', 0.5, 0.8);
+      syncCompanionAccessories(scene, 'celebrate', 0.5, 0.8, { propsTemplate });
       expect(crown.visible).toBe(false);
     });
   });
 
   describe('3D blinking, open mouth & phase-aware brows', () => {
-    it('attaches eye-socket eyelids, forehead brows, and muzzle mouthGroup under Head and keeps frame 0 neutral', () => {
+    it('attaches facial nodes under Socket_HeadFace and keeps frame 0 neutral', () => {
       const scene = createRigScene({ includeBearMesh: true });
-      syncCompanionAccessories(scene, 'idle', 0);
+      syncCompanionAccessories(scene, 'idle', 0, 0, { propsTemplate });
 
-      const head = scene.getObjectByName('Head')!;
-      const leftEyelid = head.getObjectByName('leftEyelid') as Mesh;
-      const rightEyelid = head.getObjectByName('rightEyelid') as Mesh;
-      const leftBrow = head.getObjectByName('leftBrow') as Mesh;
-      const rightBrow = head.getObjectByName('rightBrow') as Mesh;
-      const mouthGroup = head.getObjectByName('mouthGroup') as Group;
-
-      expect(leftEyelid).toBeDefined();
-      expect(rightEyelid).toBeDefined();
-      expect(leftBrow).toBeDefined();
-      expect(rightBrow).toBeDefined();
-      expect(mouthGroup).toBeDefined();
+      const faceSocket = scene.getObjectByName('Socket_HeadFace')!;
+      const leftEyelid = requireChild(faceSocket, 'Prop_Eyelid_L');
+      const rightEyelid = requireChild(faceSocket, 'Prop_Eyelid_R');
+      const leftBrow = requireChild(faceSocket, 'Prop_Brow_L');
+      const rightBrow = requireChild(faceSocket, 'Prop_Brow_R');
+      const mouthSmile = requireChild(faceSocket, 'Prop_Mouth_Smile');
+      const mouthO = requireChild(faceSocket, 'Prop_Mouth_O');
 
       expect(leftEyelid.position.x).toBeCloseTo(17.3, 2);
       expect(rightEyelid.position.x).toBeCloseTo(-17.3, 2);
       expect(leftEyelid.rotation.order).toBe('YXZ');
-      expect(leftEyelid.rotation.y).toBeGreaterThanOrEqual(0.24);
-      expect(rightEyelid.rotation.y).toBeLessThanOrEqual(-0.24);
+      expect(leftEyelid.rotation.y).toBeCloseTo(0.3, 4);
+      expect(rightEyelid.rotation.y).toBeCloseTo(-0.28, 4);
 
       expect(leftBrow.position.x).toBeCloseTo(17.3, 2);
       expect(rightBrow.position.x).toBeCloseTo(-17.3, 2);
-      expect(leftBrow.position.y).toBeGreaterThanOrEqual(40.0);
-      expect(leftBrow.position.y).toBeLessThanOrEqual(42.0);
+      expect(leftBrow.position.y).toBeCloseTo(41.2, 2);
 
       expect(leftEyelid.visible).toBe(false);
       expect(rightEyelid.visible).toBe(false);
       expect(leftBrow.visible).toBe(false);
       expect(rightBrow.visible).toBe(false);
-      expect(mouthGroup.visible).toBe(false);
+      expect(mouthSmile.visible).toBe(false);
+      expect(mouthO.visible).toBe(false);
 
       // Frame-0 parity: normalizedProgress === 0 keeps brows and mouth neutral/hidden even on expressive clips
-      syncCompanionAccessories(scene, 'celebrate', 0, 0);
+      syncCompanionAccessories(scene, 'celebrate', 0, 0, { propsTemplate });
       expect(leftBrow.visible).toBe(false);
       expect(rightBrow.visible).toBe(false);
-      expect(mouthGroup.visible).toBe(false);
+      expect(mouthSmile.visible).toBe(false);
+      expect(mouthO.visible).toBe(false);
     });
 
     it('computes periodic ~3.4s blinks and expressive mid-gesture blinks while hidden on flex/peekaboo', () => {
@@ -436,23 +471,22 @@ describe('companionAccessories', () => {
       expect(computeBlinkAmount('flex', 0.51, 1.75)).toBe(0);
       expect(computeBlinkAmount('peekaboo', 0.5, 1.75)).toBe(0);
       expect(computeBlinkAmount('peekaboo', 0.1, 1.75)).toBeGreaterThanOrEqual(0.9);
+      expect(computeBlinkAmount('sleepy_yawn', 0.49, 0)).toBeGreaterThan(0.65);
 
       const scene = createRigScene({ includeBearMesh: true });
-      const head = scene.getObjectByName('Head')!;
-      syncCompanionAccessories(scene, 'idle_breathe', 0.3, 1.755);
-      const leftEyelid = head.getObjectByName('leftEyelid') as Mesh;
-      const rightEyelid = head.getObjectByName('rightEyelid') as Mesh;
+      syncCompanionAccessories(scene, 'idle_breathe', 0.3, 1.755, { propsTemplate });
+      const leftEyelid = scene.getObjectByName('Prop_Eyelid_L')!;
+      const rightEyelid = scene.getObjectByName('Prop_Eyelid_R')!;
       expect(leftEyelid.visible).toBe(true);
       expect(rightEyelid.visible).toBe(true);
       expect(leftEyelid.rotation.x).toBeGreaterThanOrEqual(0.85);
-      expect(computeBlinkAmount('sleepy_yawn', 0.49, 0)).toBeGreaterThan(0.65);
 
-      syncCompanionAccessories(scene, 'flex', 0.5, 1.75);
+      syncCompanionAccessories(scene, 'flex', 0.5, 1.75, { propsTemplate });
       expect(leftEyelid.visible).toBe(false);
       expect(rightEyelid.visible).toBe(false);
     });
 
-    it('animates mouthGroup open pose, jawOpen morph influence, and O vs smile shape across clips', () => {
+    it('toggles Prop_Mouth_Smile vs Prop_Mouth_O and drives jaw_open morph influence across clips', () => {
       expect(computeMouthPose(null, 0.5)).toEqual({ open: 0, wide: 1, jawOpen: 0, shape: 'smile' });
       expect(computeMouthPose('idle_breathe', 0.5)).toEqual({ open: 0, wide: 1, jawOpen: 0, shape: 'smile' });
       expect(computeMouthPose('celebrate', 0)).toEqual({ open: 0, wide: 1, jawOpen: 0, shape: 'smile' });
@@ -490,12 +524,13 @@ describe('companionAccessories', () => {
       legacyScene.remove(legacyScene.getObjectByName('Bear_fixed_outfit')!);
       legacyScene.add(legacyMesh);
 
-      syncCompanionAccessories(legacyScene, 'rule_surprise', 0.5, 0.5);
-      const legacyHead = legacyScene.getObjectByName('Head')!;
-      const legacyMouth = legacyHead.getObjectByName('mouthGroup') as Group;
-      expect(legacyMouth.visible).toBe(true);
-      expect(legacyMouth.position.y).toBeCloseTo(18.0 - 0.95 * 1.15, 4);
-      expect(legacyMouth.position.z).toBe(0);
+      syncCompanionAccessories(legacyScene, 'rule_surprise', 0.5, 0.5, { propsTemplate });
+      const legacyMouthO = legacyScene.getObjectByName('Prop_Mouth_O')!;
+      const legacyMouthSmile = legacyScene.getObjectByName('Prop_Mouth_Smile')!;
+      expect(legacyMouthO.visible).toBe(true);
+      expect(legacyMouthSmile.visible).toBe(false);
+      expect(legacyMouthO.position.y).toBeCloseTo(18.0 - 0.95 * 1.15, 4);
+      expect(legacyMouthO.position.z).toBe(0);
       expect(legacyMesh.morphTargetInfluences).toEqual([0.3]);
 
       // With jaw_open morph target present
@@ -507,25 +542,26 @@ describe('companionAccessories', () => {
       jawScene.remove(jawScene.getObjectByName('Bear_fixed_outfit')!);
       jawScene.add(jawMesh);
 
-      syncCompanionAccessories(jawScene, 'perfect_crown', 0.5, 0.5);
-      const jawHead = jawScene.getObjectByName('Head')!;
-      const jawMouth = jawHead.getObjectByName('mouthGroup') as Group;
-      const cavity = jawMouth.getObjectByName('mouthCavity') as Mesh;
-      const smileCavityGeo = cavity.geometry;
-      expect(jawMouth.visible).toBe(true);
-      expect(jawMouth.scale.y).toBeGreaterThan(0.7);
-      expect(collectMeshes(jawMouth)).toHaveLength(2);
+      syncCompanionAccessories(jawScene, 'perfect_crown', 0.5, 0.5, { propsTemplate });
+      const mouthSmile = jawScene.getObjectByName('Prop_Mouth_Smile')!;
+      const mouthO = jawScene.getObjectByName('Prop_Mouth_O')!;
+      expect(mouthSmile.visible).toBe(true);
+      expect(mouthO.visible).toBe(false);
+      expect(mouthSmile.scale.y).toBeGreaterThan(0.7);
+      expect(mouthSmile.position.z).toBeCloseTo(-0.5 * 0.45, 4);
       expect(jawMesh.morphTargetInfluences[1]).toBeCloseTo(0.5, 5);
       expect(jawMesh.morphTargetInfluences[0]).toBe(0.25);
 
-      syncCompanionAccessories(jawScene, 'rule_surprise', 0.5, 0.5);
+      syncCompanionAccessories(jawScene, 'rule_surprise', 0.5, 0.5, { propsTemplate });
       expect(jawMesh.morphTargetInfluences[1]).toBeCloseTo(0.95, 5);
-      expect(jawMouth.position.y).toBeCloseTo(18.0 - 0.95 * 1.15, 4);
-      expect(jawMouth.position.z).toBe(0);
-      expect(cavity.geometry).not.toBe(smileCavityGeo);
+      expect(mouthSmile.visible).toBe(false);
+      expect(mouthO.visible).toBe(true);
+      expect(mouthO.position.y).toBeCloseTo(18.0 - 0.95 * 1.15, 4);
+      expect(mouthO.position.z).toBe(0);
 
-      syncCompanionAccessories(jawScene, null, 0.5, 0.5);
-      expect(jawMouth.visible).toBe(false);
+      syncCompanionAccessories(jawScene, null, 0.5, 0.5, { propsTemplate });
+      expect(mouthSmile.visible).toBe(false);
+      expect(mouthO.visible).toBe(false);
       expect(jawMesh.morphTargetInfluences[1]).toBe(0);
       expect(jawMesh.morphTargetInfluences[0]).toBe(0.25);
 
@@ -536,11 +572,11 @@ describe('companionAccessories', () => {
       siblingMorphMesh.morphTargetDictionary = { jaw_open: 0 };
       siblingMorphMesh.morphTargetInfluences = [0];
       siblingScene.add(siblingMorphMesh);
-      syncCompanionAccessories(siblingScene, 'rule_surprise', 0.5, 0.5);
+      syncCompanionAccessories(siblingScene, 'rule_surprise', 0.5, 0.5, { propsTemplate });
       expect(siblingMorphMesh.morphTargetInfluences[0]).toBeCloseTo(0.95, 5);
     });
 
-    it('computes phase-aware brow poses across all 35 clips and preserves backward-compatible API', () => {
+    it('computes phase-aware brow poses across all expressive clips and preserves backward-compatible API', () => {
       expect(computeBrowPose(null)).toEqual({ liftY: 0, leftTiltRad: 0, rightTiltRad: 0 });
       expect(computeBrowPose('idle')).toEqual({ liftY: 0, leftTiltRad: 0, rightTiltRad: 0 });
       expect(computeBrowPose('celebrate').liftY).toBeGreaterThan(0);
@@ -557,7 +593,6 @@ describe('companionAccessories', () => {
       }
 
       const scene = createRigScene({ includeBearMesh: true });
-      const head = scene.getObjectByName('Head')!;
 
       for (const expressiveClip of [
         'celebrate', 'clap', 'jump', 'finale', 'wave', 'encourage', 'gentle_try_again',
@@ -567,20 +602,23 @@ describe('companionAccessories', () => {
         'sort_sequence', 'perfect_crown', 'happy_spin', 'high_five', 'warm_hug',
         'tickle_giggle', 'mini_nod',
       ]) {
-        syncCompanionAccessories(scene, expressiveClip, 0.5, 0.5);
-        expect(head.getObjectByName('leftBrow')!.visible).toBe(true);
-        expect(head.getObjectByName('rightBrow')!.visible).toBe(true);
+        syncCompanionAccessories(scene, expressiveClip, 0.5, 0.5, { propsTemplate });
+        expect(scene.getObjectByName('Prop_Brow_L')!.visible).toBe(true);
+        expect(scene.getObjectByName('Prop_Brow_R')!.visible).toBe(true);
       }
 
       const livingIdle = computeBrowPose('idle_breathe', { alwaysShowBrows: true });
       expect(livingIdle.liftY).toBeGreaterThan(0);
-      syncCompanionAccessories(scene, 'idle_breathe', 0, 0, { alwaysShowBrows: true });
-      expect(head.getObjectByName('leftBrow')!.visible).toBe(true);
-      expect(head.getObjectByName('rightBrow')!.visible).toBe(true);
+      syncCompanionAccessories(scene, 'idle_breathe', 0, 0, {
+        alwaysShowBrows: true,
+        propsTemplate,
+      });
+      expect(scene.getObjectByName('Prop_Brow_L')!.visible).toBe(true);
+      expect(scene.getObjectByName('Prop_Brow_R')!.visible).toBe(true);
 
-      syncCompanionAccessories(scene, 'flex', 0.5, 0.5);
-      expect(head.getObjectByName('leftBrow')!.visible).toBe(false);
-      expect(head.getObjectByName('rightBrow')!.visible).toBe(false);
+      syncCompanionAccessories(scene, 'flex', 0.5, 0.5, { propsTemplate });
+      expect(scene.getObjectByName('Prop_Brow_L')!.visible).toBe(false);
+      expect(scene.getObjectByName('Prop_Brow_R')!.visible).toBe(false);
     });
   });
 });

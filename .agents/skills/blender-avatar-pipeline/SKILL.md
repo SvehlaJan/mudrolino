@@ -117,21 +117,32 @@ failure, then sweep the saved revision through native and actual runtime poses.
   `WEIGHTS_0` — and static-track pruning to land `<= 900 KB` gzip with
   `<= 30 µm` 120 Hz parity). Author continuous loops (`idle`, `idle_breathe`) as
   `2π`-periodic harmonic motion so `pose(0) === pose(1)` with matching velocity.
+- **Incremental bear revision orchestrator & tiered verification**:
+  - Prefer `npm run avatar:bear:build` (`tools/avatar/build_bear_revision.mjs`) for bear revisions: it reuses the content-addressed base bake cache (`assets/avatar/catalog-a/companions/bear-v2/cache/base-baked/`), supports `--clips=...` incremental clip patching, and manages one outer `blender_queue.py` lock automatically.
+  - Use `tools/avatar/verify_bear_pipeline.mjs` (inside a single outer `blender_queue.py` lock) for tiered/parallel 120 Hz parity and BVH clearance sweeps, and `tools/blender/catalog/render_clip_review_grid.py` for fast 3-panel `<= 320px` peak review grids (`front`, `three-quarter`, clip-aware close-up) before browser captures.
 - **Never rely on BVH/parity math alone for silhouettes**: clearance and parity
   still pass when poses look stiff or wide. Before asking for user review, audit
   kinematics (`tools/avatar/audit_bear_animation_quality.mjs`, target `0`
-  warnings) and inspect rendered `<= 320px` contact sheets
+  warnings) and inspect rendered `<= 320px` Blender peak grids
+  (`tools/blender/catalog/render_clip_review_grid.py`) and WebGL contact sheets
   (`tools/avatar/render_bear_contact_sheets.mjs`).
-- **Procedural bone-parented accessories & facial nodes**: keep mascot GLBs
-  pure single-mesh assets and attach procedural 3D props/facial nodes at runtime
-  in `src/avatar/companionAccessories.ts` (mirrored after `export_model()` in
-  `tools/blender/catalog/bear_accessories.py`, guarded on `Bear_fixed_outfit` so
-  human catalog models stay unaffected). In Blender, `parent_type = 'BONE'`
-  places children at the bone tail `(0, bone.length, 0)`; offset
-  `obj.location = (0.0, -bone_len, 0.0)` so `(0, 0, 0)` matches Three.js
-  `bone.add()` at the bone head, verify props stay inside `[-0.95, +0.95]` NDC
-  at `cameraDistance = 5.6`, share geometry/material singletons, and stop prior
-  mixer actions cleanly so bone transforms never bleed across clips.
+- **Single-source glTF props & facial nodes (`bear-props.glb` + `companionPropsSpec.json`)**:
+  keep mascot GLBs pure single-mesh assets and author all shared prop & facial
+  meshes once in `tools/blender/catalog/build_bear_props_glb.py` →
+  `src/avatar/companions/bear-props.glb` (verified by
+  `tools/avatar/verify_bear_props_glb.mjs`), with socket coordinates and clip
+  metadata in `src/avatar/companionPropsSpec.json`. Both Three.js runtime
+  (`src/avatar/companionAccessories.ts`, cloning nodes per scene from the lazily
+  loaded `bear-props.glb` template in `src/avatar/AvatarModel.tsx`) and Blender
+  studio renders (`tools/blender/catalog/bear_accessories.py`, called only after
+  `export_model()`) mount those exact `Prop_*` nodes onto the `9` virtual
+  `Socket_*` groups guarded on `Bear_fixed_outfit`. In Blender,
+  `parent_type = 'BONE'` places children at the bone tail `(0, bone.length, 0)`;
+  offset socket location by `-bone_len` on local Y so `(0, 0, 0)` matches
+  Three.js `bone.add()` at the bone head, verify props stay inside `[-0.95, +0.95]`
+  NDC, keep `bear-props.glb` inside the lazy `AvatarScene` chunk (never precached
+  in `sw.js`), and stop prior mixer actions cleanly so bone transforms never
+  bleed across clips.
 - **Wide-head, chubby-torso mascot rig laws** (`-Y` forward, `+X` left, `+Z` up,
   `sign = +1` Left / `-1` Right):
   - Audit both `{'arm', 'torso-leg'}` AND `{'arm', 'head'}` in BVH checks so
