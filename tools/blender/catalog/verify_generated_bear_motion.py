@@ -15,16 +15,22 @@ from bear_companion_common import digest, write_json
 from build_catalog_t01 import world_mesh
 
 
-def verify_clip_frames(mesh, scene, stride, binary_path, sample_frames, correspondence, reverse_correspondence):
+def verify_clip_frames(
+    mesh, scene, stride, binary_path, sample_frames, correspondence, reverse_correspondence, substeps=4
+):
     frames = []
+    row_bytes = stride * 4
     with binary_path.open('rb') as payload:
         for row in sample_frames:
             frame = row['frame']
+            if substeps == 1 and abs(frame - round(frame)) > 1e-6:
+                payload.seek(row_bytes, 1)
+                continue
             scene.frame_set(math.floor(frame), subframe=frame - math.floor(frame))
             bpy.context.view_layer.update()
             native, faces = world_mesh(mesh)
             values = array('f')
-            values.frombytes(payload.read(stride * 4))
+            values.frombytes(payload.read(row_bytes))
             if len(values) != stride:
                 raise ValueError('Truncated sampled geometry')
             runtime = [Vector(values[i:i + 3]) for i in range(0, len(values), 3)]
@@ -60,6 +66,8 @@ def main():
     parser.add_argument('--glb', required=True, type=Path)
     parser.add_argument('--samples', required=True, type=Path)
     parser.add_argument('--report', required=True, type=Path)
+    parser.add_argument('--clips', default='')
+    parser.add_argument('--substeps', type=int, choices=[1, 4], default=4)
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
     samples = json.loads(args.samples.read_text())
     binary = args.samples.parent / 'positions.bin'
@@ -86,6 +94,16 @@ def main():
         'positions_sha256': samples['positions_sha256'],
         'frames': samples['frames'],
     }]
+    if args.clips:
+        requested = [name.strip() for name in args.clips.split(',') if name.strip()]
+        available = {entry['clip'] for entry in clip_entries}
+        missing = [name for name in requested if name not in available]
+        if missing:
+            raise ValueError(f'Unknown sample clip(s): {", ".join(missing)}')
+        requested_set = set(requested)
+        clip_entries = [entry for entry in clip_entries if entry['clip'] in requested_set]
+    if not clip_entries:
+        raise ValueError('No clips selected for parity verification')
 
     for entry in clip_entries:
         clip_name = entry['clip']
@@ -101,7 +119,14 @@ def main():
         if hasattr(arm.animation_data, 'action_slot') and act.slots:
             arm.animation_data.action_slot = act.slots[0]
         c_frames, correspondence, reverse_correspondence = verify_clip_frames(
-            mesh, scene, samples['stride'], clip_bin, entry['frames'], correspondence, reverse_correspondence
+            mesh,
+            scene,
+            samples['stride'],
+            clip_bin,
+            entry['frames'],
+            correspondence,
+            reverse_correspondence,
+            substeps=args.substeps,
         )
         c_worst = max(row['maximum_vertex_error_m'] for row in c_frames)
         c_floor = min(min(row['native_floor_m'], row['runtime_floor_m']) for row in c_frames)
@@ -123,7 +148,7 @@ def main():
         'status': 'passed' if passed else 'failed',
         'scope': (
             'Bidirectional fixed vertex correspondence established in first pose, then evaluated '
-            f'across {len(clip_reports)} clip(s) ({total_frames} total 120Hz native/runtime poses); '
+            f'across {len(clip_reports)} clip(s) ({total_frames} total {30 * args.substeps}Hz native/runtime poses); '
             'not separate-garment fit or wardrobe proof'
         ),
         'blend': str(args.blend),

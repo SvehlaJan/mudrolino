@@ -23,6 +23,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--blend', required=True, type=Path)
     parser.add_argument('--report', required=True, type=Path)
+    parser.add_argument('--clips', default='')
+    parser.add_argument('--substeps', type=int, choices=[1, 4], default=4)
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
     bpy.ops.wm.open_mainfile(filepath=str(args.blend.resolve()))
     mesh = bpy.data.objects['Bear_fixed_outfit']
@@ -79,6 +81,16 @@ def main():
     baseline = contacts()
 
     actions = sorted(bpy.data.actions, key=lambda act: (0 if act.name == 'celebrate' else 1, act.name))
+    if args.clips:
+        requested = [name.strip() for name in args.clips.split(',') if name.strip()]
+        available = {act.name for act in bpy.data.actions}
+        missing = [name for name in requested if name not in available]
+        if missing:
+            raise ValueError(f'Unknown Blender action(s): {", ".join(missing)}')
+        requested_set = set(requested)
+        actions = [act for act in actions if act.name in requested_set]
+    if not actions:
+        raise ValueError('No Blender actions selected for clearance audit')
     clip_reports = []
     celebrate_rows = []
     overall_worst_torso = 0
@@ -91,10 +103,10 @@ def main():
         if hasattr(arm.animation_data, 'action_slot') and action.slots:
             arm.animation_data.action_slot = action.slots[0]
         end_frame = int(round(action.frame_range[1]))
-        sample_count = end_frame * 4 + 1
+        sample_count = end_frame * args.substeps + 1
         rows = []
         for index in range(sample_count):
-            frame = index / 4
+            frame = index / args.substeps
             bpy.context.scene.frame_set(int(frame), subframe=frame - int(frame))
             bpy.context.view_layer.update()
             current = contacts()
@@ -132,7 +144,7 @@ def main():
         'profile': 'generated-fixed-outfit-arm-clearance',
         'scope': (
             'No new nonadjacent arm-versus-torso/leg or arm-versus-head triangle contacts '
-            'relative to the source bind pose across all authored clips at 120Hz; all other '
+            f'relative to the source bind pose across all authored clips at {30 * args.substeps}Hz; all other '
             'contacts recorded, not declared absent. Not independent garment or wardrobe proof.'
         ),
         'blend': str(args.blend),
