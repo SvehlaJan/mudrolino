@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GLTFLoader } from 'three-stdlib';
-import { createCompanionModelLoader, loadCompanionModel } from './companionModelLoader';
+import {
+  createCompanionModelLoader,
+  createCompanionPropsLoader,
+  getCachedCompanionPropsTemplate,
+  loadCompanionModel,
+  loadCompanionPropsTemplate,
+} from './companionModelLoader';
 import { companionResources } from './companionResources';
 
 function makeMinimalGlb(): ArrayBuffer {
@@ -73,6 +79,87 @@ describe('optional companion model preparation', () => {
     } finally {
       getBytesSpy.mockRestore();
       releaseSpy.mockRestore();
+    }
+  });
+});
+
+describe('optional companion props template loader', () => {
+  it('caches resolved templates across concurrent/repeated loads and exposes synchronous lookup', async () => {
+    const load = vi.fn(() =>
+      new GLTFLoader().parseAsync(
+        JSON.stringify({
+          asset: { version: '2.0' },
+          scene: 0,
+          scenes: [{ nodes: [0] }],
+          nodes: [{ name: 'Prop_PerfectCrown' }],
+        }),
+        '',
+      ),
+    );
+    const onError = vi.fn();
+    const loadProps = createCompanionPropsLoader(load, onError);
+
+    expect(loadProps.getLoaded('/bear-props.glb')).toBeNull();
+
+    const first = loadProps('/bear-props.glb');
+    const second = loadProps('/bear-props.glb');
+    expect(second).toBe(first);
+
+    const template = await first;
+    expect(template).not.toBeNull();
+    expect(template?.getObjectByName('Prop_PerfectCrown')).toBeDefined();
+    expect(loadProps.getLoaded('/bear-props.glb')).toBe(template);
+    expect(await loadProps('/bear-props.glb')).toBe(template);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('returns null without rejecting on fetch/load failure and caches the fallback', async () => {
+    const boom = new Error('HTTP 404 Not Found');
+    const load = vi.fn(() => Promise.reject(boom));
+    const onError = vi.fn();
+    const loadProps = createCompanionPropsLoader(load, onError);
+
+    const result = await loadProps('/missing-props.glb');
+    expect(result).toBeNull();
+    expect(loadProps.getLoaded('/missing-props.glb')).toBeNull();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith('/missing-props.glb', boom);
+
+    expect(await loadProps('/missing-props.glb')).toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('wires loadCompanionPropsTemplate and getCachedCompanionPropsTemplate cleanly on success and failure', async () => {
+    const okUrl = 'https://assets.example.test/bear-props-ok.glb';
+    const failUrl = 'https://assets.example.test/bear-props-fail.glb';
+    const parsedGltf = await new GLTFLoader().parseAsync(makeMinimalGlb(), '');
+    const loadAsyncSpy = vi
+      .spyOn(GLTFLoader.prototype, 'loadAsync')
+      .mockImplementation(async (url: string) => {
+        if (url === okUrl) return parsedGltf;
+        throw new Error(`network failure for ${url}`);
+      });
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      expect(getCachedCompanionPropsTemplate(okUrl)).toBeNull();
+      const loaded = await loadCompanionPropsTemplate(okUrl);
+      expect(loaded).toBe(parsedGltf.scene);
+      expect(getCachedCompanionPropsTemplate(okUrl)).toBe(parsedGltf.scene);
+      expect(await loadCompanionPropsTemplate(okUrl)).toBe(parsedGltf.scene);
+
+      expect(getCachedCompanionPropsTemplate(failUrl)).toBeNull();
+      const failed = await loadCompanionPropsTemplate(failUrl);
+      expect(failed).toBeNull();
+      expect(getCachedCompanionPropsTemplate(failUrl)).toBeNull();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls[0]?.[0]).toContain(failUrl);
+      expect(loadAsyncSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      loadAsyncSpy.mockRestore();
+      warnSpy.mockRestore();
     }
   });
 });

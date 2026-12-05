@@ -128,7 +128,7 @@ failure, then sweep the saved revision through native and actual runtime poses.
   (`tools/avatar/render_bear_contact_sheets.mjs`).
 - **Single-source glTF props & facial nodes (`bear-props.glb` + `companionPropsSpec.json`)**:
   keep mascot GLBs pure single-mesh assets and author all shared prop & facial
-  meshes once in `tools/blender/catalog/build_bear_props_glb.py` →
+  meshes once in `tools/blender/catalog/build_bear_props.py` →
   `src/avatar/companions/bear-props.glb` (verified by
   `tools/avatar/verify_bear_props_glb.mjs`), with socket coordinates and clip
   metadata in `src/avatar/companionPropsSpec.json`. Both Three.js runtime

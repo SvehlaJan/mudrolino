@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useAnimations, useGLTF } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { GLTF } from 'three-stdlib';
@@ -18,8 +18,8 @@ import type { AvatarPlaybackOptions, AvatarExternalAsset } from './avatarTypes';
 import { AvatarBodyShapeConfig, AvatarInspectionControls, AvatarGarmentFit, AvatarSceneData } from './avatarTypes';
 import { hasSkinnedMesh, rebindGarmentToBaseSkeleton } from './skinnedGarment';
 import { bindGarmentCorrectives } from './garmentCorrectives';
-import { AvatarRuntimeBoundary } from './AvatarRuntimeBoundary';
 import { syncCompanionAccessories } from './companionAccessories';
+import { getCachedCompanionPropsTemplate, loadCompanionPropsTemplate } from './companionModelLoader';
 import bearPropsGlbUrl from './companions/bear-props.glb?url';
 
 export interface AvatarModelProps {
@@ -210,14 +210,6 @@ function isBearCompanionScene(scene: Object3D): boolean {
   return Boolean(scene.getObjectByName('Bear_fixed_outfit'));
 }
 
-function BearPropsLoader({ onLoaded }: { onLoaded: (scene: Object3D) => void }) {
-  const propsGltf = useGLTF(bearPropsGlbUrl);
-  useLayoutEffect(() => {
-    onLoaded(propsGltf.scene);
-  }, [onLoaded, propsGltf.scene]);
-  return null;
-}
-
 export function AvatarModel(props: AvatarModelProps) {
   if (props.preparedModel) {
     return <PreparedAvatarModel {...props} preparedModel={props.preparedModel} />;
@@ -230,28 +222,34 @@ function PreparedAvatarModel(props: AvatarModelProps & { preparedModel: GLTF }) 
     () => isBearCompanionScene(props.preparedModel.scene),
     [props.preparedModel.scene],
   );
-  const [propsTemplate, setPropsTemplate] = useState<Object3D | null>(null);
+  const [loadedPropsTemplate, setLoadedPropsTemplate] = useState<Object3D | null>(() =>
+    isBear ? getCachedCompanionPropsTemplate(bearPropsGlbUrl) : null,
+  );
+  const propsTemplate = isBear
+    ? (loadedPropsTemplate ?? getCachedCompanionPropsTemplate(bearPropsGlbUrl))
+    : null;
+
   useEffect(() => {
-    if (isBear) useGLTF.preload(bearPropsGlbUrl);
-  }, [isBear]);
+    if (!isBear || propsTemplate) return;
+    let cancelled = false;
+    void loadCompanionPropsTemplate(bearPropsGlbUrl).then((template) => {
+      if (!cancelled && template) {
+        setLoadedPropsTemplate(template);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isBear, propsTemplate]);
 
   return (
-    <>
-      {isBear && !propsTemplate && (
-        <AvatarRuntimeBoundary>
-          <Suspense fallback={null}>
-            <BearPropsLoader onLoaded={setPropsTemplate} />
-          </Suspense>
-        </AvatarRuntimeBoundary>
-      )}
-      <LoadedAvatarModel
-        {...props}
-        gltf={props.preparedModel}
-        animationSource={props.preparedModel}
-        externalGltfs={NO_EXTERNAL_GLTFS}
-        propsTemplate={propsTemplate}
-      />
-    </>
+    <LoadedAvatarModel
+      {...props}
+      gltf={props.preparedModel}
+      animationSource={props.preparedModel}
+      externalGltfs={NO_EXTERNAL_GLTFS}
+      propsTemplate={propsTemplate}
+    />
   );
 }
 
@@ -287,8 +285,61 @@ function SuspendedAvatarModel(props: AvatarModelProps) {
 function BearSuspendedAvatarModel(
   props: AvatarModelProps & { gltf: GLTF; animationSource: GLTF; externalGltfs: GLTF[] },
 ) {
-  const propsGltf = useGLTF(bearPropsGlbUrl);
-  return <LoadedAvatarModel {...props} propsTemplate={propsGltf.scene} />;
+  const { onModelReady, ...rest } = props;
+  const [propsState, setPropsState] = useState<{
+    template: Object3D | null;
+    settled: boolean;
+  }>(() => {
+    const cached = getCachedCompanionPropsTemplate(bearPropsGlbUrl);
+    return {
+      template: cached,
+      settled: cached !== null,
+    };
+  });
+  const propsSettledRef = useRef(propsState.settled);
+  const pendingReadyRef = useRef(false);
+  const onModelReadyRef = useRef(onModelReady);
+
+  useLayoutEffect(() => {
+    propsSettledRef.current = propsState.settled;
+    onModelReadyRef.current = onModelReady;
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadCompanionPropsTemplate(bearPropsGlbUrl).then((template) => {
+      if (!cancelled) {
+        setPropsState({ template, settled: true });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleLoadedModelReady = useCallback(() => {
+    if (propsSettledRef.current) {
+      pendingReadyRef.current = false;
+      onModelReadyRef.current?.();
+    } else {
+      pendingReadyRef.current = true;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (pendingReadyRef.current && propsState.settled) {
+      pendingReadyRef.current = false;
+      onModelReadyRef.current?.();
+    }
+  }, [propsState.settled]);
+
+  return (
+    <LoadedAvatarModel
+      {...rest}
+      onModelReady={handleLoadedModelReady}
+      propsTemplate={propsState.template}
+    />
+  );
 }
 
 function LoadedAvatarModel({
@@ -364,6 +415,8 @@ function LoadedAvatarModel({
   const garmentCorrectives = useMemo(() => bindGarmentCorrectives([scene, ...garmentScenes]), [scene, garmentScenes]);
   const setFrameloop = useThree((s) => s.setFrameloop);
   const invalidate = useThree((s) => s.invalidate);
+  const advance = useThree((s) => s.advance);
+  const getThreeState = useThree((s) => s.get);
   const inspectionAction = useRef<AnimationAction | null>(null);
   const activeActionRef = useRef<AnimationAction | null>(null);
   const idleHandoffActiveRef = useRef(false);
@@ -386,12 +439,16 @@ function LoadedAvatarModel({
     [animationClips],
   );
   const propsTemplateRef = useRef<Object3D | null>(propsTemplate);
+  const animationNameRef = useRef(animationName);
+  const playbackModeRef = useRef(playback?.mode);
   const accessoryOptions = useMemo(
     () => ({ alwaysShowBrows: names.includes('idle_breathe') || names.includes('walk') }),
     [names],
   );
   useLayoutEffect(() => {
     propsTemplateRef.current = propsTemplate;
+    animationNameRef.current = animationName;
+    playbackModeRef.current = playback?.mode;
     onPlaybackCompleteRef.current = onPlaybackComplete;
     onModelReadyRef.current = onModelReady;
     onSceneReadyRef.current = onSceneReady;
@@ -734,7 +791,7 @@ function LoadedAvatarModel({
       const dur = Math.max(1e-6, action.getClip().duration);
       const finishedOnce =
         !idleHandoffActiveRef.current &&
-        playbackMode === 'once' &&
+        playbackModeRef.current === 'once' &&
         (action.paused || action.time >= dur - 1e-6);
       const norm = ((action.time % dur) + dur) % dur / dur;
       syncCompanionAccessories(
@@ -745,13 +802,17 @@ function LoadedAvatarModel({
         syncOptions,
       );
     } else {
-      syncCompanionAccessories(scene, animationName, 0.5, 0, syncOptions);
+      syncCompanionAccessories(scene, animationNameRef.current, 0.5, 0, syncOptions);
     }
     groupRef.current?.updateMatrixWorld(true);
     if (!documentHiddenRef.current) {
-      invalidate();
+      if (getThreeState().frameloop === 'never') {
+        advance(performance.now());
+      } else {
+        invalidate();
+      }
     }
-  }, [accessoryOptions, animationName, invalidate, playbackMode, propsTemplate, scene]);
+  }, [accessoryOptions, advance, getThreeState, invalidate, propsTemplate, scene]);
 
   useLayoutEffect(() => {
     groupRef.current?.updateMatrixWorld(true);
