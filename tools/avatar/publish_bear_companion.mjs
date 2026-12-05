@@ -4,6 +4,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  COMPANION_ANIMATION_PACK_CLIPS,
+  COMPANION_ANIMATION_PACK_IDS,
+} from '../../src/avatar/companionAnimationPacks.ts';
 import { resolveAuthoringRoot } from './localArchive.mjs';
 
 const candidateDir = 'assets/avatar/catalog-a/companions/bear-v1';
@@ -34,6 +38,12 @@ const near = (a, b, tolerance = .00001) => Number.isFinite(a) && Math.abs(a - b)
 const bounded = (value, maximum) => Number.isFinite(value) && value >= 0 && value <= maximum;
 const sameNames = (actual, expected) => Array.isArray(actual) && actual.length === expected.length
   && [...actual].sort().every((name, index) => name === expected[index]);
+const isPlainObject = value => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+const MAX_PACK_GZIP_BYTES = 220000;
 
 function generatedPath(file, extension) {
   requireProof(typeof file === 'string' && file.startsWith(`${generatedCandidateDir}/`)
@@ -127,6 +137,20 @@ function requireCelebrate(bytes, allowMultiClip = false) {
   }
 }
 
+function requirePackGlb(bytes, expectedClips, packId) {
+  requireProof(bytes.length >= 20 && bytes.readUInt32LE(0) === 0x46546c67
+    && bytes.readUInt32LE(4) === 2 && bytes.readUInt32LE(8) === bytes.length
+    && bytes.readUInt32LE(16) === 0x4e4f534a, `Invalid animation pack GLB bytes: ${packId}`);
+  const end = 20 + bytes.readUInt32LE(12);
+  requireProof(end <= bytes.length, `Invalid animation pack GLB JSON bytes: ${packId}`);
+  const gltf = JSON.parse(bytes.subarray(20, end).toString('utf8'));
+  requireProof(!gltf.meshes?.length && !gltf.textures?.length,
+    `Animation pack must be skeleton-only without meshes or textures: ${packId}`);
+  const actualNames = Array.isArray(gltf.animations) ? gltf.animations.map(a => a?.name) : [];
+  requireProof(sameNames(actualNames, [...expectedClips].sort()),
+    `Animation pack clip list differs from expected pack clips: ${packId}`);
+}
+
 async function validateLocalProof(rootDir, candidateId) {
   requireProof(candidateId === 'bear-v1' || candidateId === 'bear-v2', 'Unsupported candidate selection');
   const generated = candidateId === 'bear-v2';
@@ -181,10 +205,49 @@ async function validateLocalProof(rootDir, candidateId) {
   }
   const { native, structure, gltf, runtime, browser } = reports;
   const modelHash = candidate.model.sha256;
+  let animationPacks = null;
   if (generated) {
     const contract = JSON.parse(await checked({ path: runtime.contract, sha256: runtime.contract_sha256 },
       generatedPath(runtime.contract, '.json')));
     validateGeneratedReports(summary, reports, model, contract);
+    const rawPacks = reports.optimization.animationPacks;
+    if (rawPacks !== undefined) {
+      requireProof(isPlainObject(rawPacks)
+        && sameNames(Object.keys(rawPacks), [...COMPANION_ANIMATION_PACK_IDS].sort()),
+      'Optimization animationPacks must define prompts, games, and rewards packs');
+      animationPacks = [];
+      for (const packId of COMPANION_ANIMATION_PACK_IDS) {
+        const entry = rawPacks[packId];
+        requireProof(isPlainObject(entry), `Invalid animation pack descriptor: ${packId}`);
+        const expectedFile = `anim-${packId}.glb`;
+        requireProof(entry.file === expectedFile, `Invalid animation pack filename: ${packId}`);
+        const packPath = generatedPath(entry.path, '.glb');
+        requireProof(path.posix.basename(packPath) === expectedFile,
+          `Animation pack path must reference ${expectedFile}`);
+        requireProof(validHash(entry.sha256) && positiveInteger(entry.bytes),
+          `Invalid animation pack hash or bytes: ${packId}`);
+        requireProof(entry.gzipBytes === undefined || (positiveInteger(entry.gzipBytes) && entry.gzipBytes <= MAX_PACK_GZIP_BYTES),
+          `Animation pack gzip budget invalid: ${packId}`);
+        const expectedClips = COMPANION_ANIMATION_PACK_CLIPS[packId];
+        requireProof(sameNames(entry.clips, [...expectedClips].sort()),
+          `Animation pack clips differ from policy: ${packId}`);
+        const packBytes = await checked({ path: packPath, sha256: entry.sha256 }, packPath);
+        requireProof(packBytes.length === entry.bytes, `Animation pack bytes differ from optimization report: ${packId}`);
+        requirePackGlb(packBytes, expectedClips, packId);
+        if (runtime.packs !== undefined) {
+          const runtimePack = runtime.packs?.[packId];
+          const runtimePackSha = typeof runtimePack === 'string' ? runtimePack : runtimePack?.sha256;
+          requireProof(runtimePackSha === entry.sha256, `Runtime proof animation pack hash mismatch: ${packId}`);
+        }
+        animationPacks.push({
+          id: packId,
+          path: packPath,
+          sha256: entry.sha256,
+          bytes: packBytes,
+          clips: [...entry.clips],
+        });
+      }
+    }
   } else {
     requireProof(native.status === 'passed' && native.profile === 'native-dance-contacts'
       && native.blend === candidate.source.path && native.blend_sha256 === candidate.source.sha256
@@ -206,18 +269,23 @@ async function validateLocalProof(rootDir, candidateId) {
       && runtime.frames.every((frame, index) => near(frame.frame, index / 4) && near(frame.seconds, index / 120)),
     'Runtime proof does not bind the current celebrate clip and full sampled motion');
   }
+  const allowedGetHashes = animationPacks
+    ? new Set([modelHash, ...animationPacks.map(pack => pack.sha256)])
+    : null;
   requireProof(browser.status === 'passed' && browser.glb === candidate.model.path && browser.glb_sha256 === modelHash
     && browser.moving === true && Array.isArray(browser.results) && browser.results.length === 30
     && browser.results.every(row => row.framed === true && row.source_sha256 === modelHash
       && Array.isArray(row.errors) && !row.errors.length && Array.isArray(row.failed) && !row.failed.length
       && Array.isArray(row.completed_gets) && row.completed_gets.length > 0
-      && row.completed_gets.every(hash => hash === modelHash)), 'Browser proof is incomplete, stale or contains rendering failures');
+      && (allowedGetHashes
+        ? row.completed_gets.includes(modelHash) && row.completed_gets.every(hash => allowedGetHashes.has(hash))
+        : row.completed_gets.every(hash => hash === modelHash))), 'Browser proof is incomplete, stale or contains rendering failures');
 
   requireProof(summary.artReview?.status === 'approved' && summary.artReview.approvedModelSha256 === modelHash
     && typeof summary.artReview.date === 'string' && /^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(summary.artReview.date)
     && Number.isFinite(Date.parse(summary.artReview.date)), 'Exact model revision requires recorded user art approval');
   requireProof(summary.storage?.private === 'stored', 'Private source storage must be complete before public publication');
-  return { model, modelHash, snapshots };
+  return { model, modelHash, snapshots, animationPacks };
 }
 
 function checkedPublicUrl(value, pathname) {
@@ -227,6 +295,38 @@ function checkedPublicUrl(value, pathname) {
     && !url.username && !url.password && !url.port && !url.search && !url.hash && url.pathname === `/${pathname}`,
   'Blob URL must identify the immutable public candidate path');
   return url.href;
+}
+
+async function publishAndVerifyImmutableBlob({ sdk, token, fetchImpl, pathname, bytes, expectedHash }) {
+  let blob;
+  try {
+    blob = await sdk.head(pathname, { token });
+  } catch (error) {
+    // Resolve existing immutable objects first. Only a typed 404 permits an upload;
+    // access errors, unavailable stores and network failures leave the manifest intact.
+    if (!sdk.BlobNotFoundError || !(error instanceof sdk.BlobNotFoundError)) {
+      throw new Error('Immutable Blob lookup failed; runtime manifest unchanged');
+    }
+    try {
+      blob = await sdk.put(pathname, bytes, {
+        token, access: 'public', addRandomSuffix: false, allowOverwrite: false,
+        contentType: 'model/gltf-binary', cacheControlMaxAge: 31536000,
+      });
+    } catch {
+      // A competing publication can win between head and put. A later invocation
+      // can reuse that object after full public-download verification.
+      throw new Error('Blob upload failed; runtime manifest unchanged');
+    }
+  }
+  const url = checkedPublicUrl(blob?.url, pathname);
+  let response;
+  try { response = await fetchImpl(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(60000) }); }
+  catch { throw new Error('Public Blob download failed; runtime manifest unchanged'); }
+  requireProof(response.ok, 'Public Blob download rejected; runtime manifest unchanged');
+  const downloaded = Buffer.from(await response.arrayBuffer());
+  requireProof(downloaded.length === bytes.length && sha256(downloaded) === expectedHash,
+    'Public Blob download hash/bytes mismatch; runtime manifest unchanged');
+  return url;
 }
 
 /**
@@ -263,7 +363,7 @@ export async function publishBearCompanion({
   loadBlobSdk = () => import('@vercel/blob'),
   fetchImpl = globalThis.fetch,
 } = {}) {
-  const { model, modelHash, snapshots } = await validateLocalProof(rootDir, candidateId);
+  const { model, modelHash, snapshots, animationPacks } = await validateLocalProof(rootDir, candidateId);
   const token = env.BLOB_READ_WRITE_TOKEN;
   requireProof(typeof token === 'string' && token.trim().length > 0, 'BLOB_READ_WRITE_TOKEN is required for publication');
   const fullManifestPath = path.join(rootDir, manifestPath);
@@ -271,34 +371,26 @@ export async function publishBearCompanion({
   const pathname = `avatars/bear-v1/${modelHash}.glb`;
   let sdk;
   try { sdk = await loadBlobSdk(); } catch { throw new Error('Upload SDK unavailable; install @vercel/blob as a development dependency'); }
-  let blob;
-  try {
-    blob = await sdk.head(pathname, { token });
-  } catch (error) {
-    // Resolve existing immutable objects first. Only a typed 404 permits an upload;
-    // access errors, unavailable stores and network failures leave the manifest intact.
-    if (!sdk.BlobNotFoundError || !(error instanceof sdk.BlobNotFoundError)) {
-      throw new Error('Immutable Blob lookup failed; runtime manifest unchanged');
-    }
-    try {
-      blob = await sdk.put(pathname, model, {
-        token, access: 'public', addRandomSuffix: false, allowOverwrite: false,
-        contentType: 'model/gltf-binary', cacheControlMaxAge: 31536000,
+  const url = await publishAndVerifyImmutableBlob({
+    sdk, token, fetchImpl, pathname, bytes: model, expectedHash: modelHash,
+  });
+  /** @type {Record<string, { url: string, sha256: string, bytes: number, clips: string[] }> | undefined} */
+  let publishedPacks;
+  if (animationPacks) {
+    publishedPacks = {};
+    for (const pack of animationPacks) {
+      const packPathname = `avatars/bear-v1/packs/${pack.id}-${pack.sha256}.glb`;
+      const packUrl = await publishAndVerifyImmutableBlob({
+        sdk, token, fetchImpl, pathname: packPathname, bytes: pack.bytes, expectedHash: pack.sha256,
       });
-    } catch {
-      // A competing publication can win between head and put. A later invocation
-      // can reuse that object after full public-download verification.
-      throw new Error('Blob upload failed; runtime manifest unchanged');
+      publishedPacks[pack.id] = {
+        url: packUrl,
+        sha256: pack.sha256,
+        bytes: pack.bytes.length,
+        clips: pack.clips,
+      };
     }
   }
-  const url = checkedPublicUrl(blob?.url, pathname);
-  let response;
-  try { response = await fetchImpl(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(60000) }); }
-  catch { throw new Error('Public Blob download failed; runtime manifest unchanged'); }
-  requireProof(response.ok, 'Public Blob download rejected; runtime manifest unchanged');
-  const downloaded = Buffer.from(await response.arrayBuffer());
-  requireProof(downloaded.length === model.length && sha256(downloaded) === modelHash,
-    'Public Blob download hash/bytes mismatch; runtime manifest unchanged');
   for (const [file, expectedHash] of snapshots) {
     requireProof(sha256(await readFile(path.join(rootDir, file))) === expectedHash,
       `Local proof changed during publication: ${file}`);
@@ -307,6 +399,7 @@ export async function publishBearCompanion({
   const manifest = {
     schemaVersion: 1, id: 'bear-v1', accepted: true, modelUrl: url, sha256: modelHash,
     bytes: model.length, animationName: 'celebrate', durationMs: 1400,
+    ...(publishedPacks ? { animationPacks: publishedPacks } : {}),
   };
   const temporaryPath = `${fullManifestPath}.${randomUUID()}.tmp`;
   try {

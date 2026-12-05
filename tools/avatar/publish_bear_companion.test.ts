@@ -6,6 +6,12 @@ import { mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:f
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  COMPANION_ANIMATION_PACK_CLIPS,
+  COMPANION_ANIMATION_PACK_IDS,
+  type CompanionAnimationPackId,
+} from '../../src/avatar/companionAnimationPacks';
+import { resolveCompanionConfig } from '../../src/avatar/companionConfig';
 import { publishBearCompanion } from './publish_bear_companion.mjs';
 
 const base = 'assets/avatar/catalog-a/companions/bear-v1';
@@ -548,5 +554,278 @@ describe('generated fixed-outfit bear publication', () => {
     const result = await publishBearCompanion(f.options);
     expect(result.modelUrl).toBe(f.url);
     expect(JSON.parse(await f.manifest())).toEqual(result);
+  });
+});
+
+function buildMinimalGlb(animations: readonly string[]): Buffer {
+  const raw = JSON.stringify({
+    asset: { version: '2.0' },
+    animations: animations.map(name => ({ name })),
+  });
+  const json = Buffer.from(raw.padEnd(Math.ceil(raw.length / 4) * 4, ' '));
+  const glb = Buffer.alloc(20 + json.length);
+  glb.writeUInt32LE(0x46546c67, 0);
+  glb.writeUInt32LE(2, 4);
+  glb.writeUInt32LE(glb.length, 8);
+  glb.writeUInt32LE(json.length, 12);
+  glb.writeUInt32LE(0x4e4f534a, 16);
+  json.copy(glb, 20);
+  return glb;
+}
+
+async function splitPackGeneratedFixture() {
+  const f = await generatedFixture();
+  const webDir = `${generatedBase}/revisions/celebration-v4/web-v1`;
+  const packs = {} as Record<
+    CompanionAnimationPackId,
+    { file: string; path: string; sha256: string; bytes: number; gzipBytes: number; clips: string[]; buffer: Buffer; url: string }
+  >;
+  const bytesByUrl = new Map<string, Buffer>([[f.url, f.model]]);
+
+  for (const packId of COMPANION_ANIMATION_PACK_IDS) {
+    const clips = [...COMPANION_ANIMATION_PACK_CLIPS[packId]];
+    const buffer = buildMinimalGlb(clips);
+    const packSha = hash(buffer);
+    const file = `anim-${packId}.glb`;
+    const packPath = `${webDir}/${file}`;
+    const url = `https://teststore.public.blob.vercel-storage.com/avatars/bear-v1/packs/${packId}-${packSha}.glb`;
+    await f.write(packPath, buffer);
+    packs[packId] = {
+      file,
+      path: packPath,
+      sha256: packSha,
+      bytes: buffer.length,
+      gzipBytes: Math.max(1, Math.floor(buffer.length / 2)),
+      clips,
+      buffer,
+      url,
+    };
+    bytesByUrl.set(url, buffer);
+  }
+
+  const optimizationPacks = Object.fromEntries(
+    COMPANION_ANIMATION_PACK_IDS.map(packId => {
+      const p = packs[packId];
+      return [packId, { file: p.file, path: p.path, sha256: p.sha256, bytes: p.bytes, gzipBytes: p.gzipBytes, clips: p.clips }];
+    }),
+  ) as Record<string, Record<string, unknown>>;
+  const optimization = f.reports.optimization as Record<string, unknown>;
+  optimization.split_packs = true;
+  optimization.animationPacks = optimizationPacks;
+
+  const runtimePacks = Object.fromEntries(
+    COMPANION_ANIMATION_PACK_IDS.map(packId => {
+      const p = packs[packId];
+      return [packId, { file: p.file, sha256: p.sha256, bytes: p.bytes, gzip_bytes: p.gzipBytes, clips: p.clips }];
+    }),
+  ) as Record<string, Record<string, unknown>>;
+  const runtime = f.reports.runtime as Record<string, unknown>;
+  runtime.packs = runtimePacks;
+
+  await f.saveReports();
+
+  const put = vi.fn(async (pathname: string, _body?: Buffer, _options?: Record<string, unknown>) => ({
+    url: `https://teststore.public.blob.vercel-storage.com/${pathname}`,
+  }));
+  const head = vi.fn(async (_pathname: string, _options?: Record<string, unknown>): Promise<{ url: string }> => {
+    throw new BlobNotFoundError();
+  });
+  const loadBlobSdk = vi.fn(async () => ({ put, head, BlobNotFoundError }));
+  const fetchImpl = vi.fn(async (requestedUrl: string | URL | Request, _init?: RequestInit) => {
+    const url = typeof requestedUrl === 'string' ? requestedUrl : requestedUrl.toString();
+    const payload = bytesByUrl.get(url);
+    if (!payload) return new Response('not found', { status: 404 });
+    return new Response(new Uint8Array(payload), { status: 200 });
+  });
+
+  return {
+    ...f,
+    put,
+    head,
+    loadBlobSdk,
+    fetchImpl,
+    options: { ...f.options, loadBlobSdk, fetchImpl },
+    packs,
+    bytesByUrl,
+    optimizationPacks,
+    runtimePacks,
+  };
+}
+
+describe('generated bear with split animation packs', () => {
+  it('publishes core model.glb + 3 anim-*.glb packs, verifies credential-free GET hash for every pack, and writes animationPacks into bear-v1.json', async () => {
+    const f = await splitPackGeneratedFixture();
+    f.fetchImpl.mockImplementation(async (requestedUrl: string | URL | Request) => {
+      expect(await f.manifest()).toBe(f.previous);
+      const url = typeof requestedUrl === 'string' ? requestedUrl : requestedUrl.toString();
+      const payload = f.bytesByUrl.get(url);
+      return payload ? new Response(new Uint8Array(payload), { status: 200 }) : new Response('not found', { status: 404 });
+    });
+
+    const result = await publishBearCompanion(f.options);
+
+    expect(f.put).toHaveBeenCalledTimes(4);
+    expect(f.put).toHaveBeenCalledWith(`avatars/bear-v1/${f.sha}.glb`, f.model, {
+      token: 'test-upload-only-token', access: 'public', addRandomSuffix: false, allowOverwrite: false,
+      contentType: 'model/gltf-binary', cacheControlMaxAge: 31536000,
+    });
+    for (const packId of COMPANION_ANIMATION_PACK_IDS) {
+      const pack = f.packs[packId];
+      expect(f.put).toHaveBeenCalledWith(`avatars/bear-v1/packs/${packId}-${pack.sha256}.glb`, pack.buffer, {
+        token: 'test-upload-only-token', access: 'public', addRandomSuffix: false, allowOverwrite: false,
+        contentType: 'model/gltf-binary', cacheControlMaxAge: 31536000,
+      });
+      expect(f.fetchImpl).toHaveBeenCalledWith(pack.url, expect.objectContaining({ redirect: 'error', cache: 'no-store' }));
+    }
+    expect(f.fetchImpl).toHaveBeenCalledTimes(4);
+
+    const expectedAnimationPacks = Object.fromEntries(
+      COMPANION_ANIMATION_PACK_IDS.map(packId => [packId, {
+        url: f.packs[packId].url,
+        sha256: f.packs[packId].sha256,
+        bytes: f.packs[packId].bytes,
+        clips: f.packs[packId].clips,
+      }]),
+    );
+    expect(result).toEqual({
+      schemaVersion: 1,
+      id: 'bear-v1',
+      accepted: true,
+      modelUrl: f.url,
+      sha256: f.sha,
+      bytes: f.model.length,
+      animationName: 'celebrate',
+      durationMs: 1400,
+      animationPacks: expectedAnimationPacks,
+    });
+    expect(JSON.parse(await f.manifest())).toEqual(result);
+    expect(resolveCompanionConfig(result)?.animationPacks).toEqual(expectedAnimationPacks);
+  });
+
+  it('reuses existing immutable pack blobs only after verifying each public download hash', async () => {
+    const f = await splitPackGeneratedFixture();
+    f.head.mockImplementation(async (pathname: string) => ({
+      url: `https://teststore.public.blob.vercel-storage.com/${pathname}`,
+    }));
+
+    const result = await publishBearCompanion(f.options);
+
+    expect(f.head).toHaveBeenCalledTimes(4);
+    expect(f.put).not.toHaveBeenCalled();
+    expect(f.fetchImpl).toHaveBeenCalledTimes(4);
+    expect(result.animationPacks?.prompts?.url).toBe(f.packs.prompts.url);
+    expect(JSON.parse(await f.manifest())).toEqual(result);
+  });
+
+  it.each(['changed file bytes', 'mismatched report bytes', 'mismatched report sha256'] as const)(
+    'refuses publication before any network access when a pack has %s',
+    async reason => {
+      const f = await splitPackGeneratedFixture();
+      if (reason === 'changed file bytes') {
+        await f.write(f.packs.prompts.path, buildMinimalGlb(['listen']));
+      } else if (reason === 'mismatched report bytes') {
+        f.optimizationPacks.prompts.bytes = f.packs.prompts.bytes + 1;
+        await f.saveReports();
+      } else {
+        f.optimizationPacks.prompts.sha256 = hash('other pack bytes');
+        await f.saveReports();
+      }
+
+      await expect(publishBearCompanion(f.options)).rejects.toThrow(/pack|hash|bytes/i);
+      expect(f.loadBlobSdk).not.toHaveBeenCalled();
+      expect(await f.manifest()).toBe(f.previous);
+    },
+  );
+
+  it.each(['../bear-v1/anim-prompts.glb', 'revisions/../../bear-v1/anim-prompts.glb', '/tmp/anim-prompts.glb', 'revisions\\anim-prompts.glb'])(
+    'refuses publication before any network access when a pack path escapes bear-v2: %s',
+    async suffix => {
+      const f = await splitPackGeneratedFixture();
+      f.optimizationPacks.prompts.path = suffix.startsWith('/') ? suffix : `${generatedBase}/${suffix}`;
+      await f.saveReports();
+
+      await expect(publishBearCompanion(f.options)).rejects.toThrow(/path/i);
+      expect(f.loadBlobSdk).not.toHaveBeenCalled();
+      expect(await f.manifest()).toBe(f.previous);
+    },
+  );
+
+  it('refuses a pack symlink escaping bear-v2 before any network access', async () => {
+    const f = await splitPackGeneratedFixture();
+    const destination = `${base}/escape-anim-prompts.glb`;
+    await f.write(destination, f.packs.prompts.buffer);
+    await rm(path.join(f.options.rootDir, f.packs.prompts.path));
+    await symlink(
+      path.join(f.options.rootDir, destination),
+      path.join(f.options.rootDir, f.packs.prompts.path),
+    );
+
+    await expect(publishBearCompanion(f.options)).rejects.toThrow(/path/i);
+    expect(f.loadBlobSdk).not.toHaveBeenCalled();
+    expect(await f.manifest()).toBe(f.previous);
+  });
+
+  it.each(['missing pack', 'unknown pack', 'wrong pack clips', 'stale runtime pack hash'] as const)(
+    'refuses malformed split animation pack evidence (%s) before any network access',
+    async reason => {
+      const f = await splitPackGeneratedFixture();
+      if (reason === 'missing pack') {
+        delete f.optimizationPacks.rewards;
+      } else if (reason === 'unknown pack') {
+        f.optimizationPacks.extra = { ...f.optimizationPacks.prompts };
+      } else if (reason === 'wrong pack clips') {
+        f.optimizationPacks.games.clips = ['walk'];
+      } else {
+        f.runtimePacks.rewards.sha256 = hash('stale runtime pack');
+      }
+      await f.saveReports();
+
+      await expect(publishBearCompanion(f.options)).rejects.toThrow(/pack/i);
+      expect(f.loadBlobSdk).not.toHaveBeenCalled();
+      expect(await f.manifest()).toBe(f.previous);
+    },
+  );
+
+  it.each(['hash mismatch', 'download rejected', 'unsafe pack URL'] as const)(
+    'leaves manifest unchanged when a pack blob fails verification (%s)',
+    async reason => {
+      const f = await splitPackGeneratedFixture();
+      if (reason === 'hash mismatch') {
+        f.fetchImpl.mockImplementation(async (requestedUrl: string | URL | Request) => {
+          const url = typeof requestedUrl === 'string' ? requestedUrl : requestedUrl.toString();
+          if (url === f.packs.games.url) return new Response('corrupted pack bytes', { status: 200 });
+          return new Response(new Uint8Array(f.bytesByUrl.get(url)!), { status: 200 });
+        });
+      } else if (reason === 'download rejected') {
+        f.fetchImpl.mockImplementation(async (requestedUrl: string | URL | Request) => {
+          const url = typeof requestedUrl === 'string' ? requestedUrl : requestedUrl.toString();
+          if (url === f.packs.games.url) return new Response('forbidden', { status: 403 });
+          return new Response(new Uint8Array(f.bytesByUrl.get(url)!), { status: 200 });
+        });
+      } else {
+        f.put.mockImplementation(async (pathname: string) => ({
+          url: pathname.includes('games')
+            ? `http://example.com/${pathname}`
+            : `https://teststore.public.blob.vercel-storage.com/${pathname}`,
+        }));
+      }
+
+      await expect(publishBearCompanion(f.options)).rejects.toThrow();
+      expect(await f.manifest()).toBe(f.previous);
+    },
+  );
+
+  it('refuses publication if a local pack file changes during public GET verification', async () => {
+    const f = await splitPackGeneratedFixture();
+    f.fetchImpl.mockImplementation(async (requestedUrl: string | URL | Request) => {
+      const url = typeof requestedUrl === 'string' ? requestedUrl : requestedUrl.toString();
+      if (url === f.packs.rewards.url) {
+        await f.write(f.packs.rewards.path, 'mutated mid-flight');
+      }
+      return new Response(new Uint8Array(f.bytesByUrl.get(url)!), { status: 200 });
+    });
+
+    await expect(publishBearCompanion(f.options)).rejects.toThrow(/changed during publication/);
+    expect(await f.manifest()).toBe(f.previous);
   });
 });

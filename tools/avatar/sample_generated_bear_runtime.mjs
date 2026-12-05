@@ -9,9 +9,29 @@ import { AnimationMixer, LoopOnce, Matrix3, REVISION, Texture, Vector3 } from 't
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+const VALID_SHA256_RE = /^[a-f0-9]{64}$/;
 const TOLERANCE = 1e-5;
 const SUBSTEPS = 4;
 const FRAME_COUNT = 169;
+
+function requireGlbHeader(bytes, label = 'GLB') {
+  if (bytes.length < 12 || bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(4) !== 2
+    || bytes.readUInt32LE(8) !== bytes.length) {
+    throw new Error(`Expected a complete ${label} 2.0 file`);
+  }
+}
+
+function packCpuProofPlugin() {
+  return parser => ({
+    name: 'CPU_ANIMATION_PACK_PROOF_ONLY',
+    async beforeRoot() {
+      const json = parser.json;
+      if (json.buffers?.some(buffer => buffer.uri)) throw new Error('Animation pack buffers must be embedded in the GLB');
+      if (json.meshes?.length) throw new Error('Animation pack must not contain meshes');
+      if (json.textures?.length) throw new Error('Animation pack must not contain textures');
+    },
+  });
+}
 
 function requireContract(contract, actualHash) {
   if (!contract || contract.glbSha256 !== actualHash) throw new Error('GLB SHA-256 does not match the source contract');
@@ -105,24 +125,75 @@ function cpuProofPlugin(state) {
 export async function sampleGeneratedBearRuntime({ glb, contract: contractPath, outputDir }) {
   if (!glb || !contractPath || !outputDir) throw new Error('Required: --glb --contract --output-dir');
   const bytes = fs.readFileSync(glb), contractBytes = fs.readFileSync(contractPath);
-  if (bytes.length < 12 || bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(4) !== 2
-    || bytes.readUInt32LE(8) !== bytes.length) throw new Error('Expected a complete GLB 2.0 file');
+  requireGlbHeader(bytes, 'GLB');
+  const coreSha256 = sha256(bytes);
   const contract = JSON.parse(contractBytes.toString('utf8'));
-  requireContract(contract, sha256(bytes));
+  requireContract(contract, coreSha256);
   const state = { maximumWeightError: 0, placeholderTextureCount: 0 };
   const loader = new GLTFLoader().register(cpuProofPlugin(state));
   const gltf = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
 
+  const allAnimations = [...gltf.animations];
+  let packsReport = null;
+  const packsManifestPath = path.join(path.dirname(glb), 'packs-manifest.json');
+  if (fs.existsSync(packsManifestPath)) {
+    const packsManifest = JSON.parse(fs.readFileSync(packsManifestPath, 'utf8'));
+    if (packsManifest?.schemaVersion !== 1 || packsManifest.core?.sha256 !== coreSha256
+      || packsManifest.core?.bytes !== bytes.length || !packsManifest.packs
+      || typeof packsManifest.packs !== 'object' || Array.isArray(packsManifest.packs)) {
+      throw new Error('Invalid or stale sibling packs-manifest.json');
+    }
+    const packEntries = Object.entries(packsManifest.packs);
+    if (!packEntries.length) throw new Error('Sibling packs-manifest.json must list at least one animation pack');
+    const seenClipNames = new Set(allAnimations.map(a => a.name));
+    packsReport = {};
+    for (const [packId, entry] of packEntries) {
+      if (!entry || typeof entry.file !== 'string' || entry.file !== path.basename(entry.file)
+        || !entry.file.endsWith('.glb') || !VALID_SHA256_RE.test(entry.sha256 ?? '')
+        || !Number.isInteger(entry.bytes) || entry.bytes <= 0
+        || !Array.isArray(entry.clips) || !entry.clips.length) {
+        throw new Error(`Invalid animation pack entry "${packId}" in packs-manifest.json`);
+      }
+      const packPath = path.join(path.dirname(glb), entry.file);
+      const packBytes = fs.readFileSync(packPath);
+      requireGlbHeader(packBytes, `animation pack ${packId} GLB`);
+      const actualPackSha = sha256(packBytes);
+      if (actualPackSha !== entry.sha256 || packBytes.length !== entry.bytes) {
+        throw new Error(`Animation pack "${packId}" hash/bytes mismatch against packs-manifest.json`);
+      }
+      const packLoader = new GLTFLoader().register(packCpuProofPlugin());
+      const packGltf = await packLoader.parseAsync(
+        packBytes.buffer.slice(packBytes.byteOffset, packBytes.byteOffset + packBytes.byteLength),
+        '',
+      );
+      requireNames(packGltf.animations.map(a => a.name), entry.clips, `pack ${packId} animation clip`);
+      for (const anim of packGltf.animations) {
+        if (seenClipNames.has(anim.name)) {
+          throw new Error(`Duplicate animation clip "${anim.name}" across core and pack "${packId}"`);
+        }
+        seenClipNames.add(anim.name);
+        allAnimations.push(anim);
+      }
+      packsReport[packId] = {
+        file: entry.file,
+        sha256: actualPackSha,
+        bytes: packBytes.length,
+        gzip_bytes: gzipSync(packBytes).length,
+        clips: packGltf.animations.map(a => a.name),
+      };
+    }
+  }
+
   const expectedClips = contract.clips ?? [{ name: contract.clipName, durationSeconds: contract.durationSeconds }];
   if (!contract.clips) {
-    const clip = gltf.animations[0];
-    if (gltf.animations.length !== 1 || clip.name !== contract.clipName || Math.abs(clip.duration - contract.durationSeconds) > 1e-6) {
+    const clip = allAnimations[0];
+    if (allAnimations.length !== 1 || clip.name !== contract.clipName || Math.abs(clip.duration - contract.durationSeconds) > 1e-6) {
       throw new Error('Expected only celebrate, 1.4 seconds');
     }
   } else {
-    requireNames(gltf.animations.map(a => a.name), expectedClips.map(c => c.name), 'animation clip');
+    requireNames(allAnimations.map(a => a.name), expectedClips.map(c => c.name), 'animation clip');
     for (const spec of expectedClips) {
-      const found = gltf.animations.find(a => a.name === spec.name);
+      const found = allAnimations.find(a => a.name === spec.name);
       if (!found || Math.abs(found.duration - spec.durationSeconds) > 1e-5) {
         throw new Error(`Expected clip ${spec.name} duration ${spec.durationSeconds}s, got ${found?.duration}`);
       }
@@ -244,7 +315,7 @@ export async function sampleGeneratedBearRuntime({ glb, contract: contractPath, 
     };
   }
 
-  const primaryClip = gltf.animations.find(a => a.name === contract.clipName) ?? gltf.animations[0];
+  const primaryClip = allAnimations.find(a => a.name === contract.clipName) ?? allAnimations[0];
   const primaryResult = sampleOneClip(primaryClip, 'positions.bin');
   const clipSummaries = [];
   const allFailures = [...primaryResult.failures];
@@ -268,7 +339,7 @@ export async function sampleGeneratedBearRuntime({ glb, contract: contractPath, 
           frames: primaryResult.frames,
         });
       } else {
-        const animClip = gltf.animations.find(a => a.name === spec.name);
+        const animClip = allAnimations.find(a => a.name === spec.name);
         const res = sampleOneClip(animClip, `positions-${spec.name}.bin`);
         clipSummaries.push(res);
         for (const f of res.failures) {
@@ -285,7 +356,8 @@ export async function sampleGeneratedBearRuntime({ glb, contract: contractPath, 
 
   const report = {
     status: failures.length ? 'failed' : 'passed', failures, profile: 'generated fixed-outfit bear CPU runtime skinning',
-    glb, glb_sha256: sha256(bytes), contract: contractPath, contract_sha256: sha256(contractBytes), thresholds: contract,
+    glb, glb_sha256: coreSha256, contract: contractPath, contract_sha256: sha256(contractBytes), thresholds: contract,
+    ...(packsReport ? { packs: packsReport } : {}),
     sampler_sha256: sha256(fs.readFileSync(new URL(import.meta.url))), three_revision: REVISION,
     clip: primaryResult.clip, duration: primaryResult.duration, fps: 30, substeps: SUBSTEPS, frame_count: FRAME_COUNT, stride,
     bones: bones.map(bone => bone.name), triangles, bytes: bytes.length, gzip_bytes: gzipBytes,

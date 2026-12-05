@@ -115,6 +115,7 @@ export function parseArgs(argv) {
     clips: [],
     patchFrom: null,
     workers: null,
+    splitPacks: false,
     dryRun: false,
     help: false,
   };
@@ -156,6 +157,20 @@ export function parseArgs(argv) {
         options.workers = Number(raw);
         break;
       }
+      case '--split-packs':
+        if (eqIndex === -1) {
+          options.splitPacks = true;
+        } else {
+          const raw = arg.slice(eqIndex + 1);
+          if (raw === 'true') {
+            options.splitPacks = true;
+          } else if (raw === 'false') {
+            options.splitPacks = false;
+          } else {
+            throw new Error(`Invalid --split-packs value "${raw}" (expected true or false)`);
+          }
+        }
+        break;
       case '--dry-run':
         if (eqIndex !== -1) {
           throw new Error('--dry-run does not take a value');
@@ -214,6 +229,7 @@ function assertCanonicalRevisionPath(filePath, revisionDir) {
  *   clips?: string[],
  *   patchFrom?: string | null,
  *   workers?: number | null,
+ *   splitPacks?: boolean,
  *   dryRun?: boolean,
  * }} options
  * @param {{
@@ -246,6 +262,7 @@ export function buildRevisionPlan(
   if (!Number.isInteger(workers) || workers < 1) {
     throw new Error(`--workers must be a positive integer, received ${workers}`);
   }
+  const splitPacks = Boolean(options.splitPacks);
 
   const designAbs = path.join(repoRoot, DESIGN_REL);
   const design = JSON.parse(fs.readFileSync(designAbs, 'utf8'));
@@ -288,6 +305,11 @@ export function buildRevisionPlan(
     webDir: assertCanonicalRevisionPath(`${revisionDir}/web-v1`, revisionDir),
     optimizedGlb: assertCanonicalRevisionPath(`${revisionDir}/web-v1/model.glb`, revisionDir),
     optimizationReport: assertCanonicalRevisionPath(`${revisionDir}/web-v1/optimization-report.json`, revisionDir),
+    ...(splitPacks
+      ? {
+          packsManifest: assertCanonicalRevisionPath(`${revisionDir}/web-v1/packs-manifest.json`, revisionDir),
+        }
+      : {}),
     runtimeContract: assertCanonicalRevisionPath(`${revisionDir}/web-v1/runtime-contract.json`, revisionDir),
     runtimeSamplesDir: assertCanonicalRevisionPath(`${revisionDir}/web-v1/runtime-samples`, revisionDir),
     runtimeSamples: assertCanonicalRevisionPath(`${revisionDir}/web-v1/runtime-samples/samples.json`, revisionDir),
@@ -379,8 +401,13 @@ export function buildRevisionPlan(
       outputs.exportedGlb,
       '--output-dir',
       outputs.webDir,
+      ...(splitPacks ? ['--split-packs'] : []),
     ],
-    outputs: [outputs.optimizedGlb, outputs.optimizationReport],
+    outputs: [
+      outputs.optimizedGlb,
+      outputs.optimizationReport,
+      ...(splitPacks ? [outputs.packsManifest] : []),
+    ],
   });
 
   steps.push({
@@ -494,6 +521,7 @@ export function buildRevisionPlan(
   return {
     revision,
     mode,
+    splitPacks,
     dryRun: Boolean(options.dryRun),
     workers,
     requestedClips,
@@ -628,7 +656,7 @@ function printUsage() {
   console.log(
     'Usage: node tools/avatar/build_bear_revision.mjs \\\n'
     + '  --revision <name> [--mode=fast|release] [--clips=<csv>] \\\n'
-    + '  [--patch-from=<prev-revision>] [--workers=<n>] [--dry-run]',
+    + '  [--patch-from=<prev-revision>] [--workers=<n>] [--split-packs] [--dry-run]',
   );
 }
 
