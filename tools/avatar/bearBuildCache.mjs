@@ -180,7 +180,7 @@ export function mergeParityShardReports(shards, { requireCelebrate = true } = {}
   const toleranceM = Number.isFinite(first.tolerance_m) ? first.tolerance_m : 0.00003;
   const passed = maximumVertexErrorM <= toleranceM
     && minimumFloorM >= -0.007
-    && shards.every((shard) => shard.status !== 'failed');
+    && shards.every((shard) => shard.status === 'passed');
 
   const hzMatch = typeof first.scope === 'string' ? first.scope.match(/(\d+)Hz/) : null;
   const hz = hzMatch ? hzMatch[1] : '120';
@@ -275,26 +275,50 @@ export function mergeClearanceShardReports(shards, { requireCelebrate = true } =
 
   clips.sort((a, b) => compareClipNames(a.clip, b.clip));
 
+  for (let i = 0; i < shards.length; i += 1) {
+    const shard = shards[i];
+    if (
+      !Number.isFinite(shard.maximum_new_arm_torso_leg_pairs)
+      || !Number.isFinite(shard.maximum_new_arm_head_pairs)
+      || !Number.isFinite(shard.maximum_total_contacts)
+    ) {
+      throw new Error(`Clearance shard ${i} is missing numeric contact metrics`);
+    }
+  }
+  for (const clip of clips) {
+    if (
+      !Number.isFinite(clip.maximum_new_arm_torso_leg_pairs)
+      || !Number.isFinite(clip.maximum_new_arm_head_pairs)
+      || !Number.isFinite(clip.maximum_total_contacts)
+    ) {
+      throw new Error(`Clearance clip "${clip.clip}" is missing numeric contact metrics`);
+    }
+  }
+
   const torsoValues = [
     ...clips.map((c) => c.maximum_new_arm_torso_leg_pairs),
     ...shards.map((s) => s.maximum_new_arm_torso_leg_pairs),
-  ].filter(Number.isFinite);
+  ];
   const headValues = [
     ...clips.map((c) => c.maximum_new_arm_head_pairs),
     ...shards.map((s) => s.maximum_new_arm_head_pairs),
-  ].filter(Number.isFinite);
+  ];
   const totalContactValues = [
     ...clips.map((c) => c.maximum_total_contacts),
     ...shards.map((s) => s.maximum_total_contacts),
-  ].filter(Number.isFinite);
+  ];
 
-  const maximumNewArmTorsoLegPairs = torsoValues.length > 0 ? Math.max(...torsoValues) : 0;
-  const maximumNewArmHeadPairs = headValues.length > 0 ? Math.max(...headValues) : 0;
-  const maximumTotalContacts = totalContactValues.length > 0 ? Math.max(...totalContactValues) : 0;
+  if (torsoValues.length === 0 || headValues.length === 0 || totalContactValues.length === 0) {
+    throw new Error('Clearance shards are missing numeric contact metrics');
+  }
+
+  const maximumNewArmTorsoLegPairs = Math.max(...torsoValues);
+  const maximumNewArmHeadPairs = Math.max(...headValues);
+  const maximumTotalContacts = Math.max(...totalContactValues);
   const totalSampledFrames = clips.reduce((sum, clip) => sum + clip.frame_count, 0);
   const passed = maximumNewArmTorsoLegPairs === 0
     && maximumNewArmHeadPairs === 0
-    && shards.every((shard) => shard.status !== 'failed');
+    && shards.every((shard) => shard.status === 'passed');
 
   return {
     status: passed ? 'passed' : 'failed',

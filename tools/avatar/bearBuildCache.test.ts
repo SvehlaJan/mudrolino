@@ -342,6 +342,27 @@ describe('mergeParityShardReports', () => {
     expect(() => mergeParityShardReports([shard1])).toThrow(/celebrate/);
     expect(() => mergeParityShardReports([])).toThrow();
   });
+
+  it('fails closed when any shard status is missing or not "passed"', () => {
+    const shard0 = makeShard();
+    const unknownStatusShard = makeShard({
+      status: undefined,
+      frame_count: 0,
+      clips: [
+        {
+          clip: 'clap',
+          frame_count: 265,
+          maximum_vertex_error_m: 1e-5,
+          minimum_floor_m: -1e-5,
+          positions_sha256: '3'.repeat(64),
+        },
+      ],
+      frames: [],
+    });
+
+    expect(mergeParityShardReports([shard0, unknownStatusShard]).status).toBe('failed');
+    expect(mergeParityShardReports([shard0, { ...unknownStatusShard, status: 'error' }]).status).toBe('failed');
+  });
 });
 
 describe('mergeClearanceShardReports', () => {
@@ -522,5 +543,58 @@ describe('mergeClearanceShardReports', () => {
       .toThrow(/source_bind_contacts/);
     expect(() => mergeClearanceShardReports([shard1])).toThrow(/celebrate/);
     expect(() => mergeClearanceShardReports([])).toThrow();
+  });
+
+  it('throws when clearance contact metrics are missing or non-finite and fails closed on non-passed status', () => {
+    const shard0 = makeShard();
+    const missingMetricsShard = makeShard({
+      maximum_new_arm_torso_leg_pairs: undefined,
+      maximum_new_arm_head_pairs: undefined,
+      maximum_total_contacts: undefined,
+      clips: [
+        {
+          clip: 'celebrate',
+          frame_count: 169,
+          maximum_new_arm_torso_leg_pairs: undefined,
+          maximum_new_arm_head_pairs: undefined,
+          maximum_total_contacts: undefined,
+        },
+      ],
+    });
+
+    expect(() => mergeClearanceShardReports([missingMetricsShard])).toThrow(/numeric contact metrics/);
+
+    const partialMalformedShard = makeShard({
+      frame_count: 0,
+      maximum_new_arm_head_pairs: Number.NaN,
+      clips: [
+        {
+          clip: 'clap',
+          frame_count: 265,
+          maximum_new_arm_torso_leg_pairs: 0,
+          maximum_new_arm_head_pairs: 0,
+          maximum_total_contacts: 100,
+        },
+      ],
+      frames: [],
+    });
+    expect(() => mergeClearanceShardReports([shard0, partialMalformedShard])).toThrow(/numeric contact metrics/);
+
+    const unknownStatusShard = makeShard({
+      status: undefined,
+      frame_count: 0,
+      clips: [
+        {
+          clip: 'clap',
+          frame_count: 265,
+          maximum_new_arm_torso_leg_pairs: 0,
+          maximum_new_arm_head_pairs: 0,
+          maximum_total_contacts: 100,
+        },
+      ],
+      frames: [],
+    });
+    expect(mergeClearanceShardReports([shard0, unknownStatusShard]).status).toBe('failed');
+    expect(mergeClearanceShardReports([shard0, { ...unknownStatusShard, status: 'error' }]).status).toBe('failed');
   });
 });
