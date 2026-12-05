@@ -296,6 +296,21 @@ describe('optional companion animation pack loader', () => {
     expect(onError).toHaveBeenCalledWith('/anim-sync-fail.glb', syncError);
   });
 
+  it('catches extract throws from malformed resolved GLTF payloads and degrades to fallback', async () => {
+    const load = vi.fn(async () => null as unknown as GLTF);
+    const onPropsError = vi.fn();
+    const loadProps = createCompanionPropsLoader(load, onPropsError);
+    expect(await loadProps('/malformed-props.glb')).toBeNull();
+    expect(loadProps.getLoaded('/malformed-props.glb')).toBeNull();
+    expect(onPropsError).toHaveBeenCalledTimes(1);
+
+    const onPackError = vi.fn();
+    const loadPack = createCompanionAnimationPackLoader(load, onPackError);
+    expect(await loadPack('/malformed-pack.glb')).toEqual([]);
+    expect(loadPack.getLoaded('/malformed-pack.glb')).toEqual([]);
+    expect(onPackError).toHaveBeenCalledTimes(1);
+  });
+
   it('wires loadCompanionAnimationPack and getCachedCompanionAnimationPack cleanly on success and failure', async () => {
     const okUrl = 'https://assets.example.test/anim-prompts-ok.glb';
     const failUrl = 'https://assets.example.test/anim-prompts-fail.glb';

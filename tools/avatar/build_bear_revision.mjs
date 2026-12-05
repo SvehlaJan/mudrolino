@@ -307,6 +307,7 @@ export function buildRevisionPlan(
     optimizationReport: assertCanonicalRevisionPath(`${revisionDir}/web-v1/optimization-report.json`, revisionDir),
     ...(splitPacks
       ? {
+          monolithGlb: assertCanonicalRevisionPath(`${revisionDir}/web-v1/monolith.glb`, revisionDir),
           packsManifest: assertCanonicalRevisionPath(`${revisionDir}/web-v1/packs-manifest.json`, revisionDir),
         }
       : {}),
@@ -406,7 +407,7 @@ export function buildRevisionPlan(
     outputs: [
       outputs.optimizedGlb,
       outputs.optimizationReport,
-      ...(splitPacks ? [outputs.packsManifest] : []),
+      ...(splitPacks ? [outputs.monolithGlb, outputs.packsManifest] : []),
     ],
   });
 
@@ -467,7 +468,7 @@ export function buildRevisionPlan(
       'node',
       QUALITY_AUDITOR_REL,
       '--glb',
-      outputs.optimizedGlb,
+      splitPacks ? outputs.monolithGlb : outputs.optimizedGlb,
       '--output',
       outputs.animationQualityReport,
     ],

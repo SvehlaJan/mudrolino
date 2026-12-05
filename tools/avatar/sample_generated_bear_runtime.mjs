@@ -148,7 +148,8 @@ export async function sampleGeneratedBearRuntime({ glb, contract: contractPath, 
     const seenClipNames = new Set(allAnimations.map(a => a.name));
     packsReport = {};
     for (const [packId, entry] of packEntries) {
-      if (!entry || typeof entry.file !== 'string' || entry.file !== path.basename(entry.file)
+      if (!entry || typeof entry.file !== 'string' || entry.file.includes('\\')
+        || entry.file !== path.basename(entry.file)
         || !entry.file.endsWith('.glb') || !VALID_SHA256_RE.test(entry.sha256 ?? '')
         || !Number.isInteger(entry.bytes) || entry.bytes <= 0
         || !Array.isArray(entry.clips) || !entry.clips.length) {

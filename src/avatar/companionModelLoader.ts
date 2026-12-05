@@ -53,19 +53,17 @@ function createOptionalGltfLoader<TLoaded, TMissing>(
     if (!pending) {
       pending = Promise.resolve()
         .then(() => load(url))
-        .then(
-          gltf => {
-            const value = extract(gltf);
-            resolved.set(url, value);
-            return value;
-          },
-          error => {
-            onError(url, error);
-            const fallback = createFallback();
-            resolved.set(url, fallback);
-            return fallback;
-          },
-        );
+        .then(gltf => {
+          const value = extract(gltf);
+          resolved.set(url, value);
+          return value;
+        })
+        .catch(error => {
+          onError(url, error);
+          const fallback = createFallback();
+          resolved.set(url, fallback);
+          return fallback;
+        });
       inflight.set(url, pending);
     }
     return pending;

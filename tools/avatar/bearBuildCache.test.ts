@@ -838,4 +838,46 @@ describe('build_bear_revision.mjs CLI (--dry-run)', () => {
     const written = JSON.parse(fs.readFileSync(path.join(fakeRepo, outputs.runtimeContract), 'utf8'));
     expect(written).toEqual(contract);
   });
+
+  it('targets web-v1/monolith.glb in audit-animation-quality when --split-packs is set and web-v1/model.glb when omitted', () => {
+    const splitRes = runCli([
+      '--revision=celebration-split-test',
+      '--mode=release',
+      '--split-packs',
+      '--dry-run',
+    ]);
+    expect(splitRes.status).toBe(0);
+    const splitPlan = JSON.parse(splitRes.stdout);
+    const revDir = 'assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-split-test';
+
+    expect(splitPlan.splitPacks).toBe(true);
+    expect(splitPlan.outputs.monolithGlb).toBe(`${revDir}/web-v1/monolith.glb`);
+    expect(splitPlan.outputs.packsManifest).toBe(`${revDir}/web-v1/packs-manifest.json`);
+
+    const splitOptStep = splitPlan.steps.find((s: { id: string }) => s.id === 'optimize-glb');
+    expect(splitOptStep.command).toContain('--split-packs');
+    expect(splitOptStep.outputs).toContain(`${revDir}/web-v1/monolith.glb`);
+
+    const splitAuditStep = splitPlan.steps.find((s: { id: string }) => s.id === 'audit-animation-quality');
+    expect(splitAuditStep.command[splitAuditStep.command.indexOf('--glb') + 1]).toBe(
+      `${revDir}/web-v1/monolith.glb`,
+    );
+
+    const monolithRes = runCli([
+      '--revision=celebration-monolith-test',
+      '--mode=release',
+      '--dry-run',
+    ]);
+    expect(monolithRes.status).toBe(0);
+    const monolithPlan = JSON.parse(monolithRes.stdout);
+    const monoRevDir = 'assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-monolith-test';
+
+    expect(monolithPlan.splitPacks).toBe(false);
+    expect(monolithPlan.outputs.monolithGlb).toBeUndefined();
+
+    const monolithAuditStep = monolithPlan.steps.find((s: { id: string }) => s.id === 'audit-animation-quality');
+    expect(monolithAuditStep.command[monolithAuditStep.command.indexOf('--glb') + 1]).toBe(
+      `${monoRevDir}/web-v1/model.glb`,
+    );
+  });
 });

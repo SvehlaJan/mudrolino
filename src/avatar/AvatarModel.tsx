@@ -1039,10 +1039,12 @@ function LoadedAvatarModel({
       );
 
       const currentInspection = inspectionRef.current;
-      if (currentInspection?.paused && currentInspection.progress !== undefined) {
-        nextAction.time =
-          Math.max(0, Math.min(1, currentInspection.progress)) *
-          Math.max(0, nextAction.getClip().duration - 1e-6);
+      if (isInspection && currentInspection?.paused) {
+        if (currentInspection.progress !== undefined) {
+          nextAction.time =
+            Math.max(0, Math.min(1, currentInspection.progress)) *
+            Math.max(0, nextAction.getClip().duration - 1e-6);
+        }
         nextAction.paused = true;
         nextAction.getMixer().update(0);
       }

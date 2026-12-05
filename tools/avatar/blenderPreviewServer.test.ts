@@ -91,7 +91,7 @@ describe('blender_preview_client protocol & security (mock Unix socket)', () => 
           conn.end(`${JSON.stringify({ ok: false, error: 'Request payload exceeds 1 MB limit' })}\n`);
           return;
         }
-        chunks.push(chunk);
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
         const buf = Buffer.concat(chunks);
         const nl = buf.indexOf(0x0a);
         if (nl === -1) return;
@@ -208,35 +208,34 @@ describeLive('blender_preview_server live headless Blender smoke test', () => {
       const sockPath = makeTempSocketPath('mudrolino-live-');
       const blendShaBefore = sha256File(CELEBRATION_BLEND);
 
-      let child: ChildProcess | null = null;
+      const child: ChildProcess = spawn(
+        'python3',
+        [
+          QUEUE_SCRIPT,
+          '--',
+          blenderBin!,
+          '--background',
+          '--python-exit-code',
+          '1',
+          '--python',
+          SERVER_SCRIPT,
+          '--',
+          '--blend',
+          CELEBRATION_BLEND,
+          '--socket',
+          sockPath,
+          '--idle-timeout',
+          '30',
+        ],
+        {
+          cwd: REPO_ROOT,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
       const stdoutLines: string[] = [];
       const stderrChunks: string[] = [];
 
       const readyPromise = new Promise<Record<string, unknown>>((resolve, reject) => {
-        child = spawn(
-          'python3',
-          [
-            QUEUE_SCRIPT,
-            '--',
-            blenderBin!,
-            '--background',
-            '--python-exit-code',
-            '1',
-            '--python',
-            SERVER_SCRIPT,
-            '--',
-            '--blend',
-            CELEBRATION_BLEND,
-            '--socket',
-            sockPath,
-            '--idle-timeout',
-            '30',
-          ],
-          {
-            cwd: REPO_ROOT,
-            stdio: ['ignore', 'pipe', 'pipe'],
-          },
-        );
 
         let buffer = '';
         child.stdout!.setEncoding('utf8');
@@ -280,7 +279,7 @@ describeLive('blender_preview_server live headless Blender smoke test', () => {
 
       const exitPromise = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
         (resolve) => {
-          child!.once('exit', (code, signal) => resolve({ code, signal }));
+          child.once('exit', (code, signal) => resolve({ code, signal }));
         },
       );
 
@@ -380,7 +379,7 @@ describeLive('blender_preview_server live headless Blender smoke test', () => {
         // 7. Read-only guarantee on .blend
         expect(sha256File(CELEBRATION_BLEND)).toBe(blendShaBefore);
       } finally {
-        if (child && child.exitCode === null && child.signalCode === null) {
+        if (child.exitCode === null && child.signalCode === null) {
           child.kill('SIGTERM');
           await exitPromise;
         }
