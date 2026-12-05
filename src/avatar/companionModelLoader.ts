@@ -1,5 +1,5 @@
 import { GLTFLoader, type GLTF } from 'three-stdlib';
-import type { Object3D } from 'three';
+import type { AnimationClip, Object3D } from 'three';
 import { registerCompanionModelPrewarmer } from './avatarSceneLoader';
 import { companionResources } from './companionResources';
 
@@ -11,6 +11,11 @@ export interface CompanionModelLoader {
 export interface CompanionPropsLoader {
   (url: string): Promise<Object3D | null>;
   getLoaded(url: string): Object3D | null;
+}
+
+export interface CompanionAnimationPackLoader {
+  (url: string): Promise<AnimationClip[]>;
+  getLoaded(url: string): AnimationClip[] | undefined;
 }
 
 /** One parsed scene or one rejected parse per immutable URL, for this page visit.
@@ -34,6 +39,43 @@ export function createCompanionModelLoader(load: (url: string) => Promise<GLTF>)
   return loader;
 }
 
+function createOptionalGltfLoader<TLoaded, TMissing>(
+  load: (url: string) => Promise<GLTF>,
+  extract: (gltf: GLTF) => TLoaded,
+  createFallback: () => TLoaded,
+  missingValue: TMissing,
+  onError: (url: string, error: unknown) => void,
+) {
+  const inflight = new Map<string, Promise<TLoaded>>();
+  const resolved = new Map<string, TLoaded>();
+  const loader = (url: string): Promise<TLoaded> => {
+    let pending = inflight.get(url);
+    if (!pending) {
+      pending = Promise.resolve()
+        .then(() => load(url))
+        .then(
+          gltf => {
+            const value = extract(gltf);
+            resolved.set(url, value);
+            return value;
+          },
+          error => {
+            onError(url, error);
+            const fallback = createFallback();
+            resolved.set(url, fallback);
+            return fallback;
+          },
+        );
+      inflight.set(url, pending);
+    }
+    return pending;
+  };
+  return Object.assign(loader, {
+    getLoaded: (url: string): TLoaded | TMissing =>
+      resolved.has(url) ? resolved.get(url)! : missingValue,
+  });
+}
+
 /** Loads optional companion prop packs outside React Suspense/R3F render so fetch
  * or parse failures never throw into Fiber (which dispatches window.reportError
  * even for boundary-caught errors) and instead degrade cleanly to morph-only mode. */
@@ -43,30 +85,31 @@ export function createCompanionPropsLoader(
     console.warn(`[avatar] Failed to load companion props (${url}); using morph-only fallback.`, error);
   },
 ): CompanionPropsLoader {
-  const inflight = new Map<string, Promise<Object3D | null>>();
-  const resolved = new Map<string, Object3D | null>();
-  const loader = ((url: string): Promise<Object3D | null> => {
-    let pending = inflight.get(url);
-    if (!pending) {
-      pending = Promise.resolve()
-        .then(() => load(url))
-        .then(
-          gltf => {
-            resolved.set(url, gltf.scene);
-            return gltf.scene;
-          },
-          error => {
-            onError(url, error);
-            resolved.set(url, null);
-            return null;
-          },
-        );
-      inflight.set(url, pending);
-    }
-    return pending;
-  }) as CompanionPropsLoader;
-  loader.getLoaded = (url: string) => resolved.get(url) ?? null;
-  return loader;
+  return createOptionalGltfLoader(
+    load,
+    gltf => gltf.scene,
+    () => null,
+    null,
+    onError,
+  );
+}
+
+/** Loads optional lazy animation packs outside React Suspense/R3F render so fetch,
+ * offline, or parse failures never throw into Fiber (which dispatches window.reportError)
+ * and instead degrade silently to core fallback clips. */
+export function createCompanionAnimationPackLoader(
+  load: (url: string) => Promise<GLTF>,
+  onError: (url: string, error: unknown) => void = (url, error) => {
+    console.warn(`[avatar] Failed to load companion animation pack (${url}); using core fallback.`, error);
+  },
+): CompanionAnimationPackLoader {
+  return createOptionalGltfLoader(
+    load,
+    gltf => gltf.animations ?? [],
+    () => [],
+    undefined,
+    onError,
+  );
 }
 
 const companionPropsLoader = createCompanionPropsLoader(url =>
@@ -79,6 +122,18 @@ export function loadCompanionPropsTemplate(url: string): Promise<Object3D | null
 
 export function getCachedCompanionPropsTemplate(url: string): Object3D | null {
   return companionPropsLoader.getLoaded(url);
+}
+
+const companionAnimationPackLoader = createCompanionAnimationPackLoader(url =>
+  new GLTFLoader().loadAsync(url),
+);
+
+export function loadCompanionAnimationPack(url: string): Promise<AnimationClip[]> {
+  return companionAnimationPackLoader(url);
+}
+
+export function getCachedCompanionAnimationPack(url: string): AnimationClip[] | undefined {
+  return companionAnimationPackLoader.getLoaded(url);
 }
 
 /** Uses only the resource store's validated body, with no second GET. Parsing is

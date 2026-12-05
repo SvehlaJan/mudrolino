@@ -1,13 +1,75 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GLTFLoader } from 'three-stdlib';
+import { AnimationClip } from 'three';
+import { GLTFLoader, type GLTF } from 'three-stdlib';
 import {
+  createCompanionAnimationPackLoader,
   createCompanionModelLoader,
   createCompanionPropsLoader,
+  getCachedCompanionAnimationPack,
   getCachedCompanionPropsTemplate,
+  loadCompanionAnimationPack,
   loadCompanionModel,
   loadCompanionPropsTemplate,
 } from './companionModelLoader';
 import { companionResources } from './companionResources';
+
+function makeAnimatedGlb(clipName: string): ArrayBuffer {
+  const bin = new ArrayBuffer(32);
+  const f32 = new Float32Array(bin);
+  // 2 timestamps: [0, 1]
+  f32[0] = 0;
+  f32[1] = 1;
+  // 2 VEC3 translations: [0,0,0], [0,1,0]
+  f32[2] = 0;
+  f32[3] = 0;
+  f32[4] = 0;
+  f32[5] = 0;
+  f32[6] = 1;
+  f32[7] = 0;
+
+  const json = JSON.stringify({
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: 'Hips' }],
+    buffers: [{ byteLength: 32 }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 8 },
+      { buffer: 0, byteOffset: 8, byteLength: 24 },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 2, type: 'SCALAR', min: [0], max: [1] },
+      { bufferView: 1, componentType: 5126, count: 2, type: 'VEC3' },
+    ],
+    animations: [
+      {
+        name: clipName,
+        samplers: [{ input: 0, output: 1, interpolation: 'LINEAR' }],
+        channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }],
+      },
+    ],
+  });
+
+  const encodedJson = new TextEncoder().encode(json);
+  const paddedJsonLength = Math.ceil(encodedJson.byteLength / 4) * 4;
+  const totalLength = 12 + 8 + paddedJsonLength + 8 + bin.byteLength;
+  const buffer = new ArrayBuffer(totalLength);
+  const view = new DataView(buffer);
+  view.setUint32(0, 0x46546c67, true);
+  view.setUint32(4, 2, true);
+  view.setUint32(8, totalLength, true);
+  view.setUint32(12, paddedJsonLength, true);
+  view.setUint32(16, 0x4e4f534a, true);
+  const jsonBytes = new Uint8Array(buffer, 20, paddedJsonLength);
+  jsonBytes.fill(0x20);
+  jsonBytes.set(encodedJson);
+
+  const binHeaderOffset = 20 + paddedJsonLength;
+  view.setUint32(binHeaderOffset, bin.byteLength, true);
+  view.setUint32(binHeaderOffset + 4, 0x004e4942, true);
+  new Uint8Array(buffer, binHeaderOffset + 8, bin.byteLength).set(new Uint8Array(bin));
+  return buffer;
+}
 
 function makeMinimalGlb(): ArrayBuffer {
   const json = JSON.stringify({
@@ -154,6 +216,111 @@ describe('optional companion props template loader', () => {
       const failed = await loadCompanionPropsTemplate(failUrl);
       expect(failed).toBeNull();
       expect(getCachedCompanionPropsTemplate(failUrl)).toBeNull();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls[0]?.[0]).toContain(failUrl);
+      expect(loadAsyncSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      loadAsyncSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
+});
+
+describe('optional companion animation pack loader', () => {
+  it('deduplicates concurrent loads, exposes synchronous cache, and extracts animations', async () => {
+    const parsedGltf = await new GLTFLoader().parseAsync(makeAnimatedGlb('listen'), '');
+    const load = vi.fn(async () => parsedGltf);
+    const onError = vi.fn();
+    const loadPack = createCompanionAnimationPackLoader(load, onError);
+
+    expect(loadPack.getLoaded('/anim-prompts.glb')).toBeUndefined();
+
+    const first = loadPack('/anim-prompts.glb');
+    const second = loadPack('/anim-prompts.glb');
+    expect(second).toBe(first);
+
+    const clips = await first;
+    expect(clips).toHaveLength(1);
+    expect(clips[0]).toBeInstanceOf(AnimationClip);
+    expect(clips[0]?.name).toBe('listen');
+    expect(loadPack.getLoaded('/anim-prompts.glb')).toBe(clips);
+    expect(await loadPack('/anim-prompts.glb')).toBe(clips);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('defaults to empty array when gltf.animations is missing', async () => {
+    const load = vi.fn(async () => ({ animations: undefined }) as unknown as GLTF);
+    const loadPack = createCompanionAnimationPackLoader(load);
+
+    const clips = await loadPack('/anim-empty.glb');
+    expect(clips).toEqual([]);
+    expect(loadPack.getLoaded('/anim-empty.glb')).toEqual([]);
+  });
+
+  it('resolves [] without rejecting on fetch/parse error and calls onError once', async () => {
+    const boom = new Error('HTTP 503 Offline');
+    const load = vi.fn(() => Promise.reject(boom));
+    const onError = vi.fn();
+    const loadPack = createCompanionAnimationPackLoader(load, onError);
+
+    expect(loadPack.getLoaded('/anim-missing.glb')).toBeUndefined();
+
+    const [first, second] = await Promise.all([
+      loadPack('/anim-missing.glb'),
+      loadPack('/anim-missing.glb'),
+    ]);
+    expect(first).toEqual([]);
+    expect(second).toEqual([]);
+    expect(loadPack.getLoaded('/anim-missing.glb')).toEqual([]);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith('/anim-missing.glb', boom);
+
+    expect(await loadPack('/anim-missing.glb')).toEqual([]);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('catches synchronous loader throws and resolves []', async () => {
+    const syncError = new Error('Sync failure');
+    const load = vi.fn(() => {
+      throw syncError;
+    });
+    const onError = vi.fn();
+    const loadPack = createCompanionAnimationPackLoader(load, onError);
+
+    const result = await loadPack('/anim-sync-fail.glb');
+    expect(result).toEqual([]);
+    expect(loadPack.getLoaded('/anim-sync-fail.glb')).toEqual([]);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith('/anim-sync-fail.glb', syncError);
+  });
+
+  it('wires loadCompanionAnimationPack and getCachedCompanionAnimationPack cleanly on success and failure', async () => {
+    const okUrl = 'https://assets.example.test/anim-prompts-ok.glb';
+    const failUrl = 'https://assets.example.test/anim-prompts-fail.glb';
+    const parsedGltf = await new GLTFLoader().parseAsync(makeAnimatedGlb('talk_explain'), '');
+    const loadAsyncSpy = vi
+      .spyOn(GLTFLoader.prototype, 'loadAsync')
+      .mockImplementation(async (url: string) => {
+        if (url === okUrl) return parsedGltf;
+        throw new Error(`network failure for ${url}`);
+      });
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      expect(getCachedCompanionAnimationPack(okUrl)).toBeUndefined();
+      const loaded = await loadCompanionAnimationPack(okUrl);
+      expect(loaded).toHaveLength(1);
+      expect(loaded[0]?.name).toBe('talk_explain');
+      expect(getCachedCompanionAnimationPack(okUrl)).toBe(loaded);
+      expect(await loadCompanionAnimationPack(okUrl)).toBe(loaded);
+
+      expect(getCachedCompanionAnimationPack(failUrl)).toBeUndefined();
+      const failed = await loadCompanionAnimationPack(failUrl);
+      expect(failed).toEqual([]);
+      expect(getCachedCompanionAnimationPack(failUrl)).toEqual([]);
+      expect(await loadCompanionAnimationPack(failUrl)).toEqual([]);
       expect(warnSpy).toHaveBeenCalledTimes(1);
       expect(warnSpy.mock.calls[0]?.[0]).toContain(failUrl);
       expect(loadAsyncSpy).toHaveBeenCalledTimes(2);

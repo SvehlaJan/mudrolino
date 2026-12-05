@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import manifest from './companions/bear-v1.json';
-import { getCompanionConfig, resolveCompanionConfig } from './companionConfig';
+import {
+  COMPANION_ANIMATION_PACK_CLIPS,
+  COMPANION_ANIMATION_PACK_IDS,
+} from './companionAnimationPacks';
+import {
+  LOCAL_COMPANION_MODEL_URL,
+  getCompanionConfig,
+  localCompanionAnimationPackUrl,
+  resolveCompanionAnimationPacksForModelUrl,
+  resolveCompanionConfig,
+} from './companionConfig';
 
 const published = {
   schemaVersion: 1, id: 'bear-v1', accepted: true,
@@ -79,5 +89,121 @@ describe('companion publication configuration', () => {
     vi.stubEnv('VITE_AVATAR_LOCAL_COMPANION', 'true');
     vi.stubGlobal('window', {});
     expect(getCompanionConfig()?.modelUrl).toBe(expectedUrl);
+  });
+});
+
+const validAnimationPacks = {
+  prompts: {
+    url: 'https://assets.example.test/packs/prompts-111.glb',
+    sha256: 'b'.repeat(64),
+    bytes: 116_264,
+    clips: [...COMPANION_ANIMATION_PACK_CLIPS.prompts],
+  },
+  games: {
+    url: 'https://assets.example.test/packs/games-222.glb',
+    sha256: 'c'.repeat(64),
+    bytes: 128_406,
+    clips: [...COMPANION_ANIMATION_PACK_CLIPS.games],
+  },
+  rewards: {
+    url: 'https://assets.example.test/packs/rewards-333.glb',
+    sha256: 'd'.repeat(64),
+    bytes: 137_143,
+    clips: [...COMPANION_ANIMATION_PACK_CLIPS.rewards],
+  },
+};
+
+describe('companion animation packs configuration', () => {
+  it('omits animationPacks on legacy manifests without packs', () => {
+    const resolved = resolveCompanionConfig(published);
+    expect(resolved).not.toBeNull();
+    expect('animationPacks' in resolved!).toBe(false);
+    expect(resolved?.animationPacks).toBeUndefined();
+  });
+
+  it('accepts valid HTTPS animationPacks metadata', () => {
+    const resolved = resolveCompanionConfig({ ...published, animationPacks: validAnimationPacks });
+    expect(resolved).toEqual({
+      id: 'bear-v1',
+      modelUrl: published.modelUrl,
+      animationName: 'celebrate',
+      durationMs: 1400,
+      animationPacks: validAnimationPacks,
+    });
+  });
+
+  it('accepts partial valid animationPacks subsets', () => {
+    const partial = { prompts: validAnimationPacks.prompts };
+    const resolved = resolveCompanionConfig({ ...published, animationPacks: partial });
+    expect(resolved?.animationPacks).toEqual(partial);
+  });
+
+  it.each([
+    null,
+    [],
+    {},
+    { unknown: validAnimationPacks.prompts },
+    { prompts: null },
+    { prompts: [] },
+    { prompts: { ...validAnimationPacks.prompts, url: 'http://assets.example.test/anim-prompts.glb' } },
+    { prompts: { ...validAnimationPacks.prompts, url: '/__avatar_fixture/anim-prompts.glb' } },
+    { prompts: { ...validAnimationPacks.prompts, url: 'https://' } },
+    { prompts: { ...validAnimationPacks.prompts, url: 123 } },
+    { prompts: { ...validAnimationPacks.prompts, sha256: undefined } },
+    { prompts: { ...validAnimationPacks.prompts, sha256: 'b'.repeat(63) } },
+    { prompts: { ...validAnimationPacks.prompts, sha256: 'B'.repeat(64) } },
+    { prompts: { ...validAnimationPacks.prompts, sha256: 'g'.repeat(64) } },
+    { prompts: { ...validAnimationPacks.prompts, bytes: undefined } },
+    { prompts: { ...validAnimationPacks.prompts, bytes: 0 } },
+    { prompts: { ...validAnimationPacks.prompts, bytes: -5 } },
+    { prompts: { ...validAnimationPacks.prompts, bytes: 12.5 } },
+    { prompts: { ...validAnimationPacks.prompts, bytes: Infinity } },
+    { prompts: { ...validAnimationPacks.prompts, clips: [] } },
+    { prompts: { ...validAnimationPacks.prompts, clips: [''] } },
+    { prompts: { ...validAnimationPacks.prompts, clips: [42] } },
+    { prompts: { ...validAnimationPacks.prompts, clips: 'listen' } },
+    { prompts: validAnimationPacks.prompts, games: { ...validAnimationPacks.games, url: 'http://bad.test/g.glb' } },
+  ])('rejects malformed animationPacks: %j', animationPacks => {
+    expect(resolveCompanionConfig({ ...published, animationPacks })).toBeNull();
+  });
+
+  it('builds deterministic local fixture animation pack URLs', () => {
+    expect(COMPANION_ANIMATION_PACK_IDS.map(localCompanionAnimationPackUrl)).toEqual([
+      '/__avatar_fixture/anim-prompts.glb',
+      '/__avatar_fixture/anim-games.glb',
+      '/__avatar_fixture/anim-rewards.glb',
+    ]);
+  });
+
+  it('resolves local fixture packs for LOCAL_COMPANION_MODEL_URL without prop-drilling', () => {
+    const resolved = resolveCompanionAnimationPacksForModelUrl(LOCAL_COMPANION_MODEL_URL, null);
+    expect(resolved).toEqual({
+      prompts: {
+        url: '/__avatar_fixture/anim-prompts.glb',
+        clips: [...COMPANION_ANIMATION_PACK_CLIPS.prompts],
+      },
+      games: {
+        url: '/__avatar_fixture/anim-games.glb',
+        clips: [...COMPANION_ANIMATION_PACK_CLIPS.games],
+      },
+      rewards: {
+        url: '/__avatar_fixture/anim-rewards.glb',
+        clips: [...COMPANION_ANIMATION_PACK_CLIPS.rewards],
+      },
+    });
+  });
+
+  it('resolves animationPacks only when modelUrl matches a valid manifest', () => {
+    const withPacks = { ...published, animationPacks: validAnimationPacks };
+    expect(resolveCompanionAnimationPacksForModelUrl(published.modelUrl, withPacks)).toEqual(validAnimationPacks);
+    expect(resolveCompanionAnimationPacksForModelUrl(published.modelUrl, published)).toBeUndefined();
+    expect(resolveCompanionAnimationPacksForModelUrl('https://other.test/bear.glb', withPacks)).toBeUndefined();
+    expect(
+      resolveCompanionAnimationPacksForModelUrl(published.modelUrl, {
+        ...withPacks,
+        animationPacks: { prompts: { ...validAnimationPacks.prompts, sha256: 'bad' } },
+      }),
+    ).toBeUndefined();
+    expect(resolveCompanionAnimationPacksForModelUrl('https://unmatched.test/bear.glb')).toBeUndefined();
   });
 });
