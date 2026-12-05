@@ -26,15 +26,16 @@ export function transitionAvatarAction(
   elapsedSeconds: number,
   timeScale = 1,
   instant = false,
+  fadeDurationSeconds = 0.22,
 ): void {
   if (prevAction && prevAction !== nextAction) {
     if (instant) prevAction.stop();
-    else prevAction.fadeOut(0.22);
+    else prevAction.fadeOut(fadeDurationSeconds);
   }
   if (!nextAction) return;
   applyAvatarPlayback(nextAction, options, elapsedSeconds, timeScale);
   if (!instant && prevAction && prevAction !== nextAction) {
-    nextAction.fadeIn(0.22);
+    nextAction.fadeIn(fadeDurationSeconds);
   }
 }
 

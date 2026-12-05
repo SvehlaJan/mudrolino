@@ -19,7 +19,19 @@ import { AvatarBodyShapeConfig, AvatarInspectionControls, AvatarGarmentFit, Avat
 import { hasSkinnedMesh, rebindGarmentToBaseSkeleton } from './skinnedGarment';
 import { bindGarmentCorrectives } from './garmentCorrectives';
 import { syncCompanionAccessories } from './companionAccessories';
-import { getCachedCompanionPropsTemplate, loadCompanionPropsTemplate } from './companionModelLoader';
+import { resolveCompanionAnimationPacksForModelUrl, type CompanionConfig } from './companionConfig';
+import {
+  getCachedCompanionAnimationPack,
+  getCachedCompanionPropsTemplate,
+  loadCompanionAnimationPack,
+  loadCompanionPropsTemplate,
+} from './companionModelLoader';
+import {
+  decidePackArrivalTransition,
+  mergeSanitizedAnimationClips,
+  selectPackToFetch,
+  selectPrewarmPacks,
+} from './companionPackRegistry';
 import bearPropsGlbUrl from './companions/bear-props.glb?url';
 
 export interface AvatarModelProps {
@@ -27,6 +39,7 @@ export interface AvatarModelProps {
   preparedModel?: GLTF;
   animationUrl?: string;
   animationName?: string | null;
+  animationPacks?: CompanionConfig['animationPacks'];
   externalAssets?: AvatarExternalAsset[];
   bodyShape?: AvatarBodyShapeConfig;
   preserveHipsPosition?: boolean;
@@ -79,6 +92,32 @@ function sanitizeAnimationClips(
 
     return sanitizedClip;
   });
+}
+
+function collectCachedPackClips(
+  baseClips: readonly AnimationClip[],
+  configuredPacks: CompanionConfig['animationPacks'] | undefined,
+  hipsAnchor: Vector3,
+  preserveHipsPosition: boolean | undefined,
+): AnimationClip[] {
+  if (!configuredPacks) return [];
+  const extraClips: AnimationClip[] = [];
+  let allClips: readonly AnimationClip[] = baseClips;
+
+  for (const pack of Object.values(configuredPacks)) {
+    if (!pack?.url) continue;
+    const cached = getCachedCompanionAnimationPack(pack.url);
+    if (!cached || cached.length === 0) continue;
+    const { merged, addedClips } = mergeSanitizedAnimationClips(allClips, cached, (clips) =>
+      sanitizeAnimationClips(clips, hipsAnchor, preserveHipsPosition),
+    );
+    if (addedClips.length > 0) {
+      allClips = merged;
+      extraClips.push(...addedClips);
+    }
+  }
+
+  return extraClips;
 }
 
 function disableMeshFrustumCulling(scene: Object3D) {
@@ -343,11 +382,14 @@ function BearSuspendedAvatarModel(
 }
 
 function LoadedAvatarModel({
+  url,
+  animationUrl,
   gltf,
   animationSource,
   externalGltfs,
   propsTemplate = null,
   animationName,
+  animationPacks,
   externalAssets = NO_EXTERNAL_ASSETS,
   bodyShape,
   preserveHipsPosition,
@@ -407,11 +449,103 @@ function LoadedAvatarModel({
       rootPosition: position,
     };
   }, [bodyShape, externalAssets, externalGltfs, gltf.scene]);
-  const animationClips = useMemo(
+  const effectiveAnimationPacks = useMemo(
+    () =>
+      animationPacks ??
+      (!animationUrl || animationUrl === url
+        ? resolveCompanionAnimationPacksForModelUrl(url)
+        : undefined),
+    [animationPacks, animationUrl, url],
+  );
+  const baseAnimationClips = useMemo(
     () => sanitizeAnimationClips(animationSource.animations, hipsAnchor, preserveHipsPosition),
     [animationSource.animations, hipsAnchor, preserveHipsPosition],
   );
-  const { actions, names } = useAnimations(animationClips, groupRef);
+  const { actions: baseActions, names: baseNames, mixer } = useAnimations(baseAnimationClips, groupRef);
+  const [extraClipsState, setExtraClipsState] = useState<{
+    base: AnimationClip[];
+    packs: CompanionConfig['animationPacks'] | undefined;
+    hipsAnchor: Vector3;
+    preserveHipsPosition: boolean | undefined;
+    clips: AnimationClip[];
+  }>(() => ({
+    base: baseAnimationClips,
+    packs: effectiveAnimationPacks,
+    hipsAnchor,
+    preserveHipsPosition,
+    clips: collectCachedPackClips(
+      baseAnimationClips,
+      effectiveAnimationPacks,
+      hipsAnchor,
+      preserveHipsPosition,
+    ),
+  }));
+  const activeExtraClips = useMemo(
+    () =>
+      extraClipsState.base === baseAnimationClips &&
+      extraClipsState.packs === effectiveAnimationPacks &&
+      extraClipsState.hipsAnchor === hipsAnchor &&
+      extraClipsState.preserveHipsPosition === preserveHipsPosition
+        ? extraClipsState.clips
+        : collectCachedPackClips(
+            baseAnimationClips,
+            effectiveAnimationPacks,
+            hipsAnchor,
+            preserveHipsPosition,
+          ),
+    [baseAnimationClips, effectiveAnimationPacks, extraClipsState, hipsAnchor, preserveHipsPosition],
+  );
+  const animationClips = useMemo(
+    () => (activeExtraClips.length === 0 ? baseAnimationClips : [...baseAnimationClips, ...activeExtraClips]),
+    [activeExtraClips, baseAnimationClips],
+  );
+  const names = useMemo(() => animationClips.map((clip) => clip.name), [animationClips]);
+  const extraClipsByName = useMemo(
+    () => new Map(activeExtraClips.map((clip) => [clip.name, clip])),
+    [activeExtraClips],
+  );
+  const extraActionsRef = useRef<Record<string, AnimationAction>>({});
+  const attemptedPackUrlsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    attemptedPackUrlsRef.current.clear();
+  }, [baseAnimationClips, effectiveAnimationPacks]);
+
+  useEffect(() => {
+    const currentRoot = groupRef.current;
+    const actionsMap = extraActionsRef.current;
+    return () => {
+      for (const [name, action] of Object.entries(actionsMap)) {
+        action.stop();
+        const clip = action.getClip();
+        if (currentRoot) {
+          mixer.uncacheAction(clip, currentRoot);
+        }
+        mixer.uncacheClip(clip);
+        delete actionsMap[name];
+      }
+    };
+  }, [baseAnimationClips, mixer]);
+
+  const resolveAction = useCallback(
+    (clipName: string): AnimationAction | null => {
+      const baseAction = baseActions[clipName];
+      if (baseAction) return baseAction;
+      const extraClip = extraClipsByName.get(clipName);
+      if (!extraClip) return null;
+      const existing = extraActionsRef.current[clipName];
+      if (existing && existing.getClip() === extraClip) {
+        return existing;
+      }
+      const root = groupRef.current;
+      if (!root) return null;
+      const action = mixer.clipAction(extraClip, root);
+      extraActionsRef.current[clipName] = action;
+      return action;
+    },
+    [baseActions, extraClipsByName, mixer],
+  );
+
   const garmentCorrectives = useMemo(() => bindGarmentCorrectives([scene, ...garmentScenes]), [scene, garmentScenes]);
   const setFrameloop = useThree((s) => s.setFrameloop);
   const invalidate = useThree((s) => s.invalidate);
@@ -441,6 +575,7 @@ function LoadedAvatarModel({
   const propsTemplateRef = useRef<Object3D | null>(propsTemplate);
   const animationNameRef = useRef(animationName);
   const playbackModeRef = useRef(playback?.mode);
+  const inspectionRef = useRef(inspection);
   const accessoryOptions = useMemo(
     () => ({ alwaysShowBrows: names.includes('idle_breathe') || names.includes('walk') }),
     [names],
@@ -449,6 +584,7 @@ function LoadedAvatarModel({
     propsTemplateRef.current = propsTemplate;
     animationNameRef.current = animationName;
     playbackModeRef.current = playback?.mode;
+    inspectionRef.current = inspection;
     onPlaybackCompleteRef.current = onPlaybackComplete;
     onModelReadyRef.current = onModelReady;
     onSceneReadyRef.current = onSceneReady;
@@ -602,8 +738,8 @@ function LoadedAvatarModel({
         const idleTarget = playbackIdleAfterOnce
           ? resolveCompanionClipName(playbackIdleAfterOnce, names)
           : undefined;
-        if (finishedOnce && idleTarget && actions[idleTarget]) {
-          const idleAction = actions[idleTarget]!;
+        const idleAction = idleTarget ? resolveAction(idleTarget) : null;
+        if (finishedOnce && idleAction) {
           idleHandoffActiveRef.current = true;
           handoffToIdleAction(action, idleAction);
           inspectionAction.current = idleAction;
@@ -672,16 +808,265 @@ function LoadedAvatarModel({
     }
   });
 
+  const mergePackClips = useCallback(
+    (rawPackClips: AnimationClip[]) => {
+      if (rawPackClips.length === 0) return;
+      setExtraClipsState((prev) => {
+        const prevMatches =
+          prev.base === baseAnimationClips &&
+          prev.packs === effectiveAnimationPacks &&
+          prev.hipsAnchor === hipsAnchor &&
+          prev.preserveHipsPosition === preserveHipsPosition;
+        const currentExtra = prevMatches
+          ? prev.clips
+          : collectCachedPackClips(
+              baseAnimationClips,
+              effectiveAnimationPacks,
+              hipsAnchor,
+              preserveHipsPosition,
+            );
+        const currentAll =
+          currentExtra.length === 0 ? baseAnimationClips : [...baseAnimationClips, ...currentExtra];
+        const { addedClips } = mergeSanitizedAnimationClips(currentAll, rawPackClips, (clips) =>
+          sanitizeAnimationClips(clips, hipsAnchor, preserveHipsPosition),
+        );
+        if (addedClips.length === 0) {
+          return prevMatches
+            ? prev
+            : {
+                base: baseAnimationClips,
+                packs: effectiveAnimationPacks,
+                hipsAnchor,
+                preserveHipsPosition,
+                clips: currentExtra,
+              };
+        }
+        return {
+          base: baseAnimationClips,
+          packs: effectiveAnimationPacks,
+          hipsAnchor,
+          preserveHipsPosition,
+          clips: [...currentExtra, ...addedClips],
+        };
+      });
+    },
+    [baseAnimationClips, effectiveAnimationPacks, hipsAnchor, preserveHipsPosition],
+  );
+
+  const ensurePackMerged = useCallback(
+    (packUrl: string, isCancelled: () => boolean) => {
+      if (attemptedPackUrlsRef.current.has(packUrl)) return;
+      const cached = getCachedCompanionAnimationPack(packUrl);
+      if (cached !== undefined && cached.length === 0) {
+        attemptedPackUrlsRef.current.add(packUrl);
+        return;
+      }
+      void loadCompanionAnimationPack(packUrl).then((rawClips) => {
+        if (isCancelled()) return;
+        attemptedPackUrlsRef.current.add(packUrl);
+        if (rawClips.length > 0) {
+          mergePackClips(rawClips);
+        }
+      });
+    },
+    [mergePackClips],
+  );
+
+  const requestedPack = useMemo(
+    () => selectPackToFetch(animationName, names, effectiveAnimationPacks),
+    [animationName, effectiveAnimationPacks, names],
+  );
+
+  useEffect(() => {
+    if (!requestedPack) return;
+    let cancelled = false;
+    ensurePackMerged(requestedPack.url, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [ensurePackMerged, requestedPack]);
+
+  const prewarmPacks = useMemo(
+    () => selectPrewarmPacks(baseNames, effectiveAnimationPacks),
+    [baseNames, effectiveAnimationPacks],
+  );
+
+  useEffect(() => {
+    if (prewarmPacks.length === 0) return;
+    let cancelled = false;
+    const startPrewarm = () => {
+      if (cancelled) return;
+      for (const { url: packUrl } of prewarmPacks) {
+        ensurePackMerged(packUrl, () => cancelled);
+      }
+    };
+    const timer =
+      typeof window !== 'undefined' ? window.setTimeout(startPrewarm, 0) : null;
+    if (timer === null) {
+      startPrewarm();
+    }
+    return () => {
+      cancelled = true;
+      if (timer !== null && typeof window !== 'undefined') {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [ensurePackMerged, prewarmPacks]);
+
   useEffect(() => {
     onAnimationsChange?.(names);
   }, [names, onAnimationsChange]);
 
+  const lastPlaybackRequestRef = useRef<{
+    baseAnimationClips: AnimationClip[];
+    animationName: string | null | undefined;
+    isInspection: boolean;
+    inspectionTimeScale: number;
+    playbackIdleAfterOnce: string | undefined;
+    playbackMode: AvatarPlaybackOptions['mode'] | undefined;
+    playbackEventKey: string | undefined;
+    playbackStartedAtMs: number | undefined;
+    playbackTimeScale: number | undefined;
+    scene: Object3D;
+    garmentCorrectives: ReturnType<typeof bindGarmentCorrectives>;
+  } | null>(null);
+
+  const syncPoseAccessoriesAndCorrectives = useCallback(
+    (action: AnimationAction | null) => {
+      if (action) {
+        const dur = Math.max(1e-6, action.getClip().duration);
+        const finishedOnce =
+          !idleHandoffActiveRef.current &&
+          playbackMode === 'once' &&
+          (action.paused || action.time >= dur - 1e-6);
+        const norm = ((action.time % dur) + dur) % dur / dur;
+        syncCompanionAccessories(
+          scene,
+          finishedOnce && !accessoryOptions.alwaysShowBrows ? null : action.getClip().name,
+          norm,
+          finishedOnce ? 0 : action.getMixer().time,
+          { ...accessoryOptions, propsTemplate: propsTemplateRef.current },
+        );
+      } else {
+        syncCompanionAccessories(scene, animationName, 0.5, 0, {
+          ...accessoryOptions,
+          propsTemplate: propsTemplateRef.current,
+        });
+      }
+      try {
+        garmentCorrectives.update();
+      } catch (error) {
+        if (!onErrorRef.current) throw error;
+        onErrorRef.current(error);
+      }
+      groupRef.current?.updateMatrixWorld(true);
+    },
+    [accessoryOptions, animationName, garmentCorrectives, playbackMode, scene],
+  );
+
   useLayoutEffect(() => {
+    const prevReq = lastPlaybackRequestRef.current;
+    const isSamePlaybackRequest =
+      prevReq !== null &&
+      prevReq.baseAnimationClips === baseAnimationClips &&
+      prevReq.animationName === animationName &&
+      prevReq.isInspection === isInspection &&
+      prevReq.inspectionTimeScale === inspectionTimeScale &&
+      prevReq.playbackIdleAfterOnce === playbackIdleAfterOnce &&
+      prevReq.playbackMode === playbackMode &&
+      prevReq.playbackEventKey === playbackEventKey &&
+      prevReq.playbackStartedAtMs === playbackStartedAtMs &&
+      prevReq.playbackTimeScale === playbackTimeScale &&
+      prevReq.scene === scene &&
+      prevReq.garmentCorrectives === garmentCorrectives;
+
+    lastPlaybackRequestRef.current = {
+      baseAnimationClips,
+      animationName,
+      isInspection,
+      inspectionTimeScale,
+      playbackIdleAfterOnce,
+      playbackMode,
+      playbackEventKey,
+      playbackStartedAtMs,
+      playbackTimeScale,
+      scene,
+      garmentCorrectives,
+    };
+
+    if (isSamePlaybackRequest) {
+      const prevAction = activeActionRef.current;
+      const prevDur = prevAction ? Math.max(1e-6, prevAction.getClip().duration) : 0;
+      const activeActionFinishedOnce =
+        prevAction !== null &&
+        (prevAction.paused || prevAction.time >= prevDur - 1e-6);
+
+      const decision = decidePackArrivalTransition({
+        requestedClip: animationName,
+        availableNames: names,
+        activeClipName: prevAction?.getClip().name ?? null,
+        isInspection,
+        playbackMode,
+        idleHandoffActive: idleHandoffActiveRef.current,
+        completionNotified: completionNotifiedRef.current,
+        activeActionFinishedOnce,
+      });
+
+      if (decision.kind !== 'crossfade' || !decision.targetClipName) {
+        return;
+      }
+
+      const nextAction = resolveAction(decision.targetClipName);
+      if (!nextAction) return;
+
+      settledFramesRef.current = 0;
+      inspectionAction.current = nextAction;
+      activeActionRef.current = nextAction;
+
+      const instant = isInspection || playbackMode === 'still';
+      const targetOptions: AvatarPlaybackOptions = playbackMode
+        ? { mode: playbackMode }
+        : { mode: 'loop' };
+      const timeScale = isInspection ? inspectionTimeScale : (playbackTimeScale ?? 1);
+      transitionAvatarAction(
+        prevAction,
+        nextAction,
+        targetOptions,
+        0,
+        timeScale,
+        instant,
+        0.18,
+      );
+
+      const currentInspection = inspectionRef.current;
+      if (currentInspection?.paused && currentInspection.progress !== undefined) {
+        nextAction.time =
+          Math.max(0, Math.min(1, currentInspection.progress)) *
+          Math.max(0, nextAction.getClip().duration - 1e-6);
+        nextAction.paused = true;
+        nextAction.getMixer().update(0);
+      }
+
+      syncPoseAccessoriesAndCorrectives(nextAction);
+
+      if (!documentHiddenRef.current) {
+        if (!isInspection && playbackMode !== 'still') {
+          setFrameloop('always');
+          invalidate();
+        } else if (getThreeState().frameloop === 'never') {
+          advance(performance.now());
+        } else {
+          invalidate();
+        }
+      }
+      return;
+    }
+
     settledFramesRef.current = 0;
     completionNotifiedRef.current = false;
 
     const activeName = resolveCompanionClipName(animationName, names);
-    const action = activeName ? (actions[activeName] ?? null) : null;
+    const action = activeName ? resolveAction(activeName) : null;
     const prevAction = activeActionRef.current;
     const continuingHandoff =
       !isInspection &&
@@ -736,39 +1121,14 @@ function LoadedAvatarModel({
       );
     }
 
-    if (action) {
-      const dur = Math.max(1e-6, action.getClip().duration);
-      const finishedOnce =
-        !idleHandoffActiveRef.current &&
-        playbackMode === 'once' &&
-        (action.paused || action.time >= dur - 1e-6);
-      const norm = ((action.time % dur) + dur) % dur / dur;
-      syncCompanionAccessories(
-        scene,
-        finishedOnce && !accessoryOptions.alwaysShowBrows ? null : action.getClip().name,
-        norm,
-        finishedOnce ? 0 : action.getMixer().time,
-        { ...accessoryOptions, propsTemplate: propsTemplateRef.current },
-      );
-    } else {
-      syncCompanionAccessories(scene, animationName, 0.5, 0, {
-        ...accessoryOptions,
-        propsTemplate: propsTemplateRef.current,
-      });
-    }
-    try {
-      garmentCorrectives.update();
-    } catch (error) {
-      if (!onErrorRef.current) throw error;
-      onErrorRef.current(error);
-    }
-    groupRef.current?.updateMatrixWorld(true);
+    syncPoseAccessoriesAndCorrectives(action);
   }, [
-    accessoryOptions,
-    actions,
+    advance,
     animationName,
+    baseAnimationClips,
     clearIdleTimer,
     garmentCorrectives,
+    getThreeState,
     names,
     isInspection,
     inspectionTimeScale,
@@ -777,9 +1137,11 @@ function LoadedAvatarModel({
     playbackEventKey,
     playbackStartedAtMs,
     playbackTimeScale,
+    resolveAction,
     scene,
     invalidate,
     setFrameloop,
+    syncPoseAccessoriesAndCorrectives,
   ]);
 
   useLayoutEffect(() => {
