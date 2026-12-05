@@ -18,6 +18,7 @@ from bear_companion_common import (
     rotate_world,
     write_json,
 )
+from bear_ik_rig import pose_hand_target
 from build_bear_base import (
     build_bear_base_scene,
     reset_pose,
@@ -249,8 +250,7 @@ def pose_clap(arm, mesh, phase, design):
     reset_pose(arm)
     env = plateau_envelope(phase, ramp=0.17)
     limb_p = phase_lag(phase, 0.05)
-    lift = plateau_envelope(limb_p, ramp=0.17)
-    rest = 1.0 - lift
+    lift = plateau_envelope(limb_p, ramp=0.22)
 
     if 0.14 <= limb_p <= 0.86:
         clap_u = (limb_p - 0.14) / 0.72
@@ -260,9 +260,6 @@ def pose_clap(arm, mesh, phase, design):
 
     core_bounce = (math.sin(3 * math.pi * phase) ** 2) * env
     sway = math.sin(2 * math.pi * phase) * env
-    relaxed_arm = design.get('relaxedArmDegrees', 17)
-    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
-    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
 
     apply_natural_stance(arm, design, weight=1.0)
     add_grounded_bounce(arm, 0.85 * core_bounce, 0.7 * sway)
@@ -272,23 +269,23 @@ def pose_clap(arm, mesh, phase, design):
     rotate_world(arm, 'Head', (1, 0, 0), -3.5 * clap_pulse + 3.0 * lift)
     rotate_world(arm, 'Head', (0, 1, 0), 3.5 * math.sin(4 * math.pi * phase) * lift)
 
+    hand_x = 0.25 - 0.13 * clap_pulse
+    hand_y = -0.44 - 0.02 * clap_pulse
+    hand_z = 1.21
+
     for side, sign in [('Left', 1), ('Right', -1)]:
-        rotate_world(arm, f'{side}Shoulder', (0, 1, 0), -sign * (1.6 * rest - 2.0 * lift))
-        rotate_world(arm, f'{side}Shoulder', (0, 0, 1), -sign * (22.0 * lift + 5.0 * clap_pulse))
-
-        rotate_world(arm, f'{side}Arm', (0, 1, 0), sign * (relaxed_arm * rest + (relaxed_arm - 15.0) * lift))
-        rotate_world(arm, f'{side}Arm', (0, 0, 1), -sign * (4.0 * rest + 51.0 * lift + 12.0 * clap_pulse))
-        rotate_world(arm, f'{side}Arm', (1, 0, 0), -4.0 * rest - 16.0 * lift)
-
-        rotate_world(arm, f'{side}ForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 22.0) * lift)
-        rotate_world(arm, f'{side}ForeArm', (0, 0, 1), -sign * (4.0 * rest + 11.0 * lift + 49.0 * clap_pulse))
-        rotate_world(arm, f'{side}ForeArm', (0, 1, 0), sign * (relaxed_forearm_drop * rest + 4.0 * lift))
-        # Supinate forearm + wrist together so palms face directly palm-to-palm with thumbs up, clear of chin & chest
-        rotate_local(arm, f'{side}ForeArm', (0, 1, 0), -sign * 42.0 * lift)
-
-        rotate_local(arm, f'{side}Hand', (0, 1, 0), -sign * 52.0 * lift)
-        rotate_world(arm, f'{side}Hand', (1, 0, 0), -8.0 * lift)
-        rotate_world(arm, f'{side}Hand', (0, 0, 1), sign * (26.0 * lift + 36.0 * clap_pulse))
+        apply_relaxed_arm(arm, side, sign, design, weight=1.0)
+        pose_hand_target(
+            arm,
+            side,
+            target_world=(sign * hand_x, hand_y, hand_z),
+            elbow_pole_hint=(sign * 1.0, 0.05, 0.25),
+            palm_normal_world=(-sign * 1.0, 0.0, 0.0),
+            finger_dir_world=(0.0, -0.88, 0.47),
+            weight=lift,
+            shoulder_follow=0.30,
+            twist_ratio=0.45,
+        )
 
     return apply_floor_and_hop(arm, mesh, 0.0)
 
@@ -638,14 +635,10 @@ def pose_listen(arm, mesh, phase, design):
     env = plateau_envelope(phase, ramp=0.25)
     limb_p = phase_lag(phase, 0.03)
     limb_env = plateau_envelope(limb_p, ramp=0.28)
-    rest_r = 1.0 - limb_env
 
     nod = window_bell(limb_p, 0.16, 0.84, ramp=0.20) * (math.sin(3 * math.pi * ((limb_p - 0.16) / 0.68)) ** 2) if 0.16 <= limb_p <= 0.84 else 0.0
-    relaxed_arm = design.get('relaxedArmDegrees', 17)
-    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
-    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
 
-    # Attentive torso lean + forward-tucked elbow cupping behind ear; left arm hangs relaxed at side
+    # Attentive torso lean + cupped right palm perpendicular behind ear; left arm hangs relaxed at side
     apply_natural_stance(arm, design, weight=1.0)
     add_grounded_bounce(arm, 0.45 * nod, -0.8 * env)
 
@@ -670,23 +663,18 @@ def pose_listen(arm, mesh, phase, design):
         forearm_drop_offset=-2.5 * env,
     )
 
-    rotate_world(arm, 'RightShoulder', (0, 1, 0), 1.6 * rest_r + 10.0 * limb_env)
-    rotate_world(arm, 'RightShoulder', (0, 0, 1), 8.0 * limb_env)
-
-    # Lift RightArm out sideways (~40 deg) and slightly forward (~14 deg) with clean anatomical elbow V-bend
-    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest_r + (-relaxed_arm + 40.0) * limb_env - 2.0 * nod)
-    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest_r + 14.0 * limb_env + 2.0 * nod)
-    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest_r - 10.0 * limb_env)
-
-    rotate_local(arm, 'RightForeArm', (0, 0, 1), -82.0 * limb_env + 4.0 * nod)
-    rotate_local(arm, 'RightForeArm', (0, 1, 0), 26.0 * limb_env)
-    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest_r - 16.0 * limb_env)
-    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest_r + 12.0 * limb_env)
-    rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest_r)
-
-    # Rotate cupped palm perpendicular to the right ear (facing forward toward sound, thumb tucked behind ear)
-    rotate_world(arm, 'RightHand', (1, 0, 0), 8.0 * limb_env)
-    rotate_local(arm, 'RightHand', (0, 1, 0), 28.0 * limb_env)
+    apply_relaxed_arm(arm, 'Right', -1, design, weight=1.0)
+    pose_hand_target(
+        arm,
+        'Right',
+        target_world=(-0.50, -0.15 - 0.015 * nod, 1.69 - 0.015 * nod),
+        elbow_pole_hint=(-0.85, 0.25, -0.45),
+        palm_normal_world=(0.45, -0.88, 0.12),
+        finger_dir_world=(-0.02, 0.08, 0.996),
+        weight=limb_env,
+        shoulder_follow=0.25,
+        twist_ratio=0.45,
+    )
     return apply_floor_and_hop(arm, mesh, 0.0)
 
 
@@ -1668,13 +1656,8 @@ def pose_high_five(arm, mesh, phase, design):
     env = plateau_envelope(phase, ramp=0.28)
     limb_p = phase_lag(phase, 0.04)
     raise_env = plateau_envelope(limb_p, ramp=0.30)
-    rest = 1.0 - raise_env
     slap = window_bell(limb_p, 0.30, 0.84, ramp=0.50)
     recoil = window_bell(limb_p, 0.66, 0.94, ramp=0.45)
-
-    relaxed_arm = design.get('relaxedArmDegrees', 17)
-    relaxed_forearm = design.get('relaxedForearmDegrees', 12)
-    relaxed_forearm_drop = design.get('relaxedForearmDropDegrees', 16)
 
     apply_natural_stance(arm, design, weight=1.0)
     add_grounded_bounce(arm, 0.70 * env + 0.80 * slap, -0.55 * env + 0.45 * slap)
@@ -1692,19 +1675,22 @@ def pose_high_five(arm, mesh, phase, design):
         inward_offset=2.0 * env,
         forearm_flex_offset=-8.0 * env,
     )
-    rotate_world(arm, 'RightShoulder', (0, 1, 0), 1.6 * rest + 8.0 * raise_env)
-    rotate_world(arm, 'RightShoulder', (0, 0, 1), 16.0 * raise_env + 6.0 * slap)
-
-    rotate_world(arm, 'RightArm', (0, 1, 0), -relaxed_arm * rest + (-relaxed_arm + 42.0) * raise_env + 4.0 * slap)
-    rotate_world(arm, 'RightArm', (0, 0, 1), 4.0 * rest + 46.0 * raise_env + 10.0 * slap)
-    rotate_world(arm, 'RightArm', (1, 0, 0), -4.0 * rest - 24.0 * raise_env + 12.0 * slap)
-
-    rotate_world(arm, 'RightForeArm', (1, 0, 0), -relaxed_forearm * rest + (-relaxed_forearm - 54.0) * raise_env + 26.0 * slap - 6.0 * recoil)
-    rotate_world(arm, 'RightForeArm', (0, 1, 0), -relaxed_forearm_drop * rest + 8.0 * raise_env)
-    rotate_world(arm, 'RightForeArm', (0, 0, 1), 4.0 * rest + 6.0 * raise_env)
-
-    rotate_world(arm, 'RightHand', (1, 0, 0), -12.0 * raise_env - 26.0 * slap)
-    rotate_local(arm, 'RightHand', (0, 1, 0), -24.0 * raise_env + 16.0 * slap)
+    apply_relaxed_arm(arm, 'Right', -1, design, weight=1.0)
+    pose_hand_target(
+        arm,
+        'Right',
+        target_world=(
+            -0.56 + 0.04 * slap,
+            -0.24 - 0.18 * slap + 0.05 * recoil,
+            1.54 + 0.04 * slap - 0.02 * recoil,
+        ),
+        elbow_pole_hint=(-0.85, 0.30, -0.60),
+        palm_normal_world=(0.0, -1.0, 0.0),
+        finger_dir_world=(0.0, -0.08 * slap, 1.0),
+        weight=raise_env,
+        shoulder_follow=0.25,
+        twist_ratio=0.45,
+    )
 
     return apply_floor_and_hop(arm, mesh, 0.0)
 
