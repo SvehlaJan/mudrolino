@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "bear-v1",
   "accepted": true,
-  "modelUrl": "https://en1sa7u9gqowved5.public.blob.vercel-storage.com/avatars/bear-v1/c242d6c98fc537291287df0b1199eb6764b6ad6b0f0949ff3eadc5234b2cc1b7.glb",
-  "sha256": "c242d6c98fc537291287df0b1199eb6764b6ad6b0f0949ff3eadc5234b2cc1b7",
-  "bytes": 1328332,
+  "modelUrl": "https://en1sa7u9gqowved5.public.blob.vercel-storage.com/avatars/bear-v1/8115798a7a4d2f8489e0737a9854dc76df8b86708a3d31d10ef6f35b115bc5e1.glb",
+  "sha256": "8115798a7a4d2f8489e0737a9854dc76df8b86708a3d31d10ef6f35b115bc5e1",
+  "bytes": 1461124,
   "animationName": "celebrate",
   "durationMs": 1400
 }

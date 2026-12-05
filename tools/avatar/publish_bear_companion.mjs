@@ -106,7 +106,7 @@ function validateGeneratedReports(summary, reports, model, contract) {
     && Array.isArray(still.maximum_css_slot) && still.maximum_css_slot.length === 2
     && still.maximum_css_slot[0] === 176 && still.maximum_css_slot[1] === 200
     && Number.isFinite(still.minimum_pixel_ratio) && still.minimum_pixel_ratio >= 2
-    && still.camera?.distance === 5.6
+    && still.camera?.distance === 5.85
     && still.reviews?.still?.path === candidate.still.sourcePath && still.reviews.still.sha256 === candidate.still.sha256,
   'Still render proof does not bind the current source and fallback image');
 }

@@ -288,7 +288,7 @@ async function generatedFixture() {
       frames: Array.from({ length: 169 }, (_, i) => ({ frame: i / 4, seconds: i / 120 })) },
     browser: { ...f.reports.browser, glb: modelPath },
     still: { status: 'rendered', source: sourcePath, source_sha256: sourceSha, frame: 0, width: 352, height: 400,
-      maximum_css_slot: [176, 200], minimum_pixel_ratio: 2, camera: { distance: 5.6 },
+      maximum_css_slot: [176, 200], minimum_pixel_ratio: 2, camera: { distance: 5.85 },
       reviews: { still: { path: stillPath, sha256: hash('still') } } },
   };
   const filenames = { native: 'native-runtime-parity', clearance: 'arm-clearance-audit', optimization: 'optimization-report',

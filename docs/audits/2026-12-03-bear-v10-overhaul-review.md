@@ -3,7 +3,7 @@
 **Branch:** `feat/bear-v10-companion-overhaul`  
 **Candidate Model (`celebration-v10`):** `assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v10/web-v1/model.glb` (`1,461,124` raw / `899,129` gzip bytes, `13,079` triangles, sparse `jaw_open` + `fist_left` + `fist_right` morph targets, SHA-256 `8115798a7a4d2f8489e0737a9854dc76df8b86708a3d31d10ef6f35b115bc5e1`)  
 **Published Baseline (`celebration-v9`):** `assets/avatar/catalog-a/companions/bear-v2/revisions/celebration-v9/web-v1/model.glb` (`1,328,332` raw / `893,228` gzip bytes, `24` clips, SHA-256 `c242d6c98fc537291287df0b1199eb6764b6ad6b0f0949ff3eadc5234b2cc1b7`)  
-**Production Publication Status:** **Local preview ready (`artReview.status: "pending"`).** Production [`src/avatar/companions/bear-v1.json`](file:///home/skclaw/PROJECTS/mudrolino/src/avatar/companions/bear-v1.json) and [`src/avatar/companions/bear-still.png`](file:///home/skclaw/PROJECTS/mudrolino/src/avatar/companions/bear-still.png) remain intentionally untouched on `celebration-v9` pending morning visual sign-off from Mr. Tinkleberry. **0 Meshy credits spent.**
+**Production Publication Status:** **Approved & Published (`artReview.status: "approved"`, `2026-12-05`).** [`src/avatar/companions/bear-v1.json`](file:///home/skclaw/PROJECTS/mudrolino/src/avatar/companions/bear-v1.json) serves `https://en1sa7u9gqowved5.public.blob.vercel-storage.com/avatars/bear-v1/8115798a7a4d2f8489e0737a9854dc76df8b86708a3d31d10ef6f35b115bc5e1.glb` (`1,461,124` bytes) and [`src/avatar/companions/bear-still.png`](file:///home/skclaw/PROJECTS/mudrolino/src/avatar/companions/bear-still.png) matches `celebration-v10/still-v1/bear-still.png` (`cameraDistance: 5.85`). **0 Meshy credits spent.**
 
 ---
 
