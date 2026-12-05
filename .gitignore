@@ -29,6 +29,7 @@ artifacts/verification/
 # `npm run assets:pull` restores them from assets/avatar/asset-manifest.json.
 *.blend
 *.glb
+!src/avatar/companions/bear-props.glb
 *.gltf
 *.fbx
 *.obj
