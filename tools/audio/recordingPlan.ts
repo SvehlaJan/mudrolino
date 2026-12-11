@@ -1,4 +1,4 @@
-import type { LocaleContent } from '../../src/shared/types';
+import type { AudioPhraseKey, LocaleContent } from '../../src/shared/types';
 
 /** One clip still to record, with the text the speaker reads aloud. */
 export interface PendingClip {
@@ -20,7 +20,15 @@ export interface RecordingTake {
 }
 
 // Short, similar items first; long syllable lists last, when the speaker is warmed up.
-const CATEGORY_ORDER = ['letters', 'numbers', 'phrases', 'praise', 'words', 'syllables'];
+export const RECORDING_CATEGORIES = ['letters', 'numbers', 'phrases', 'praise', 'words', 'syllables'] as const;
+export type RecordingCategory = (typeof RECORDING_CATEGORIES)[number];
+
+const PHRASE_HINTS: Partial<Record<AudioPhraseKey, string>> = {
+  find: 'otvorená intonácia — pokračuje položkou',
+  itIs: 'otvorená intonácia — pokračuje odpoveďou',
+  detectivePrompt: 'otvorená intonácia — pokračuje indíciou',
+  ruleSwitchAlert: 'pokračuje novým pravidlom',
+};
 
 const CATEGORY_TITLES: Record<string, string> = {
   letters: 'Písmená / Písmena',
@@ -63,8 +71,49 @@ export function hintFor(content: LocaleContent, category: string, key: string): 
       const word = content.wordItems.find(item => item.audioKey === key);
       return word ? `${word.syllables} ${word.emoji}` : null;
     }
+    case 'phrases': {
+      const match = Object.entries(content.audioPhrases).find(([, phrase]) => phrase.audioKey === key);
+      return match ? (PHRASE_HINTS[match[0] as AudioPhraseKey] ?? null) : null;
+    }
     default: return null;
   }
+}
+
+/** Canonical expected MP3 paths for one locale in recording category order. */
+export function expectedPathsForLocale(locale: string, content: LocaleContent): string[] {
+  return [
+    ...content.letterItems.map(item => `${locale}/letters/${item.audioKey}.mp3`),
+    ...content.numberItems.map(item => `${locale}/numbers/${item.audioKey}.mp3`),
+    ...Object.values(content.audioPhrases).map(item => `${locale}/phrases/${item.audioKey}.mp3`),
+    ...content.praiseEntries.map(item => `${locale}/praise/${item.audioKey}.mp3`),
+    ...content.wordItems.map(item => `${locale}/words/${item.audioKey}.mp3`),
+    ...content.syllableItems.map(item => `${locale}/syllables/${item.audioKey}.mp3`),
+  ];
+}
+
+/** Collects clips to record: all pending clips plus full categories requested via --rerecord. */
+export function collectSessionPaths(
+  locales: readonly string[],
+  pendingPaths: readonly string[],
+  contentFor: (locale: string) => LocaleContent,
+  rerecordCategories: ReadonlySet<RecordingCategory> = new Set(),
+): { paths: string[]; unknown: string[] } {
+  const pendingSet = new Set(pendingPaths);
+  const knownExpected = new Set<string>();
+  const paths: string[] = [];
+
+  for (const locale of locales) {
+    for (const path of expectedPathsForLocale(locale, contentFor(locale))) {
+      knownExpected.add(path);
+      const category = path.split('/')[1] as RecordingCategory;
+      if (pendingSet.has(path) || rerecordCategories.has(category)) {
+        paths.push(path);
+      }
+    }
+  }
+
+  const unknown = pendingPaths.filter(path => !knownExpected.has(path));
+  return { paths, unknown };
 }
 
 /** Resolves pending paths to readable clips; paths the content no longer plays are returned separately. */
@@ -102,8 +151,9 @@ export function describePending(
  */
 export function planTakes(locale: string, clips: PendingClip[], maxPerTake = 25): RecordingTake[] {
   const takes: RecordingTake[] = [];
+  const categoryOrder = RECORDING_CATEGORIES as readonly string[];
   const categories = [...new Set(clips.filter(clip => clip.locale === locale).map(clip => clip.category))]
-    .sort((a, b) => (CATEGORY_ORDER.indexOf(a) + 1 || 99) - (CATEGORY_ORDER.indexOf(b) + 1 || 99));
+    .sort((a, b) => (categoryOrder.indexOf(a) + 1 || 99) - (categoryOrder.indexOf(b) + 1 || 99));
   for (const category of categories) {
     const inCategory = clips.filter(clip => clip.locale === locale && clip.category === category);
     const parts = Math.ceil(inCategory.length / maxPerTake);

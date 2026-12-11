@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { getLocaleContent } from '../../src/shared/contentRegistry';
-import { describePending, hintFor, labelFor, planTakes, toSessionFile } from './recordingPlan';
+import {
+  collectSessionPaths,
+  describePending,
+  hintFor,
+  labelFor,
+  planTakes,
+  toSessionFile,
+  type RecordingCategory,
+} from './recordingPlan';
 
 describe('labelFor', () => {
   it('reads what each category plays', () => {
@@ -15,14 +23,57 @@ describe('labelFor', () => {
 });
 
 describe('hintFor', () => {
-  it('provides source-word hints for syllables and example words for letters', () => {
+  it('provides source-word hints for syllables, example words for letters, and intonation hints for phrases', () => {
     const sk = getLocaleContent('sk');
     const cs = getLocaleContent('cs');
     expect(hintFor(sk, 'syllables', 'lie')).toBe('z: Lietadlo');
     expect(hintFor(cs, 'syllables', 'bič')).toBe('z: Babička');
     expect(hintFor(cs, 'letters', 'r-caron')).toBe('Řeka 🏞️');
     expect(hintFor(cs, 'words', 'babicka')).toBe('ba-bič-ka 👵');
-    expect(hintFor(cs, 'phrases', 'najdi')).toBeNull();
+    expect(hintFor(cs, 'phrases', 'najdi')).toBe('otvorená intonácia — pokračuje položkou');
+    expect(hintFor(sk, 'phrases', 'najdi-toho-kto')).toBe('otvorená intonácia — pokračuje indíciou');
+    expect(hintFor(cs, 'phrases', 'nevadi')).toBeNull();
+  });
+});
+
+describe('collectSessionPaths', () => {
+  it('returns only pending clips in canonical locale order when rerecord is empty and reports unknown paths', () => {
+    const { paths, unknown } = collectSessionPaths(
+      ['sk'],
+      ['sk/words/raketa.mp3', 'sk/syllables/ke.mp3', 'sk/words/gone.mp3'],
+      getLocaleContent,
+    );
+    expect(paths).toEqual(['sk/words/raketa.mp3', 'sk/syllables/ke.mp3']);
+    expect(unknown).toEqual(['sk/words/gone.mp3']);
+  });
+
+  it('includes full rerecorded categories without duplicates alongside pending clips from other categories', () => {
+    const sk = getLocaleContent('sk');
+    const pendingSyllables = ['sk/syllables/ke.mp3', 'sk/syllables/lie.mp3'];
+    const pendingMixed = [
+      ...pendingSyllables,
+      'sk/words/raketa.mp3',
+      'sk/phrases/kde-je-viac.mp3',
+    ];
+    const { paths, unknown } = collectSessionPaths(
+      ['sk'],
+      pendingMixed,
+      getLocaleContent,
+      new Set<RecordingCategory>(['phrases', 'praise', 'words']),
+    );
+    expect(unknown).toEqual([]);
+
+    const phraseCount = Object.keys(sk.audioPhrases).length;
+    const praiseCount = sk.praiseEntries.length;
+    const wordCount = sk.wordItems.length;
+    expect(new Set(paths).size).toBe(paths.length);
+    expect(paths).toHaveLength(phraseCount + praiseCount + wordCount + pendingSyllables.length);
+    expect(paths.filter(path => path.startsWith('sk/letters/'))).toHaveLength(0);
+    expect(paths.filter(path => path.startsWith('sk/numbers/'))).toHaveLength(0);
+    expect(paths.filter(path => path.startsWith('sk/phrases/'))).toHaveLength(phraseCount);
+    expect(paths.filter(path => path.startsWith('sk/praise/'))).toHaveLength(praiseCount);
+    expect(paths.filter(path => path.startsWith('sk/words/'))).toHaveLength(wordCount);
+    expect(paths.filter(path => path.startsWith('sk/syllables/'))).toEqual(pendingSyllables);
   });
 });
 

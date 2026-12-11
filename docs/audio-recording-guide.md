@@ -2,15 +2,12 @@
 
 Every game prompt, letter, syllable, word, number, and praise clip falls back to Web Speech TTS if missing, while production shipping (`npm run test:audio:strict`) requires all pending MP3s to be recorded and the pending list empty.
 
-After pruning `13` unused legacy phrase keys (`thisIs*`, `findLetter`, `letter`/`syllable`/`word`/`number`, `whatIsWrittenHere`, `yesThereAre`, `noThereAre`, `correctAnswerIs`), **`227` recordings** remain across two phases:
+After adding the logic game prompts and clues (alongside the existing `sk/letters/`, `sk/numbers/`, and `38` recorded `sk/syllables/`), **`289` pending recordings** remain across two phases:
 
-- **Phase 1 — Slovak (`sk`): `41` clips in `4` short takes (~3 minutes)**
-  - `sk-01-phrases`: `3` shared prompts (`Kde je viac?`, `Koľko je dokopy?`, `Na aké písmenko sa začína?`)
-  - `sk-02-words`: `13` words (`Raketa` through `Katastrofa`)
-  - `sk-03-syllables-1`: `15` syllables (with silent source-word pronunciation hints)
-  - `sk-04-syllables-2`: `10` syllables (with silent source-word pronunciation hints)
-- **Phase 2 — Czech (`cs`): `186` clips in `15` short takes (~15 minutes)**
-  - Review draft labels, words, syllable splits, and phrases in `src/shared/locales/cs.ts` first, then record `42` letters, `20` numbers, `9` phrases, `6` praise clips, `39` words, and `70` syllables (`max 15` per take).
+- **Phase 1 — Slovak (`sk`): `72` pending clips (`34` phrases, `13` words, `25` syllables)**
+  - To keep existing letters, numbers, and recorded syllables while re-recording all phrases (`40`), praise (`6`), and words (`39`) plus the `25` missing syllables, run with `--rerecord phrases,praise,words` (**`110` clips in `9` takes**).
+- **Phase 2 — Czech (`cs`): `217` pending clips in `17` short takes**
+  - Review draft labels, words, syllable splits, and phrases in `src/shared/locales/cs.ts` first, then record `42` letters, `20` numbers, `40` phrases, `6` praise clips, `39` words, and `70` syllables (`max 15` per take).
 
 ## Setup (macOS or Linux)
 
@@ -32,7 +29,11 @@ sudo apt install ffmpeg
    npm run audio:sessions
    # Or one locale only:
    npm run audio:sessions -- --locale sk
+   # Re-record selected categories anew alongside pending clips (keeps existing letters/numbers/syllables):
+   npm run audio:sessions -- --rerecord phrases,praise,words
    ```
+
+   Pass `--rerecord <categories|all>` whenever you want to re-record whole categories (`letters`, `numbers`, `phrases`, `praise`, `words`, `syllables`). Existing MP3s stay untouched until `npm run audio:process -- --apply` overwrites them with the verified takes.
 
    Read from:
    - `tools/audio/sessions/sk-script.md`
@@ -70,7 +71,7 @@ sudo apt install ffmpeg
    npm run audio:process -- --apply
    ```
 
-   This copies only `READY` takes into `public/audio/`, runs `npm run audio:sync-pending` to prune recorded paths from `tools/audio/pending-recordings.json`, and runs `npm run test:audio`. Once all `227` pending clips are recorded, verify zero missing/pending entries cleanly with:
+   This copies only `READY` takes into `public/audio/` (overwriting existing clips for any re-recorded takes), runs `npm run audio:sync-pending` to prune recorded paths from `tools/audio/pending-recordings.json`, and runs `npm run test:audio`. Once all `289` pending clips are recorded, verify zero missing/pending entries cleanly with:
 
    ```bash
    npm run test:audio:strict
