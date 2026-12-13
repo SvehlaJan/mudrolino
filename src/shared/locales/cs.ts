@@ -142,7 +142,6 @@ export const AUDIO_PHRASES: Record<AudioPhraseKey, AudioPhrase> = {
 export const PRAISE_ENTRIES: PraiseEntry[] = [
   { emoji: '🌟', text: 'Výborně!',      audioKey: 'vyborne' },
   { emoji: '🎉', text: 'Skvělá práce!', audioKey: 'skvela-prace' },
-  { emoji: '⭐', text: 'Jsi šikovný!',  audioKey: 'jsi-sikovny' },
   { emoji: '🏆', text: 'To je ono!',    audioKey: 'to-je-ono' },
   { emoji: '🌈', text: 'Úžasné!',       audioKey: 'uzasne' },
   { emoji: '🎊', text: 'Paráda!',       audioKey: 'parada' },

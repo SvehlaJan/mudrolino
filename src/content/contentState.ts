@@ -31,7 +31,8 @@ function migrate<T extends Managed>(args: { raw: unknown; defaults: T[]; locale:
   for (const item of source) {
     if (!item || typeof item !== 'object' || typeof item.audioKey !== 'string') continue;
     const defaultItem = defaults.get(item.audioKey);
-    if (defaultItem && item.isDefault) {
+    if (item.isDefault) {
+      if (!defaultItem) continue;
       if (seenDefaultKeys.has(item.audioKey)) continue;
       seenDefaultKeys.add(item.audioKey);
       // Persisted defaults may be stale or malformed; only their enabled state is user-owned.

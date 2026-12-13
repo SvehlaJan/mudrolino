@@ -296,7 +296,7 @@ test.describe('Custom content manager', () => {
     await openContent(page);
     await openTab(page, /Pochvaly/);
 
-    for (const text of ['Skvelá', 'šikovný', 'To je ono', 'Úžasné', 'Paráda']) {
+    for (const text of ['Skvelá', 'To je ono', 'Úžasné', 'Paráda']) {
       await disableRow(page, /Hľadať pochvalu/, text);
     }
 
@@ -374,7 +374,7 @@ test.describe('Custom content manager', () => {
     await expect(page.getByRole('button', { name: 'Zmazať nahrávku' })).toBeVisible();
     await search.fill('');
 
-    for (const text of ['Výborne', 'Skvelá', 'šikovný', 'To je ono', 'Úžasné', 'Paráda']) {
+    for (const text of ['Výborne', 'Skvelá', 'To je ono', 'Úžasné', 'Paráda']) {
       await disableRow(page, /Hľadať pochvalu/, text);
     }
 

@@ -6,7 +6,7 @@ Mudrolíno is a local-first Slovak/Czech educational PWA with twenty-one games, 
 
 ## Current priorities
 
-- [~] Review Czech draft UI/content. All 289 pending SK/CS recordings (plus re-recorded SK phrases, praise, and words — 327 clips total) are now recorded and installed into `public/audio/`; [pending-recordings.json](tools/audio/pending-recordings.json) is empty (`0` pending) and `npm run test:audio:strict` passes (`427/427`). Native Czech UI/content review remains open.
+- [~] Review Czech draft UI/content. All 289 pending SK/CS recordings (plus re-recorded SK phrases, praise, and words) are recorded and installed into `public/audio/`; [pending-recordings.json](tools/audio/pending-recordings.json) is empty (`0` pending) and `npm run test:audio:strict` passes (`425/425` after removing the gendered praise `Si šikovný!` / `Jsi šikovný!`). Native Czech UI/content review remains open.
 - [ ] Re-record Czech `Ů` (`public/audio/cs/letters/u-ring.mp3`) as *„u s kroužkem“* (currently spoken as *„ú“*, matching `Ú`, so children cannot distinguish `Ú` vs `Ů` by ear in the Alphabet game).
 - [ ] Complete physical-device checks on iPhone Safari and installed PWA, Android Chrome and a tablet; explicitly verify one Game card tap starts the first recorded prompt on iPhone. Include Czech speech fallback, custom content/audio across language switches, microphone, backups and offline use. See the [release checklist](docs/ff-launch.md).
 - [~] Confirm production Sentry configuration and received error/source-map metadata. Code and the EU project/DSN exist; deployment configuration and human verification remain open until checked.
