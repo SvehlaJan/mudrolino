@@ -128,7 +128,11 @@ failure, then sweep the saved revision through native and actual runtime poses.
   kinematics (`tools/avatar/audit_bear_animation_quality.mjs`, target `0`
   warnings) and inspect rendered `<= 320px` Blender peak grids
   (`tools/blender/catalog/render_clip_review_grid.py`) and WebGL contact sheets
-  (`tools/avatar/render_bear_contact_sheets.mjs`).
+  (`tools/avatar/render_bear_contact_sheets.mjs`) against the mascot visual QA
+  checklist in [references/bear-visual-qa.md](./references/bear-visual-qa.md)
+  (handheld fist grips, palm orientations, elbow flexion, seated headgear on
+  short-armed rigs, jaw-coupled open mouths, prop scale/continuity, peak-frame
+  garment separation, and preschool motion pacing).
 - **Single-source glTF props & facial nodes (`bear-props.glb` + `companionPropsSpec.json`)**:
   keep mascot GLBs pure single-mesh assets and author all shared prop & facial
   meshes once in `tools/blender/catalog/build_bear_props.py` →

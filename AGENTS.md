@@ -35,6 +35,14 @@ to inspect selection. Run integration before accepting routing, session, audio o
 changes. Release includes the full viewport matrix, WebKit, real media/order, parent-data,
 offline, production guards and strict audio inventory. Do not deploy with pending recordings.
 
+Note on headless Linux / SwiftShader speed: unmapped `tools/` edits (`tools/avatar/`,
+`tools/blender/`, `tools/audio/`) trigger full `integration` in `verify:edit`. For
+tooling-only or scoped avatar commits that do not touch routing, session, audio playback,
+or app-shell code, run fast targeted verification instead (`npm run test:unit`,
+`npm run lint`, `npm run verify:pure`, plus `npm run build && npm run verify:bundle`,
+`npm run test:e2e:dev`, and `npm run test:e2e:production-guards` when `src/avatar/`
+changed). Ask before starting a full `verify:release` or multi-viewport browser matrix.
+
 After npm ci or a Playwright upgrade, run setup:browsers before browser gates.
 Playwright and @playwright/test are aligned at 1.60.0 because the previous 1.59.1
 installer hangs during extraction on modern Node.
