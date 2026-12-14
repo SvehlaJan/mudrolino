@@ -39,10 +39,12 @@ test('keyboard category selection and optional message retain honest copy', asyn
 test('loading and success stay visible inline', async ({ page }) => {
   await openFeedback(page);
   const submissions: Array<{ method: string | null; data: Record<string, unknown> }> = [];
+  let releaseSubmission!: () => void;
+  const submissionGate = new Promise<void>(resolve => { releaseSubmission = resolve; });
   await page.route('**/api.web3forms.com/submit', async route => {
     const request = route.request();
     submissions.push({ method: request.method(), data: request.postDataJSON() as Record<string, unknown> });
-    await new Promise(resolve => setTimeout(resolve, 600));
+    await submissionGate;
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true }) });
   });
   const messageText = 'Hra sa zasekne po výbere odpovede.';
@@ -53,6 +55,7 @@ test('loading and success stay visible inline', async ({ page }) => {
   await expect(page.getByText('Odosielam…')).toBeVisible();
   await expect(submit).toBeDisabled();
   await submit.evaluate(button => (button as HTMLButtonElement).click());
+  releaseSubmission();
   await expect.poll(() => submissions.length).toBe(1);
   await expect(page.getByText('Ďakujeme!')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Ďakujeme!' })).toBeVisible();

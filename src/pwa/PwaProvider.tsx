@@ -5,7 +5,10 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { LOCALE_AUDIO_MANIFEST } from 'virtual:locale-audio-manifest';
 import { PwaContext, type PwaInstallPlatform, type PwaInstallState } from './PwaContext';
+import { isInAppBrowser } from './inAppBrowser';
+import { syncLocaleAudioCache } from './localeAudioCache';
 import { attachPwaUpdateTracking, type PwaUpdateStatus } from './pwaUpdateTracker';
 
 declare global {
@@ -38,12 +41,17 @@ function hasServiceWorkerSupport(): boolean {
  * Owns Service Worker registration and install-prompt state for the entire app lifetime
  * so update checks survive screen navigation and report `installing` updates immediately.
  */
-export function PwaProvider({ children }: { children: React.ReactNode }) {
+export function PwaProvider({ locale = 'sk', children }: { locale?: string; children: React.ReactNode }) {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(() => isStandaloneDisplay());
   const [registrationError, setRegistrationError] = useState<string | null>(null);
   const [updateStatus, setUpdateStatus] = useState<PwaUpdateStatus>('idle');
+  const [cachedLocale, setCachedLocale] = useState<string | null>(null);
   const isIos = useMemo(() => isIosLike(), []);
+  const inAppBrowser = useMemo(
+    () => (typeof navigator === 'undefined' ? false : isInAppBrowser(navigator.userAgent, isStandalone)),
+    [isStandalone],
+  );
 
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const trackerCleanupRef = useRef<(() => void) | null>(null);
@@ -188,20 +196,63 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     setNeedRefresh(false);
   }, [setNeedRefresh]);
 
-  const platform: PwaInstallPlatform = installPrompt
-    ? 'chromium'
-    : isIos && !isStandalone
-      ? 'ios'
-      : 'unsupported';
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('caches' in window)) return;
+    const swSupported = hasServiceWorkerSupport();
+    if (!swSupported) return;
+
+    let cancelled = false;
+    let activeController: AbortController | null = null;
+    if (document.documentElement.dataset.localeAudioCached !== locale) {
+      delete document.documentElement.dataset.localeAudioCached;
+    }
+
+    const runSync = () => {
+      if (cancelled || !navigator.onLine) return;
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      void syncLocaleAudioCache({
+        locale,
+        manifest: LOCALE_AUDIO_MANIFEST,
+        caches: window.caches,
+        fetch: window.fetch.bind(window),
+        storage: typeof localStorage === 'undefined' ? null : localStorage,
+        signal: controller.signal,
+      }).then((result) => {
+        if (cancelled || !result.complete) return;
+        document.documentElement.dataset.localeAudioCached = locale;
+        setCachedLocale(locale);
+      });
+    };
+
+    runSync();
+    window.addEventListener('online', runSync);
+    return () => {
+      cancelled = true;
+      activeController?.abort();
+      window.removeEventListener('online', runSync);
+    };
+  }, [locale]);
+
+  const platform: PwaInstallPlatform = inAppBrowser
+    ? 'unsupported'
+    : installPrompt
+      ? 'chromium'
+      : isIos && !isStandalone
+        ? 'ios'
+        : 'unsupported';
 
   const swSupported = hasServiceWorkerSupport();
+  const audioCacheReady = cachedLocale === locale;
 
   const value = useMemo<PwaInstallState>(() => ({
-    canInstall: Boolean(installPrompt) || (isIos && !isStandalone),
+    canInstall: !inAppBrowser && (Boolean(installPrompt) || (isIos && !isStandalone)),
     isStandalone,
     isIos,
+    isInAppBrowser: inAppBrowser,
     platform,
-    offlineReady: swSupported && offlineReady,
+    offlineReady: swSupported && offlineReady && audioCacheReady,
     needRefresh: swSupported && (needRefresh || updateStatus === 'ready'),
     updateStatus: swSupported ? updateStatus : 'idle',
     registrationError,
@@ -210,12 +261,14 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     dismissOfflineReady,
     dismissUpdate,
   }), [
+    inAppBrowser,
     installPrompt,
     isIos,
     isStandalone,
     platform,
     swSupported,
     offlineReady,
+    audioCacheReady,
     needRefresh,
     updateStatus,
     registrationError,

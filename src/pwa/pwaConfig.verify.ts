@@ -1,4 +1,4 @@
-import { pwaBrand, pwaHtmlHeadTags, pwaHtmlTitle, pwaIcons, pwaManifest, pwaPluginOptions } from './pwaConfig';
+import { AUDIO_CACHE_NAME, pwaBrand, pwaHtmlHeadTags, pwaHtmlTitle, pwaIcons, pwaManifest, pwaPluginOptions } from './pwaConfig';
 import { GAME_DEFINITIONS } from '../shared/gameCatalog';
 
 function assert(condition: boolean, message: string) {
@@ -77,9 +77,19 @@ assert(pwaPluginOptions.manifest === pwaManifest, 'plugin uses centralized manif
 const globPatterns = pwaPluginOptions.workbox?.globPatterns ?? [];
 assert(globPatterns.includes('**/*.{js,css,html,webmanifest}'), 'workbox precaches shell assets');
 assert(globPatterns.some((pattern) => pattern.includes('js')), 'workbox precaches lazy game chunks');
-assert(globPatterns.includes('audio/**/*.{mp3,ogg,wav}'), 'workbox precaches built-in audio');
+assert(!globPatterns.includes('audio/**/*.{mp3,ogg,wav}'), 'workbox does not precache all-locale audio upfront');
 assert(globPatterns.includes('fonts/**/*.woff2'), 'workbox precaches local fonts');
 assert(globPatterns.includes('pwa/**/*.svg'), 'workbox precaches the SVG icon');
+const runtimeCaching = pwaPluginOptions.workbox?.runtimeCaching ?? [];
+assert(
+  runtimeCaching.some(
+    (rule) =>
+      rule.handler === 'CacheFirst'
+      && rule.options?.cacheName === AUDIO_CACHE_NAME
+      && rule.options?.rangeRequests === true,
+  ),
+  'workbox runtimeCaching serves locale-cached audio via CacheFirst with rangeRequests',
+);
 assert(GAME_DEFINITIONS.length === 21, 'offline route inventory covers all twenty-one games');
 assert(new Set(GAME_DEFINITIONS.map((game) => game.path)).size === GAME_DEFINITIONS.length, 'offline game routes are unique');
 

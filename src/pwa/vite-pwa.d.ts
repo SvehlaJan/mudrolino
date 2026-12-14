@@ -19,3 +19,9 @@ declare module 'virtual:pwa-register/react' {
     updateServiceWorker: (reloadPage?: boolean) => Promise<void>;
   };
 }
+
+declare module 'virtual:locale-audio-manifest' {
+  import type { LocaleAudioManifest } from './localeAudioCache';
+
+  export const LOCALE_AUDIO_MANIFEST: LocaleAudioManifest;
+}

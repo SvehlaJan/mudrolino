@@ -23,7 +23,7 @@ These items remain open until a person records their result; the presence of imp
 
 ## Record remaining audio
 
-The source of truth is [pending-recordings.json](../tools/audio/pending-recordings.json), not a copied count. On 2026-11-11, 41 Slovak and 199 Czech clips remained.
+The source of truth is [pending-recordings.json](../tools/audio/pending-recordings.json), not a copied count. On 2026-12-13, all 425 SK/CS recordings were installed (`0` pending), with only the Czech `Ů` (`cs/letters/u-ring.mp3`) re-recording tracked in the roadmap.
 
 1. Run `npm run audio:sessions` after reviewing content to generate short takes and scripts under `tools/audio/sessions/`.
 2. Record each block in order with roughly one-second pauses. Repeat a block after mistakes.
@@ -43,50 +43,60 @@ Family content belongs to its browser and origin. Before changing devices or dom
 
 ### Slovensky
 
-> Ahoj! Pripravil som **Mudrolíno** — hry na učenie písmen, slabík a čísel pre
-> deti od 3 do 6 rokov. Je to skúšobná verzia len pre priateľov a rodinu, takže
-> budem rád za každú spätnú väzbu.
+> Ahoj! Spravil som pre deti (3–7 rokov) bezplatnú apku **Mudrolíno** — 21 hier na
+> písmenká, slabiky, počítanie a logiku (bludisko, zrkadlo, vzory, detektív…) so
+> sprievodcom medvedíkom. Je úplne bez reklám, bez účtu a bez sledovania (dáta
+> zostávajú len vo vašom zariadení). Zatiaľ ju púšťam len medzi priateľov a
+> kolegov, takže budem vďačný za každú úprimnú spätnú väzbu.
 >
 > 👉 https://mudrolino.vercel.app
 >
-> **Ako začať**
-> 1. Otvorte odkaz v telefóne alebo tablete.
+> **Ako začať (dôležité)**
+> 1. Otvorte odkaz priamo v **Safari** (iPhone/iPad) alebo **Chrome** (Android)
+>    — nie v okienku Messengeru, WhatsAppu alebo Slacku.
 > 2. Pridajte si ho na plochu: na iPhone/iPade v Safari ťuknite na *Zdieľať →
 >    Pridať na plochu*, na Androide v Chrome na *⋮ → Pridať na plochu*. Funguje
->    potom aj bez internetu.
+>    potom aj bez internetu. Na iPhone skontrolujte, že nemáte zapnutý tichý
+>    režim kvôli zvuku.
 > 3. Rodičovská zóna je pod ozubeným kolieskom vpravo hore (treba vyriešiť
->    jednoduchý príklad). Nájdete tam nastavenia hier, jazyk (slovenčina alebo
->    čeština), nahrávanie vlastného hlasu, zálohu a formulár na spätnú väzbu.
+>    jednoduchý príklad). Nájdete tam nastavenia a rozvojové tipy ku hrám,
+>    **pracovné listy na tlač**, prepnutie slovenčiny/češtiny, nahrávanie
+>    vlastného hlasu, zálohu aj formulár na spätnú väzbu.
 >
-> **Čo ma zaujíma:** ktoré hry dieťa bavia a ktoré nie, kde sa zaseklo alebo
-> nerozumelo, či funguje zvuk a čo vám chýba. Najjednoduchšie cez *Pomoc a
-> spätná väzba* v Rodičovskej zóne.
+> **Čo ma zaujíma:** ktoré hry dieťa bavia a kde sa zaseklo alebo nerozumelo,
+> či funguje zvuk a čo vám chýba. Napíšte mi priamo správu alebo použite *Pomoc
+> a spätná väzba* v Rodičovskej zóne.
 >
 > Všetko, čo nahráte, zostáva len vo vašom zariadení. Pri výmene telefónu
 > použite *Zálohu* v Rodičovskej zóne → Aplikácia a vzhľad.
 
 ### Česky
 
-> Ahoj! Připravil jsem **Mudrolíno** — hry na učení písmen, slabik a čísel pro
-> děti od 3 do 6 let. Je to zkušební verze jen pro přátele a rodinu, takže
-> budu rád za každou zpětnou vazbu.
+> Ahoj! Připravil jsem pro děti (3–7 let) bezplatnou apku **Mudrolíno** — 21 her
+> na písmenka, slabiky, počítání a logiku (bludiště, zrcadlo, vzory, detektiv…)
+> s průvodcem medvídkem. Je úplně bez reklam, bez účtu a bez sledování (data
+> zůstávají jen ve vašem zařízení). Zatím ji pouštím jen mezi přátele a kolegy,
+> takže budu vděčný za každou upřímnou zpětnou vazbu.
 >
 > 👉 https://mudrolino.vercel.app
 >
-> **Jak začít**
-> 1. Otevřete odkaz v telefonu nebo tabletu.
+> **Jak začít (důležité)**
+> 1. Otevřete odkaz přímo v **Safari** (iPhone/iPad) nebo **Chrome** (Android)
+>    — ne v okně Messengeru, WhatsAppu nebo Slacku.
 > 2. Přidejte si ho na plochu: na iPhonu/iPadu v Safari klepněte na *Sdílet →
 >    Přidat na plochu*, na Androidu v Chromu na *⋮ → Přidat na plochu*. Pak
->    funguje i bez internetu.
+>    funguje i bez internetu. Na iPhonu zkontrolujte, že nemáte zapnutý tichý
+>    režim kvůli zvuku.
 > 3. Pokud se aplikace neotevře česky, přepněte jazyk v Rodičovské zóně →
->    Aplikace a vzhled.
+>    Aplikace a vzhled (čeština je zatím draft, budu rád za připomínky).
 > 4. Rodičovská zóna je pod ozubeným kolečkem vpravo nahoře (je potřeba vyřešit
->    jednoduchý příklad). Najdete tam nastavení her, jazyk, nahrávání vlastního
->    hlasu, zálohu a formulář pro zpětnou vazbu.
+>    jednoduchý příklad). Najdete tam nastavení a rozvojové tipy ke hrám,
+>    **pracovní listy k tisku**, jazyk, nahrávání vlastního hlasu, zálohu a
+>    formulář pro zpětnou vazbu.
 >
-> **Co mě zajímá:** které hry dítě baví a které ne, kde se zaseklo nebo
-> nerozumělo, jestli funguje zvuk a co vám chybí. Nejjednodušší je *Nápověda a
-> zpětná vazba* v Rodičovské zóně.
+> **Co mě zajímá:** které hry dítě baví a kde se zaseklo nebo nerozumělo,
+> jestli funguje zvuk a co vám chybí. Napište mi přímo zprávu nebo použijte
+> *Nápověda a zpětná vazba* v Rodičovské zóně.
 >
 > Všechno, co nahrajete, zůstává jen ve vašem zařízení. Při výměně telefonu
 > použijte *Zálohu* v Rodičovské zóně → Aplikace a vzhled.
