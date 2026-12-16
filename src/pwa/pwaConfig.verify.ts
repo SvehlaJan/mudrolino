@@ -33,6 +33,10 @@ assert(
   'html head tags include Apple standalone capable',
 );
 assert(
+  pwaHtmlHeadTags.some((tag) => tag.tag === 'meta' && tag.attrs?.name === 'google' && tag.attrs.content === 'notranslate'),
+  'html head tags opt out of browser auto-translation',
+);
+assert(
   pwaHtmlHeadTags.some((tag) => tag.tag === 'link' && tag.attrs?.rel === 'apple-touch-icon' && tag.attrs.href === pwaIcons.appleTouch),
   'html head tags include Apple touch icon',
 );

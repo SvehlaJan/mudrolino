@@ -21,15 +21,16 @@ function createMemoryCaches(): {
   entries: Map<string, Response>;
 } {
   const entries = new Map<string, Response>();
+  const encodeKey = (request: string) => new URL(request, 'https://mudrolino.vercel.app').pathname;
   const handle: AudioCacheHandle = {
     async keys() {
       return [...entries.keys()].map((url) => ({ url: `https://mudrolino.vercel.app${url}` }) as Request);
     },
     async match(request) {
-      return entries.get(request);
+      return entries.get(encodeKey(request));
     },
     async put(request, response) {
-      entries.set(request, response);
+      entries.set(encodeKey(request), response);
     },
     async delete(request) {
       const path = new URL(request.url).pathname;
@@ -196,5 +197,53 @@ describe('syncLocaleAudioCache', () => {
     });
     expect(retryFetch).toHaveBeenCalledTimes(1);
     expect(retryFetch).toHaveBeenCalledWith('/audio/sk/letters/b.mp3', expect.any(Object));
+  });
+
+  it('retains percent-encoded diacritic filenames from CacheStorage across repeat syncs', async () => {
+    const { caches, entries } = createMemoryCaches();
+    const storage = createMemoryStorage();
+    const diacriticManifest: LocaleAudioManifest = {
+      sk: [
+        { url: '/audio/sk/syllables/dú.mp3', revision: 'sk-du-v1' },
+        { url: '/audio/sk/syllables/čo.mp3', revision: 'sk-co-v1' },
+      ],
+      cs: [
+        { url: '/audio/cs/syllables/ča.mp3', revision: 'cs-ca-v1' },
+      ],
+    };
+    const fetchMock = vi.fn(async (url: string) => new Response(`audio:${url}`, { status: 200 }));
+
+    const first = await syncLocaleAudioCache({
+      locale: 'sk',
+      manifest: diacriticManifest,
+      caches,
+      fetch: fetchMock,
+      storage,
+    });
+    expect(first).toEqual({
+      locale: 'sk',
+      cachedCount: 2,
+      fetchedCount: 2,
+      deletedCount: 0,
+      complete: true,
+    });
+    expect([...entries.keys()]).toEqual(['/audio/sk/syllables/d%C3%BA.mp3', '/audio/sk/syllables/%C4%8Do.mp3']);
+
+    fetchMock.mockClear();
+    const second = await syncLocaleAudioCache({
+      locale: 'sk',
+      manifest: diacriticManifest,
+      caches,
+      fetch: fetchMock,
+      storage,
+    });
+    expect(second).toEqual({
+      locale: 'sk',
+      cachedCount: 2,
+      fetchedCount: 0,
+      deletedCount: 0,
+      complete: true,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

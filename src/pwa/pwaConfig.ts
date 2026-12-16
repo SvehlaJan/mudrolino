@@ -92,6 +92,14 @@ export const pwaHtmlHeadTags: HtmlTagDescriptor[] = [
     injectTo: 'head',
   },
   {
+    tag: 'meta',
+    attrs: {
+      name: 'google',
+      content: 'notranslate',
+    },
+    injectTo: 'head',
+  },
+  {
     tag: 'link',
     attrs: {
       rel: 'icon',

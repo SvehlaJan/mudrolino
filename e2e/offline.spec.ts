@@ -52,6 +52,8 @@ test('bundled literacy and numeracy rounds start offline', async ({ page, contex
     return (await cache.keys()).map((req) => new URL(req.url).pathname);
   });
   expect(audioUrls.some((url) => url.startsWith('/audio/sk/'))).toBe(true);
+  expect(audioUrls.some((url) => decodeURIComponent(url).endsWith('/dú.mp3'))).toBe(true);
+  expect(audioUrls.length).toBe(209);
   expect(audioUrls.some((url) => url.startsWith('/audio/cs/'))).toBe(false);
   await context.setOffline(true);
 

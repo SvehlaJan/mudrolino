@@ -75,7 +75,12 @@ function writeStoredRevisions(
 
 function requestPathname(requestUrl: string): string {
   try {
-    return new URL(requestUrl, 'http://localhost').pathname;
+    const pathname = new URL(requestUrl, 'http://localhost').pathname;
+    try {
+      return decodeURIComponent(pathname);
+    } catch {
+      return pathname;
+    }
   } catch {
     return requestUrl;
   }
@@ -95,7 +100,7 @@ export async function syncLocaleAudioCache({
   concurrency = 10,
 }: SyncLocaleAudioCacheOptions): Promise<SyncLocaleAudioCacheResult> {
   const entries = manifest[locale] ?? [];
-  const desired = new Map(entries.map((entry) => [entry.url, entry.revision]));
+  const desired = new Map(entries.map((entry) => [requestPathname(entry.url), entry.revision]));
   const cache = await caches.open(AUDIO_CACHE_NAME);
   const storedRevisions = readStoredRevisions(storage);
   const nextRevisions: Record<string, string> = {};
@@ -113,20 +118,21 @@ export async function syncLocaleAudioCache({
     }
   }
 
-  const queue: Array<{ url: string; revision: string; isUpdate: boolean }> = [];
+  const queue: Array<{ url: string; canonicalUrl: string; revision: string; isUpdate: boolean }> = [];
   let cachedCount = 0;
 
   for (const entry of entries) {
     if (signal?.aborted) {
       return { locale, cachedCount, fetchedCount: 0, deletedCount, complete: false };
     }
+    const canonicalUrl = requestPathname(entry.url);
     const existing = await cache.match(entry.url);
-    const knownRev = storedRevisions[entry.url];
+    const knownRev = storedRevisions[canonicalUrl];
     if (existing && knownRev === entry.revision) {
-      nextRevisions[entry.url] = entry.revision;
+      nextRevisions[canonicalUrl] = entry.revision;
       cachedCount += 1;
     } else {
-      queue.push({ url: entry.url, revision: entry.revision, isUpdate: Boolean(existing) });
+      queue.push({ url: entry.url, canonicalUrl, revision: entry.revision, isUpdate: Boolean(existing) });
     }
   }
 
@@ -153,7 +159,7 @@ export async function syncLocaleAudioCache({
           continue;
         }
         await cache.put(item.url, response);
-        nextRevisions[item.url] = item.revision;
+        nextRevisions[item.canonicalUrl] = item.revision;
         fetchedCount += 1;
         cachedCount += 1;
         if (fetchedCount % 20 === 0) writeStoredRevisions(storage, nextRevisions);
