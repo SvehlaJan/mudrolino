@@ -7,7 +7,14 @@ import {
 } from './support/assertions';
 import { startGame, expectHomeScreen } from './support/gameEntry';
 import { completeCurrentRound, pressAnswerById, readGamePhase, stubSpeechSynthesis, waitForGamePhase } from './support/gameHarness';
+import {
+  expectMinimumTarget,
+  expectNoHorizontalOverflow,
+  expectNoPairwiseOverlap,
+  expectWithinViewport,
+} from './support/layoutAssertions';
 import { unlockParentGate } from './support/parentGate';
+import { RELEASE_VIEWPORTS } from './support/releaseMatrix';
 
 interface LogicE2EState {
   gameId: string;
@@ -128,6 +135,101 @@ test.describe('Logic Wave 1 (PATTERNS, ODD_ONE_OUT, MATRICES)', () => {
     await expect.poll(() => readGamePhase(page)).toBe('session-complete');
     await page.getByRole('button', { name: 'Domov' }).click();
     await expectHomeScreen(page);
+
+    expectNoConsoleErrors(errors);
+    expectNoFailedRequests(failedRequests);
+  });
+
+  test('@geometry MATRICES stage layout enlarges 2x2 and 3x3 grids without clipping or overflow', async ({ page }) => {
+    const errors = trackConsoleErrors(page);
+    const failedRequests = trackFailedRequests(page);
+    await stubSpeechSynthesis(page);
+
+    const checkCurrentMatrix = async (label: string) => {
+      await expectNoHorizontalOverflow(page);
+      const scroll = await page.evaluate(() => ({
+        scrollHeight: document.documentElement.scrollHeight,
+        clientHeight: document.documentElement.clientHeight,
+      }));
+      expect(scroll.scrollHeight, `${label}: no document scrolling`).toBeLessThanOrEqual(scroll.clientHeight + 1);
+
+      const grid = page.getByTestId('matrix-grid');
+      const tray = page.getByTestId('play-tray');
+      await expect(grid).toBeVisible();
+      await expect(tray).toBeVisible();
+      await expectWithinViewport(page, grid);
+      await expectWithinViewport(page, tray);
+      await expectNoPairwiseOverlap([grid, tray]);
+
+      const gridBox = await grid.boundingBox();
+      expect(gridBox).not.toBeNull();
+      expect(gridBox!.width, `${label}: enlarged grid width`).toBeGreaterThanOrEqual(175);
+      expect(gridBox!.height, `${label}: enlarged grid height`).toBeGreaterThanOrEqual(175);
+
+      const answers = page.locator('[data-answer-id]');
+      const count = await answers.count();
+      for (let i = 0; i < count; i += 1) {
+        const answer = answers.nth(i);
+        await expectMinimumTarget(page, answer, 48);
+        await expectWithinViewport(page, answer);
+      }
+      await expectNoPairwiseOverlap(answers);
+
+      const vp = page.viewportSize();
+      console.log(
+        `[MATRICES] ${vp?.width}x${vp?.height} ${label}: grid=${Math.round(gridBox!.width)}x${Math.round(gridBox!.height)}`,
+      );
+    };
+
+    await startGame(page, '/matrices');
+    await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.getByTestId('matrix-grid')).toHaveAttribute('data-matrix-size', '2');
+    await checkCurrentMatrix('easy-2x2');
+
+    await page.goto('/settings/games/MATRICES');
+    await unlockParentGate(page);
+    await page.getByRole('radio', { name: /Ťažká/ }).click();
+    await expect(page.getByTestId('autosave-status')).toContainText('uložené');
+
+    await startGame(page, '/matrices');
+    await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.getByTestId('matrix-grid')).toHaveAttribute('data-matrix-size', '3');
+    await checkCurrentMatrix('hard-3x3');
+
+    expectNoConsoleErrors(errors);
+    expectNoFailedRequests(failedRequests);
+  });
+
+  test('MATRICES renders large grids on phonePortrait (390x844)', async ({ page }) => {
+    const errors = trackConsoleErrors(page);
+    const failedRequests = trackFailedRequests(page);
+    await stubSpeechSynthesis(page);
+    await page.setViewportSize(RELEASE_VIEWPORTS.phonePortrait);
+
+    await startGame(page, '/matrices');
+    await waitForGamePhase(page, 'awaiting-answer');
+    const easyBox = await page.getByTestId('matrix-grid').boundingBox();
+    expect(easyBox).not.toBeNull();
+    expect(easyBox!.width).toBeGreaterThanOrEqual(280);
+    expect(easyBox!.height).toBeGreaterThanOrEqual(280);
+    await expectNoHorizontalOverflow(page);
+    await expectNoPairwiseOverlap([page.getByTestId('matrix-grid'), page.getByTestId('play-tray')]);
+    console.log(`[MATRICES] 390x844 easy-2x2: grid=${Math.round(easyBox!.width)}x${Math.round(easyBox!.height)}`);
+
+    await page.goto('/settings/games/MATRICES');
+    await unlockParentGate(page);
+    await page.getByRole('radio', { name: /Ťažká/ }).click();
+    await expect(page.getByTestId('autosave-status')).toContainText('uložené');
+
+    await startGame(page, '/matrices');
+    await waitForGamePhase(page, 'awaiting-answer');
+    const hardBox = await page.getByTestId('matrix-grid').boundingBox();
+    expect(hardBox).not.toBeNull();
+    expect(hardBox!.width).toBeGreaterThanOrEqual(300);
+    expect(hardBox!.height).toBeGreaterThanOrEqual(300);
+    await expectNoHorizontalOverflow(page);
+    await expectNoPairwiseOverlap([page.getByTestId('matrix-grid'), page.getByTestId('play-tray')]);
+    console.log(`[MATRICES] 390x844 hard-3x3: grid=${Math.round(hardBox!.width)}x${Math.round(hardBox!.height)}`);
 
     expectNoConsoleErrors(errors);
     expectNoFailedRequests(failedRequests);

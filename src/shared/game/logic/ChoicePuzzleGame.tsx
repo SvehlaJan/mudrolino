@@ -30,6 +30,7 @@ export interface ChoicePuzzleGameProps<TRound, TOption> {
   difficulty: LogicDifficulty;
   maxRounds?: number;
   material?: TactileMaterial;
+  layout?: 'prompt' | 'stage';
   instruction: string | ((round: TRound) => string);
   answerGroupLabel?: string;
   buildRound(roundIndex: number, difficulty: LogicDifficulty, seedOffset: number): TRound;
@@ -68,6 +69,7 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
   difficulty,
   maxRounds = 5,
   material = 'wood',
+  layout = 'prompt',
   instruction,
   answerGroupLabel,
   buildRound,
@@ -294,6 +296,44 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
 
   const isCorrectResolved = state.phase === 'answered-correctly' || state.feedback === 'success';
   const resolvedInstruction = typeof instruction === 'function' ? instruction(round) : instruction;
+  const promptVisual = renderPromptVisual(round, hint, isCorrectResolved);
+  const answerGroup = (
+    <AnswerGroup
+      label={answerGroupLabel ?? getUiCopy(locale, 'game.answerGroup')}
+      disabled={!canAnswer || resolvingPreview}
+    >
+      {options.map(option => {
+        const optionId = getOptionId(option);
+        const role = getChoiceCardHintRole(hint, optionId, correctId);
+        const isEliminated = role === 'eliminated';
+        const isSpotlight = role === 'spotlight';
+        return (
+          <TactilePiece
+            key={optionId}
+            ref={el => {
+              if (el) optionButtonRefs.current.set(optionId, el);
+              else optionButtonRefs.current.delete(optionId);
+            }}
+            as="button"
+            material={material}
+            visualRole="answer"
+            label={getOptionLabel(option, locale)}
+            data-answer-id={optionId}
+            data-hint-role={role}
+            disabled={isEliminated}
+            state={getAnswerPieceState(state, optionId)}
+            onPress={() => void chooseOption(option)}
+            className={cn(
+              isEliminated && 'opacity-35 grayscale-[45%] scale-95',
+              isSpotlight && 'ring-4 ring-accent-orange motion-safe:animate-pulse',
+            )}
+          >
+            {renderOption(option, round, hint, role)}
+          </TactilePiece>
+        );
+      })}
+    </AnswerGroup>
+  );
 
   return (
     <GameShell
@@ -304,7 +344,7 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
       prompt={
         <GamePrompt
           instruction={resolvedInstruction}
-          visual={renderPromptVisual(round, hint, isCorrectResolved)}
+          visual={layout === 'prompt' ? promptVisual : undefined}
           replaying={replaying}
           onReplay={handleReplay}
         />
@@ -312,43 +352,24 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
       feedback={feedback}
       completion={completion}
     >
-      <PlayTray label={getUiCopy(locale, 'game.playArea')}>
-        <AnswerGroup
-          label={answerGroupLabel ?? getUiCopy(locale, 'game.answerGroup')}
-          disabled={!canAnswer || resolvingPreview}
-        >
-          {options.map(option => {
-            const optionId = getOptionId(option);
-            const role = getChoiceCardHintRole(hint, optionId, correctId);
-            const isEliminated = role === 'eliminated';
-            const isSpotlight = role === 'spotlight';
-            return (
-              <TactilePiece
-                key={optionId}
-                ref={el => {
-                  if (el) optionButtonRefs.current.set(optionId, el);
-                  else optionButtonRefs.current.delete(optionId);
-                }}
-                as="button"
-                material={material}
-                visualRole="answer"
-                label={getOptionLabel(option, locale)}
-                data-answer-id={optionId}
-                data-hint-role={role}
-                disabled={isEliminated}
-                state={getAnswerPieceState(state, optionId)}
-                onPress={() => void chooseOption(option)}
-                className={cn(
-                  isEliminated && 'opacity-35 grayscale-[45%] scale-95',
-                  isSpotlight && 'ring-4 ring-accent-orange motion-safe:animate-pulse',
-                )}
-              >
-                {renderOption(option, round, hint, role)}
-              </TactilePiece>
-            );
-          })}
-        </AnswerGroup>
-      </PlayTray>
+      {layout === 'stage' ? (
+        <div className="flex min-h-0 flex-1 flex-col items-center gap-2 sm:gap-3 [@media(max-width:380px)]:gap-1.5 [@media(max-height:480px)_and_(min-width:480px)]:flex-row [@media(max-height:480px)_and_(min-width:480px)]:items-stretch [@media(max-height:480px)_and_(min-width:480px)]:justify-center [@media(max-height:480px)_and_(min-width:480px)]:gap-3">
+          <div className="flex min-h-0 min-w-0 w-full flex-1 items-center justify-center [container-type:size] [@media(max-height:480px)_and_(min-width:480px)]:h-full [@media(max-height:480px)_and_(min-width:480px)]:w-auto">
+            {promptVisual}
+          </div>
+          <PlayTray
+            label={getUiCopy(locale, 'game.playArea')}
+            density="compact"
+            className="h-[clamp(96px,15svh,148px)] flex-none [@media(max-height:480px)_and_(min-width:480px)]:h-full [@media(max-height:480px)_and_(min-width:480px)]:w-[min(46%,280px)]"
+          >
+            {answerGroup}
+          </PlayTray>
+        </div>
+      ) : (
+        <PlayTray label={getUiCopy(locale, 'game.playArea')}>
+          {answerGroup}
+        </PlayTray>
+      )}
     </GameShell>
   );
 }

@@ -26,8 +26,8 @@ function renderMatrixCell(cell: MatrixCell, variant: 'slot' | 'option' = 'slot')
         className={cn(
           'leading-none select-none',
           variant === 'option'
-            ? 'text-[clamp(2.6rem,9.5vw,5rem)] [@media(max-height:480px)]:text-[clamp(1.75rem,6vh,2.5rem)]'
-            : 'text-[clamp(1.6rem,4.8vw,2.6rem)]',
+            ? 'text-[clamp(1.75rem,56cqmin,4.5rem)]'
+            : 'text-[clamp(1.75rem,56cqmin,5rem)]',
         )}
         aria-hidden="true"
       >
@@ -35,7 +35,7 @@ function renderMatrixCell(cell: MatrixCell, variant: 'slot' | 'option' = 'slot')
       </span>
     );
   }
-  return <LogicShapeToken token={cell.token} className="h-[74%] w-[74%]" />;
+  return <LogicShapeToken token={cell.token} className="h-[78%] w-[78%]" />;
 }
 
 export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
@@ -104,8 +104,10 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
           data-testid="matrix-grid"
           data-matrix-size={round.size}
           className={cn(
-            'grid gap-1.5 rounded-3xl border-2 border-border-subtle bg-white/85 p-2.5 shadow-sm sm:gap-2 sm:p-3 [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:p-1.5',
-            round.size === 2 ? 'grid-cols-2' : 'grid-cols-3',
+            'grid aspect-square h-[100cqmin] w-[100cqmin] gap-1.5 rounded-3xl border-2 border-border-subtle bg-white/85 p-2 shadow-sm sm:gap-2.5 sm:p-3 [@media(max-height:480px)]:gap-1.5 [@media(max-height:480px)]:p-2',
+            round.size === 2
+              ? 'max-h-[340px] max-w-[340px] grid-cols-2 grid-rows-2'
+              : 'max-h-[380px] max-w-[380px] grid-cols-3 grid-rows-3',
           )}
         >
           {round.cells.flatMap((row, r) =>
@@ -133,10 +135,7 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
                       : undefined
                   }
                   className={cn(
-                    'flex items-center justify-center rounded-2xl border-2 bg-white transition-all',
-                    round.size === 2
-                      ? 'h-14 w-14 sm:h-18 sm:w-18 [@media(max-height:480px)]:h-10 [@media(max-height:480px)]:w-10'
-                      : 'h-11 w-11 sm:h-14 sm:w-14 [@media(max-height:480px)]:h-8 [@media(max-height:480px)]:w-8',
+                    'flex h-full w-full min-h-0 min-w-0 items-center justify-center rounded-2xl border-2 bg-white transition-all [container-type:size]',
                     isMissing && !isFilled
                       ? 'border-dashed border-focus bg-selected-surface/75'
                       : isMissing && isFilled
@@ -149,7 +148,7 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
                   {displayCell ? (
                     renderMatrixCell(displayCell)
                   ) : (
-                    <span className="font-spline text-xl font-black text-focus sm:text-2xl" aria-hidden="true">
+                    <span className="font-spline text-[clamp(1.5rem,48cqmin,3.5rem)] font-black leading-none text-focus" aria-hidden="true">
                       ?
                     </span>
                   )}
@@ -169,6 +168,7 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
       difficulty={settings.matricesDifficulty}
       maxRounds={5}
       material="wood"
+      layout="stage"
       instruction={t(INSTRUCTION)}
       buildRound={buildRound}
       getOptions={round => round.options}
@@ -179,7 +179,7 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
       renderOption={opt => (
         <div
           className={cn(
-            'flex h-full w-full items-center justify-center transition-opacity duration-100',
+            'flex h-full w-full items-center justify-center [container-type:size] transition-opacity duration-100',
             flyingOptionId === opt.id && 'opacity-0',
           )}
         >
