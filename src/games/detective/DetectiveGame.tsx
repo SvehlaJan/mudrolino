@@ -20,9 +20,111 @@ import {
   formatDetectiveInstruction,
   matchesAllDetectiveClues,
   matchesDetectiveClue,
+  type DetectiveClue,
   type DetectiveRound,
   type DetectiveSuspect,
+  type SuspectSpecies,
 } from './detectiveLogic';
+
+function ClueGlyph({
+  clue,
+  className,
+}: {
+  clue: DetectiveClue;
+  className?: string;
+}) {
+  if (clue.swatchColor) {
+    const col = LOGIC_COLORS[clue.swatchColor];
+    return (
+      <span
+        aria-hidden="true"
+        className={cn('inline-block rounded-full border-[3px] shadow-inner', className)}
+        style={{ backgroundColor: col.fill, borderColor: col.stroke }}
+      />
+    );
+  }
+
+  if (clue.trait === 'species') {
+    const species = clue.value as SuspectSpecies;
+    return (
+      <svg viewBox="0 0 40 40" aria-hidden="true" className={className}>
+        {species === 'bear' && (
+          <g fill="#B45309" stroke="#1E293B" strokeWidth="2.4" strokeLinejoin="round">
+            <circle cx="9" cy="12" r="5.5" />
+            <circle cx="31" cy="12" r="5.5" />
+            <rect x="7" y="11" width="26" height="22" rx="11" />
+            <ellipse cx="20" cy="25" rx="7.5" ry="5.5" fill="#FEF3C7" strokeWidth="1.5" />
+            <circle cx="15" cy="19" r="1.9" fill="#0F172A" stroke="none" />
+            <circle cx="25" cy="19" r="1.9" fill="#0F172A" stroke="none" />
+            <ellipse cx="20" cy="23.5" rx="2.8" ry="1.9" fill="#0F172A" stroke="none" />
+          </g>
+        )}
+        {species === 'bunny' && (
+          <g fill="#E2E8F0" stroke="#1E293B" strokeWidth="2.3" strokeLinejoin="round">
+            <ellipse cx="14.5" cy="11.5" rx="3.6" ry="8.5" transform="rotate(-8 14.5 11.5)" />
+            <ellipse cx="25.5" cy="11.5" rx="3.6" ry="8.5" transform="rotate(10 25.5 11.5)" />
+            <ellipse cx="20" cy="25.5" rx="10" ry="9.2" />
+            <circle cx="15.7" cy="23.2" r="1.8" fill="#0F172A" stroke="none" />
+            <circle cx="24.3" cy="23.2" r="1.8" fill="#0F172A" stroke="none" />
+            <polygon points="17.5,26.8 22.5,26.8 20,29.5" fill="#F43F5E" stroke="#0F172A" strokeWidth="1.1" />
+            <path d="M16.5 30.8Q18.3 32.8 20 30.8Q21.7 32.8 23.5 30.8" fill="none" stroke="#0F172A" strokeWidth="1.4" strokeLinecap="round" />
+          </g>
+        )}
+        {species === 'cat' && (
+          <g fill="#64748B" stroke="#1E293B" strokeWidth="2.2" strokeLinejoin="round">
+            <polygon points="8,20 7,5 18,14" />
+            <polygon points="32,20 33,5 22,14" />
+            <ellipse cx="20" cy="24" rx="11.5" ry="9.5" />
+            <circle cx="15" cy="22" r="1.8" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.1" />
+            <circle cx="25" cy="22" r="1.8" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.1" />
+            <polygon points="18,25.5 22,25.5 20,28" fill="#0F172A" stroke="none" />
+            <path d="M3 24L12 25M3 28.5L12 27.5M37 24L28 25M37 28.5L28 27.5" stroke="#0F172A" strokeWidth="1.8" strokeLinecap="round" />
+          </g>
+        )}
+      </svg>
+    );
+  }
+
+  if (clue.trait === 'hat') {
+    return (
+      <svg viewBox="0 0 40 40" aria-hidden="true" className={className}>
+        <path
+          d="M10 25C10 14 14 9 20 9C26 9 30 14 30 25Z"
+          fill="#1E293B"
+          stroke="#0F172A"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        <rect x="11" y="20" width="18" height="4.5" rx="1.5" fill="#FACC15" stroke="#0F172A" strokeWidth="1" />
+        <ellipse cx="20" cy="26.5" rx="15.5" ry="4" fill="#334155" stroke="#0F172A" strokeWidth="2.2" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 40 40" aria-hidden="true" className={className}>
+      <circle cx="11.5" cy="20" r="7.5" fill="rgba(224,242,254,0.85)" stroke="#0F172A" strokeWidth="3" />
+      <circle cx="28.5" cy="20" r="7.5" fill="rgba(224,242,254,0.85)" stroke="#0F172A" strokeWidth="3" />
+      <path d="M19 20H21M2 19L4 20M38 19L36 20" stroke="#0F172A" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function NegatedClueIcon({ children, sizeClass }: { children: React.ReactNode; sizeClass: string }) {
+  return (
+    <span className={cn('relative inline-flex shrink-0 items-center justify-center', sizeClass)} aria-hidden="true">
+      <span className="inline-flex h-full w-full items-center justify-center opacity-80">
+        {children}
+      </span>
+      <svg viewBox="0 0 40 40" className="pointer-events-none absolute -inset-0.5 h-[calc(100%+4px)] w-[calc(100%+4px)]">
+        <circle cx="20" cy="20" r="17.5" fill="none" stroke="#FFFFFF" strokeWidth="4.6" />
+        <line x1="8" y1="32" x2="32" y2="8" stroke="#FFFFFF" strokeWidth="4.6" strokeLinecap="round" />
+        <circle cx="20" cy="20" r="17.5" fill="none" stroke="#DC2626" strokeWidth="3.2" />
+        <line x1="8" y1="32" x2="32" y2="8" stroke="#DC2626" strokeWidth="3.2" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
 
 export function DetectiveGame({ settings, onExit }: GameRuntimeProps) {
   const t = useT();
@@ -63,43 +165,37 @@ export function DetectiveGame({ settings, onExit }: GameRuntimeProps) {
     (round: DetectiveRound, hint: ChoiceHintState) => (
       <div
         data-testid="detective-clues"
-        className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 [@media(max-height:480px)]:gap-1"
+        className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 [@media(max-height:480px)]:gap-1.5"
       >
         {round.clues.map((clue, index) => {
           const activeHint =
             (hint.hintLevel === 1 && index === 0) ||
             (hint.hintLevel >= 2 && index <= 1);
+          const glyph = (
+            <ClueGlyph
+              clue={clue}
+              className="h-7 w-7 sm:h-8 sm:w-8 [@media(max-height:480px)]:h-5 [@media(max-height:480px)]:w-5"
+            />
+          );
           return (
             <div
               key={`${clue.id}-${activeHint ? hint.hintLevel : 0}`}
               data-clue-index={index}
               data-clue-negated={clue.negated ? 'true' : 'false'}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-2xl border-2 px-3 py-1 text-sm font-black shadow-sm sm:gap-2 sm:px-3.5 sm:py-1.5 sm:text-base [@media(max-height:480px)]:px-2.5 [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-xs',
+                'inline-flex items-center gap-2.5 rounded-2xl border-[2.5px] px-4 py-2 text-base font-black shadow-sm sm:px-5 sm:py-2.5 sm:text-lg [@media(max-height:480px)]:gap-1.5 [@media(max-height:480px)]:px-3 [@media(max-height:480px)]:py-1 [@media(max-height:480px)]:text-sm',
                 clue.negated
-                  ? 'border-rose-300 bg-rose-50 text-rose-950'
-                  : 'border-focus/40 bg-white text-text-main',
+                  ? 'border-rose-500 bg-rose-50 text-rose-950'
+                  : 'border-focus/60 bg-white text-text-main',
                 activeHint && 'ring-3 ring-focus bg-selected-surface/70 motion-safe:animate-cue-pop',
               )}
             >
-              {clue.negated && (
-                <span className="text-sm leading-none" aria-hidden="true">
-                  🚫
-                </span>
-              )}
-              {clue.swatchColor ? (
-                <span
-                  className="inline-block h-4 w-4 rounded-full border-2 shadow-inner sm:h-5 sm:w-5"
-                  style={{
-                    backgroundColor: LOGIC_COLORS[clue.swatchColor].fill,
-                    borderColor: LOGIC_COLORS[clue.swatchColor].stroke,
-                  }}
-                  aria-hidden="true"
-                />
+              {clue.negated ? (
+                <NegatedClueIcon sizeClass="h-7 w-7 sm:h-8 sm:w-8 [@media(max-height:480px)]:h-5 [@media(max-height:480px)]:w-5">
+                  {glyph}
+                </NegatedClueIcon>
               ) : (
-                <span className="text-base leading-none" aria-hidden="true">
-                  {clue.emoji}
-                </span>
+                glyph
               )}
               <span>{t(clue.label)}</span>
             </div>
@@ -135,7 +231,7 @@ export function DetectiveGame({ settings, onExit }: GameRuntimeProps) {
             isFoundRound && !isFoundCulprit && 'scale-[0.95] opacity-40',
           )}
         >
-          <DetectiveCharacter suspect={suspect} className="h-[84%] w-[84%]" />
+          <DetectiveCharacter suspect={suspect} className="h-[92%] w-[92%]" />
         </div>
       );
     },
