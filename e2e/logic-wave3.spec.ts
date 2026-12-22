@@ -57,8 +57,8 @@ test.describe('Logic Wave 3 (ROTATION, RULE_SWITCH, DETECTIVE, SEQUENCE)', () =>
     await expect(page.getByTestId('rotation-cutout')).toHaveAttribute('data-rotation-landed', 'true');
   });
 
-  test('RULE_SWITCH switches once on easy (3+3) and twice on medium (2+2+2) across 6 rounds', async ({ page }) => {
-    test.setTimeout(90_000);
+  test('RULE_SWITCH enforces min 2-round rule runs across easy (2 cards), medium (2 cards), and hard (4 cards)', async ({ page }) => {
+    test.setTimeout(120_000);
     await stubSpeechSynthesis(page);
 
     async function playRuleSwitchSession(): Promise<Array<{ rule: string; switched: boolean }>> {
@@ -78,10 +78,11 @@ test.describe('Logic Wave 3 (ROTATION, RULE_SWITCH, DETECTIVE, SEQUENCE)', () =>
       return rulesSeen;
     }
 
-    // Default Easy: 1 switch mid-session (round index 3), natural wording & square buttons
+    // Default Easy: 1 switch mid-session (round index 3), 2 square cards, natural wording
     await startGame(page, '/rule-switch');
     await waitForGamePhase(page, 'awaiting-answer');
     await expect(page.getByTestId('game-visible-instruction')).toHaveText(/^Vyber rovnak(ú farbu|ý tvar)!$/);
+    await expect(page.locator('[data-answer-side]:visible')).toHaveCount(2);
     for (const side of ['left', 'right'] as const) {
       const box = await page.locator(`[data-answer-side="${side}"]:visible`).boundingBox();
       expect(box).toBeTruthy();
@@ -92,18 +93,40 @@ test.describe('Logic Wave 3 (ROTATION, RULE_SWITCH, DETECTIVE, SEQUENCE)', () =>
     expect(easyRules[2]!.rule).toBe(easyRules[0]!.rule);
     expect(easyRules[3]!.rule).not.toBe(easyRules[0]!.rule);
 
-    // Medium: 2 switches (rounds 2 and 4)
+    // Medium: 2 switches (rounds 2 and 4), 2 cards
     await page.goto('/settings/games/RULE_SWITCH');
     await unlockParentGate(page);
     await page.getByRole('radio', { name: /Stredná/ }).click();
 
     await startGame(page, '/rule-switch');
     await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.locator('[data-answer-side]:visible')).toHaveCount(2);
     const mediumRules = await playRuleSwitchSession();
     expect(mediumRules.map(r => r.switched)).toEqual([false, false, true, false, true, false]);
     expect(mediumRules[1]!.rule).toBe(mediumRules[0]!.rule);
     expect(mediumRules[2]!.rule).not.toBe(mediumRules[0]!.rule);
     expect(mediumRules[4]!.rule).toBe(mediumRules[0]!.rule);
+
+    // Hard: 2 switches (rounds 2 and 4, min 2-round run), 4 square cards
+    await page.goto('/settings/games/RULE_SWITCH');
+    await unlockParentGate(page);
+    await page.getByRole('radio', { name: /Ťažká/ }).click();
+
+    await startGame(page, '/rule-switch');
+    await waitForGamePhase(page, 'awaiting-answer');
+    await expect(page.locator('[data-answer-side]:visible')).toHaveCount(4);
+    for (const side of ['card-1', 'card-2', 'card-3', 'card-4'] as const) {
+      const box = await page.locator(`[data-answer-side="${side}"]:visible`).boundingBox();
+      expect(box).toBeTruthy();
+      expect(Math.abs(box!.width - box!.height)).toBeLessThanOrEqual(4);
+    }
+    const hardRules = await playRuleSwitchSession();
+    expect(hardRules.map(r => r.switched)).toEqual([false, false, true, false, true, false]);
+    expect(hardRules[1]!.rule).toBe(hardRules[0]!.rule);
+    expect(hardRules[2]!.rule).not.toBe(hardRules[0]!.rule);
+    expect(hardRules[3]!.rule).toBe(hardRules[2]!.rule);
+    expect(hardRules[4]!.rule).toBe(hardRules[0]!.rule);
+    expect(hardRules[5]!.rule).toBe(hardRules[4]!.rule);
     await expect(page.getByRole('button', { name: 'Hrať znova' })).toBeVisible();
   });
 

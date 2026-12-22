@@ -14,7 +14,7 @@ import { GamePrompt } from '../../shared/game/GamePrompt';
 import { GameShell, type GameShellCompletion, type GameShellFeedback } from '../../shared/game/GameShell';
 import { createSessionSeedOffset } from '../../shared/game/logic/gridUtils';
 import { applyChoiceMiss, createChoiceHintState, type ChoiceHintState } from '../../shared/game/logic/logicHint';
-import { formatLogicTokenLabel } from '../../shared/game/logic/logicPalette';
+import { formatLogicTokenLabel, type LogicToken } from '../../shared/game/logic/logicPalette';
 import { LogicShapeToken } from '../../shared/game/logic/logicShapes';
 import { flyVisualClone, waitCueDelay } from '../../shared/game/logic/visualCueMotion';
 import { PlayTray } from '../../shared/game/materials/PlayTray';
@@ -34,12 +34,13 @@ import {
   RULE_SWITCH_TOTAL_ROUNDS,
   buildRuleSwitchSessionRounds,
   type RuleSwitchRound,
+  type RuleSwitchSide,
 } from './ruleSwitchLogic';
 
 const COLOR_RULE_TEXT = msg('Vyber rovnakú farbu!');
 const SHAPE_RULE_TEXT = msg('Vyber rovnaký tvar!');
 const SWITCH_ALERT_TEXT = msg('Nové pravidlo!');
-const ANSWER_GROUP_LABEL = msg('Vyber z dvoch možností');
+const ANSWER_GROUP_LABEL = msg('Vyber z možností');
 
 function buildRuleSwitchAudio(round: RuleSwitchRound, locale: string): AudioSpec {
   const ruleClip = getPhraseClip(locale, round.activeRule === 'color' ? 'ruleSwitchColor' : 'ruleSwitchShape');
@@ -63,8 +64,8 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
   const [sessionIndex, setSessionIndex] = useState(createSessionSeedOffset);
   const [roundIndex, setRoundIndex] = useState(0);
   const [hint, setHint] = useState<ChoiceHintState>(() => createChoiceHintState());
-  const [flyingSide, setFlyingSide] = useState<'left' | 'right' | null>(null);
-  const [matchedSide, setMatchedSide] = useState<'left' | 'right' | null>(null);
+  const [flyingSide, setFlyingSide] = useState<RuleSwitchSide | null>(null);
+  const [matchedSide, setMatchedSide] = useState<RuleSwitchSide | null>(null);
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
 
@@ -138,7 +139,7 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
   }, [locale, replayPrompt, round]);
 
   const handleChoose = useCallback(
-    async (side: 'left' | 'right') => {
+    async (side: RuleSwitchSide) => {
       if (!canAnswer || answerLockRef.current) return;
       if (hint.eliminatedIds.includes(side)) return;
       answerLockRef.current = true;
@@ -183,7 +184,7 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
           return;
         }
         playBumpSound();
-        setHint(prev => applyChoiceMiss(prev, side, ['left', 'right']));
+        setHint(prev => applyChoiceMiss(prev, side, round.trays.map(tray => tray.side)));
         await resolveAnswer({
           answerId: side,
           outcome: 'wrong',
@@ -193,7 +194,7 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
         answerLockRef.current = false;
       }
     },
-    [canAnswer, hint.eliminatedIds, locale, praiseEntries, resolveAnswer, round.correctSide, shouldReduceMotion],
+    [canAnswer, hint.eliminatedIds, locale, praiseEntries, resolveAnswer, round.correctSide, round.trays, shouldReduceMotion],
   );
 
   const instruction = round.activeRule === 'color' ? t(COLOR_RULE_TEXT) : t(SHAPE_RULE_TEXT);
@@ -223,7 +224,7 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
     onHome: onExit,
   };
 
-  const renderTrayCard = (token: typeof round.leftTray, side: 'left' | 'right') => {
+  const renderTrayCard = (token: LogicToken, side: RuleSwitchSide) => {
     const isSpotlight = hint.spotlightCorrect && round.correctSide === side;
     const isMatched = matchedSide === side;
     const isFlying = flyingSide === side;
@@ -311,12 +312,7 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
           maxTileSize="240px"
           disabled={!canAnswer || flyingSide !== null}
         >
-          {(
-            [
-              ['left', round.leftTray],
-              ['right', round.rightTray],
-            ] as const
-          ).map(([side, token]) => {
+          {round.trays.map(({ side, token }) => {
             const isEliminated = hint.eliminatedIds.includes(side);
             return (
               <TactilePiece

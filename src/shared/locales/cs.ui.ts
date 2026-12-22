@@ -491,7 +491,7 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'Hra s prepínaním pravidiel': 'Hra s přepínáním pravidel',
   'Vyber rovnakú farbu!': 'Vyber stejnou barvu!',
   'Vyber rovnaký tvar!': 'Vyber stejný tvar!',
-  'Vyber z dvoch možností': 'Vyber ze dvou možností',
+  'Vyber z možností': 'Vyber z možností',
   'Nové pravidlo!': 'Nové pravidlo!',
   'Farba': 'Barva',
   'Tvar': 'Tvar',
