@@ -34,6 +34,7 @@ import { cn } from '../../shared/ui';
 import { MazeBoard } from './MazeBoard';
 import {
   buildMazePuzzle,
+  canStepMaze,
   getMazeHintPath,
   getMazeSolutionDirs,
   moveMazePlayer,
@@ -374,14 +375,17 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
     >
       <PlayTray
         label={t('Bludisko')}
-        className="[@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-4"
+        className="gap-3 p-3.5 sm:gap-6 sm:p-6 lg:flex-row lg:gap-10 [@media(max-width:380px)]:gap-2 [@media(max-width:380px)]:p-2 [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-5 [@media(max-height:480px)]:p-2"
       >
         <div
           className={cn(
-            'flex min-h-0 min-w-0 w-full flex-1 items-center justify-center [container-type:size] [@media(max-height:480px)]:h-full',
-            puzzle.rows === 4 && 'max-h-[280px] max-w-[280px] [@media(max-height:480px)]:max-h-[172px] [@media(max-height:480px)]:max-w-[172px]',
-            puzzle.rows === 5 && 'max-h-[306px] max-w-[306px] [@media(max-height:480px)]:max-h-[176px] [@media(max-height:480px)]:max-w-[176px]',
-            puzzle.rows === 6 && 'max-h-[332px] max-w-[332px] [@media(max-height:480px)]:max-h-[180px] [@media(max-height:480px)]:max-w-[180px]',
+            'flex min-h-0 min-w-0 w-full flex-1 items-center justify-center [container-type:size] lg:h-full [@media(max-height:480px)]:h-full',
+            puzzle.rows === 4 &&
+              'max-h-[280px] max-w-[280px] sm:max-h-[380px] sm:max-w-[380px] [@media(max-width:380px)]:max-h-[240px] [@media(max-width:380px)]:max-w-[240px] [@media(max-height:480px)]:max-h-[172px] [@media(max-height:480px)]:max-w-[172px]',
+            puzzle.rows === 5 &&
+              'max-h-[306px] max-w-[306px] sm:max-h-[400px] sm:max-w-[400px] [@media(max-width:380px)]:max-h-[248px] [@media(max-width:380px)]:max-w-[248px] [@media(max-height:480px)]:max-h-[176px] [@media(max-height:480px)]:max-w-[176px]',
+            puzzle.rows === 6 &&
+              'max-h-[328px] max-w-[328px] sm:max-h-[420px] sm:max-w-[420px] [@media(max-width:380px)]:max-h-[252px] [@media(max-width:380px)]:max-w-[252px] [@media(max-height:480px)]:max-h-[180px] [@media(max-height:480px)]:max-w-[180px]',
           )}
         >
           <MazeBoard
@@ -403,27 +407,39 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
         <div data-testid="game-answer-region" className="shrink-0">
           <div
             data-testid="maze-dpad"
-            className="grid grid-cols-3 gap-1.5 [@media(max-height:480px)]:gap-1"
+            className="grid grid-cols-3 gap-3 sm:gap-4 [@media(max-width:380px)]:gap-2 [@media(max-height:480px)]:gap-2"
             aria-label={t('Šípky na pohyb')}
           >
             <div />
-            {(['up', 'left', 'down', 'right'] as const).map((dir, index) => (
-              <React.Fragment key={dir}>
-                {index === 1 && <div />}
-                <TactilePiece
-                  as="button"
-                  material="wood"
-                  visualRole="answer"
-                  label={dirLabels[dir]}
-                  disabled={!canAnswer}
-                  data-maze-dir={dir}
-                  onPress={() => stepDirection(dir)}
-                  className="h-12 w-12 min-h-[48px] min-w-[48px]"
-                >
-                  <GridDirectionArrow dir={dir} className="h-6 w-6" />
-                </TactilePiece>
-              </React.Fragment>
-            ))}
+            {(['up', 'left', 'down', 'right'] as const).map((dir, index) => {
+              const isOpen = canStepMaze(puzzle, playerPos, dir, hasKey);
+              return (
+                <React.Fragment key={dir}>
+                  {index === 1 && <div />}
+                  <TactilePiece
+                    as="button"
+                    material="wood"
+                    visualRole="answer"
+                    label={dirLabels[dir]}
+                    disabled={!canAnswer}
+                    data-maze-dir={dir}
+                    data-maze-open={isOpen ? 'true' : 'false'}
+                    onPress={() => stepDirection(dir)}
+                    className={cn(
+                      'h-[76px] w-[76px] min-h-[76px] min-w-[76px] rounded-[24px] sm:h-[88px] sm:w-[88px] sm:min-h-[88px] sm:min-w-[88px] [@media(max-width:380px)]:h-[56px] [@media(max-width:380px)]:w-[56px] [@media(max-width:380px)]:min-h-[56px] [@media(max-width:380px)]:min-w-[56px] [@media(max-height:480px)]:h-14 [@media(max-height:480px)]:w-14 [@media(max-height:480px)]:min-h-14 [@media(max-height:480px)]:min-w-14',
+                      isOpen
+                        ? '!border-2 !border-amber-400/90 !bg-white !text-text-main hover:!bg-amber-50/70'
+                        : '!border !border-[#d7c8b2] !bg-[#e9dfd0]/85 !text-text-muted/55 opacity-65',
+                    )}
+                  >
+                    <GridDirectionArrow
+                      dir={dir}
+                      className="h-9 w-9 sm:h-11 sm:w-11 [@media(max-width:380px)]:h-7 [@media(max-width:380px)]:w-7 [@media(max-height:480px)]:h-7 [@media(max-height:480px)]:w-7"
+                    />
+                  </TactilePiece>
+                </React.Fragment>
+              );
+            })}
           </div>
         </div>
       </PlayTray>

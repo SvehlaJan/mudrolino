@@ -105,6 +105,36 @@ test.describe('Logic Wave 2 (MAZE, MIRROR, CODE_PATH)', () => {
     await expectNoHorizontalOverflow(page);
   });
 
+  test('MAZE D-pad provides child-sized targets and highlights open vs blocked directions at 390x844', async ({ page }) => {
+    await stubSpeechSynthesis(page);
+    await page.setViewportSize(CANONICAL_VIEWPORTS.phonePortrait);
+    await startGame(page, '/maze');
+    await waitForGamePhase(page, 'awaiting-answer');
+
+    const initial = await readWave2State(page);
+    const firstDir = initial.solutionDirs?.[0];
+    expect(firstDir).toBeTruthy();
+
+    for (const dir of ['up', 'left', 'down', 'right'] as const) {
+      const box = await page.locator(`[data-maze-dir="${dir}"]`).boundingBox();
+      expect(box).toBeTruthy();
+      expect(box!.width).toBeGreaterThanOrEqual(72);
+      expect(box!.height).toBeGreaterThanOrEqual(72);
+    }
+
+    await expect(page.locator('[data-maze-dir="up"]')).toHaveAttribute('data-maze-open', 'false');
+    await expect(page.locator('[data-maze-dir="left"]')).toHaveAttribute('data-maze-open', 'false');
+    await expect(page.locator(`[data-maze-dir="${firstDir}"]`)).toHaveAttribute('data-maze-open', 'true');
+
+    // Blocked directions stay pressable for bump feedback without moving the player.
+    await page.locator('[data-maze-dir="up"]').click();
+    await expect.poll(async () => (await readWave2State(page)).playerPos).toEqual({ r: 0, c: 0 });
+
+    await page.locator(`[data-maze-dir="${firstDir}"]`).click();
+    await expect.poll(async () => (await readWave2State(page)).playerPos).not.toEqual({ r: 0, c: 0 });
+    await expectNoHorizontalOverflow(page);
+  });
+
   test('MIRROR flashes wrong cell + left counterpart without failing, supports color picker, and completes round', async ({ page }) => {
     await stubSpeechSynthesis(page);
     await startGame(page, '/mirror');
