@@ -198,6 +198,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
 
   const itemsById = useMemo(() => new Map(round.items.map(i => [i.id, i])), [round]);
+  const trayIdSet = useMemo(() => new Set(board.trayIds), [board.trayIds]);
 
   const startNextRound = useCallback(() => {
     cueAbortRef.current?.abort();
@@ -371,6 +372,8 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   const handleReturnSlot = useCallback(
     async (slotIndex: number) => {
       if (!canAnswer || evaluatingRef.current || movingRef.current) return;
+      const tileId = board.slots[slotIndex];
+      const trayIndex = tileId ? board.trayOrder.indexOf(tileId) : -1;
       const next = returnSequenceSlot(board, slotIndex);
       if (next === board) return;
       playTapSound();
@@ -378,6 +381,9 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
       if (!shouldReduceMotion && typeof document !== 'undefined') {
         const sourceEl = document.querySelector<HTMLElement>(`[data-sequence-slot="${slotIndex}"]`);
         const targetEl =
+          (trayIndex >= 0
+            ? document.querySelector<HTMLElement>(`[data-testid="play-tray"] [data-tray-index="${trayIndex}"]`)
+            : null) ??
           document.querySelector<HTMLElement>('[data-testid="play-tray"] [data-testid="game-answer-region"]') ??
           document.querySelector<HTMLElement>('[data-testid="play-tray"]');
         if (sourceEl && targetEl) {
@@ -503,6 +509,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                 }
                 onClick={item && !visuallyLocked && !isWrongSlot && !isTileMoving ? () => void handleReturnSlot(idx) : undefined}
                 className={cn(
+                  'h-16 w-16 p-0 sm:h-18 sm:w-18 [@media(max-width:380px)]:h-12 [@media(max-width:380px)]:w-12 [@media(max-width:380px)]:p-0 [@media(max-height:480px)]:h-10 [@media(max-height:480px)]:w-10 [@media(max-height:480px)]:p-0',
                   item && !visuallyLocked && !isWrongSlot && 'cursor-pointer hover:bg-selected-surface/50',
                   visuallyLocked && !isWaving && 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-400/70 motion-safe:animate-cue-pop',
                   isWrongSlot && 'border-red-500 bg-red-50 ring-2 ring-red-400/80 motion-safe:animate-shake',
@@ -522,9 +529,21 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
             choiceLayout="tiles"
             disabled={!canAnswer || isTileMoving}
           >
-            {board.trayIds.map(tileId => {
+            {board.trayOrder.map((tileId, trayIndex) => {
               const item = itemsById.get(tileId);
               if (!item) return null;
+              if (!trayIdSet.has(tileId)) {
+                return (
+                  <div
+                    key={`sequence-empty-${trayIndex}`}
+                    data-tray-index={trayIndex}
+                    data-answer-layout-placeholder="true"
+                    aria-hidden="true"
+                    style={{ width: 'var(--tile-size)', height: 'var(--tile-size)', flex: '0 0 auto' }}
+                    className="min-h-[48px] min-w-[48px] rounded-[22px] border-2 border-dashed border-black/25 bg-white/60"
+                  />
+                );
+              }
               return (
                 <TactilePiece
                   key={item.id}
@@ -537,6 +556,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                       : t(item.label)
                   }
                   data-tile-id={item.id}
+                  data-tray-index={trayIndex}
                   className={cn(
                     'touch-none select-none cursor-grab transition-opacity duration-75',
                     flyingTileId === item.id && 'opacity-0',

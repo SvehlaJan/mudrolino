@@ -57,4 +57,36 @@ describe('sequenceLogic (500-seed seriation & causal partial-lock invariants)', 
     expect(solved.status).toBe('solved');
     expect(solved.board.lockedSlots).toEqual([true, true, true]);
   });
+
+  it('keeps trayOrder invariant and restores returned tiles to their original trayOrder positions', () => {
+    const round = buildSequenceRound('easy', 0, 7);
+    const initialOrder = round.shuffledTray.map(i => i.id);
+    const [first, middle, last] = initialOrder as [string, string, string];
+    let board = createSequenceBoard(round);
+    expect(board.trayOrder).toEqual(initialOrder);
+    expect(board.trayIds).toEqual(initialOrder);
+
+    // Place first and middle tiles; only last remains
+    board = placeSequenceTile(board, first);
+    board = placeSequenceTile(board, middle);
+    expect(board.trayOrder).toEqual(initialOrder);
+    expect(board.trayIds).toEqual([last]);
+
+    // Manually returning the first tile puts it back before `last`, not at the end
+    board = returnSequenceSlot(board, 0);
+    expect(board.trayOrder).toEqual(initialOrder);
+    expect(board.trayIds).toEqual([first, last]);
+
+    // Place remaining tiles incorrectly across slots so partial-retry returns misplaced ones in trayOrder
+    const [a, b, c] = round.correctOrder as [string, string, string];
+    let wrongBoard = createSequenceBoard(round);
+    wrongBoard = placeSequenceTile(wrongBoard, a, 0);
+    wrongBoard = placeSequenceTile(wrongBoard, c, 1);
+    wrongBoard = placeSequenceTile(wrongBoard, b, 2);
+
+    const partial = evaluateSequenceBoard(wrongBoard);
+    expect(partial.status).toBe('partial-retry');
+    expect(partial.board.trayOrder).toEqual(initialOrder);
+    expect(partial.board.trayIds).toEqual(initialOrder.filter(id => id !== a));
+  });
 });

@@ -33,6 +33,7 @@ export interface SequenceRound {
 
 export interface SequenceBoardState {
   correctOrder: string[];
+  trayOrder: string[];
   slots: Array<string | null>;
   lockedSlots: boolean[];
   trayIds: string[];
@@ -171,12 +172,19 @@ export function buildSequenceRound(
   };
 }
 
+function orderTrayIds(trayOrder: readonly string[], ids: readonly string[]): string[] {
+  const present = new Set(ids);
+  return trayOrder.filter(id => present.has(id));
+}
+
 export function createSequenceBoard(round: SequenceRound): SequenceBoardState {
+  const trayOrder = round.shuffledTray.map(i => i.id);
   return {
     correctOrder: round.correctOrder,
+    trayOrder,
     slots: round.correctOrder.map(() => null),
     lockedSlots: round.correctOrder.map(() => false),
-    trayIds: round.shuffledTray.map(i => i.id),
+    trayIds: [...trayOrder],
   };
 }
 
@@ -213,7 +221,7 @@ export function returnSequenceSlot(board: SequenceBoardState, slotIndex: number)
   return {
     ...board,
     slots: nextSlots,
-    trayIds: [...board.trayIds, tileId],
+    trayIds: orderTrayIds(board.trayOrder, [...board.trayIds, tileId]),
   };
 }
 
@@ -254,7 +262,7 @@ export function evaluateSequenceBoard(board: SequenceBoardState): SequenceEvalua
       ...board,
       slots: nextSlots,
       lockedSlots: nextLocked,
-      trayIds: [...board.trayIds, ...returned],
+      trayIds: orderTrayIds(board.trayOrder, [...board.trayIds, ...returned]),
     },
     returnedCount: returned.length,
   };

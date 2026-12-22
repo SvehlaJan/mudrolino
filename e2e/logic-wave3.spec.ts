@@ -171,4 +171,110 @@ test.describe('Logic Wave 3 (ROTATION, RULE_SWITCH, DETECTIVE, SEQUENCE)', () =>
     // Finish the round by clicking remaining tiles in correct left-to-right order
     await completeCurrentRound(page, 'SEQUENCE', 'answered-correctly');
   });
+
+  test('SEQUENCE keeps tray tile positions stable with placeholders on desktop and narrow phone', async ({ page }) => {
+    const readTrayRects = async () =>
+      page
+        .getByTestId('play-tray')
+        .locator('[data-tray-index]')
+        .evaluateAll(items =>
+          items.map(item => {
+            const { x, y, width, height } = item.getBoundingClientRect();
+            return {
+              trayIndex: item.getAttribute('data-tray-index'),
+              tileId: item.getAttribute('data-tile-id'),
+              placeholder: item.getAttribute('data-answer-layout-placeholder'),
+              x,
+              y,
+              width,
+              height,
+            };
+          }),
+        );
+
+    const expectSameTrayRects = (
+      actual: Awaited<ReturnType<typeof readTrayRects>>,
+      expected: Awaited<ReturnType<typeof readTrayRects>>,
+    ) => {
+      expect(actual).toHaveLength(expected.length);
+      actual.forEach((cell, index) => {
+        expect(cell.trayIndex).toBe(expected[index]!.trayIndex);
+        expect(cell.x).toBeCloseTo(expected[index]!.x, 0);
+        expect(cell.y).toBeCloseTo(expected[index]!.y, 0);
+        expect(cell.width).toBeCloseTo(expected[index]!.width, 0);
+        expect(cell.height).toBeCloseTo(expected[index]!.height, 0);
+      });
+    };
+
+    await stubSpeechSynthesis(page);
+
+    // Desktop (1280x900, single flex row)
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await startGame(page, '/sequence');
+    await waitForGamePhase(page, 'awaiting-answer');
+
+    const tray = page.getByTestId('play-tray');
+    const rail = page.getByTestId('word-rail');
+    const slot0 = rail.locator('[data-sequence-slot="0"]');
+    const desktopInitial = await readTrayRects();
+    expect(desktopInitial).toHaveLength(3);
+
+    const firstCell = desktopInitial[0]!;
+    expect(firstCell.tileId).toBeTruthy();
+    await tray.locator(`[data-tile-id=${JSON.stringify(firstCell.tileId)}]`).click();
+    await expect(slot0).toHaveAttribute('data-slot-state', 'filled');
+
+    const desktopAfterPlace = await readTrayRects();
+    expectSameTrayRects(desktopAfterPlace, desktopInitial);
+    const placeholder = tray.locator('[data-answer-layout-placeholder="true"]');
+    await expect(placeholder).toHaveCount(1);
+    await expect(placeholder).toHaveAttribute('data-tray-index', firstCell.trayIndex!);
+    await expect(placeholder).toHaveAttribute('aria-hidden', 'true');
+    await expect(placeholder.locator('button')).toHaveCount(0);
+    expect(await placeholder.evaluate(el => getComputedStyle(el).borderStyle)).toBe('dashed');
+
+    // Clicking the placed slot returns the tile to its exact original tray slot
+    await slot0.click();
+    await expect(slot0).toHaveAttribute('data-slot-state', 'active');
+    const desktopAfterReturn = await readTrayRects();
+    expectSameTrayRects(desktopAfterReturn, desktopInitial);
+    expect(desktopAfterReturn[0]!.tileId).toBe(firstCell.tileId);
+    await expect(placeholder).toHaveCount(0);
+
+    // Partial wrong submission locks `a` as a placeholder and returns `b`/`c` to their original indices
+    const easyState = await readWave3State(page);
+    const [a, b, c] = easyState.correctTileOrder as [string, string, string];
+    const indexByTileId = new Map(desktopInitial.map(cell => [cell.tileId!, cell.trayIndex!]));
+    await tray.locator(`[data-tile-id=${JSON.stringify(a)}]`).click();
+    await tray.locator(`[data-tile-id=${JSON.stringify(c)}]`).click();
+    await tray.locator(`[data-tile-id=${JSON.stringify(b)}]`).click();
+    await expect.poll(async () => (await readWave3State(page)).lockedSlots).toEqual([true, false, false]);
+    await waitForGamePhase(page, 'awaiting-answer');
+
+    const desktopAfterPartial = await readTrayRects();
+    expectSameTrayRects(desktopAfterPartial, desktopInitial);
+    await expect(placeholder).toHaveCount(1);
+    await expect(placeholder).toHaveAttribute('data-tray-index', indexByTileId.get(a)!);
+    await expect(tray.locator(`[data-tile-id=${JSON.stringify(b)}]`)).toHaveAttribute('data-tray-index', indexByTileId.get(b)!);
+    await expect(tray.locator(`[data-tile-id=${JSON.stringify(c)}]`)).toHaveAttribute('data-tray-index', indexByTileId.get(c)!);
+
+    // Narrow phone (320x568, hard difficulty with 4-5 tiles wrapping into a grid)
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/settings/games/SEQUENCE');
+    await unlockParentGate(page);
+    await page.getByRole('radio', { name: /Ťažká/ }).click();
+
+    await startGame(page, '/sequence');
+    await waitForGamePhase(page, 'awaiting-answer');
+
+    const phoneInitial = await readTrayRects();
+    expect(phoneInitial.length).toBeGreaterThanOrEqual(4);
+    const phoneFirst = phoneInitial[0]!;
+    await tray.locator(`[data-tile-id=${JSON.stringify(phoneFirst.tileId)}]`).click();
+    await expect(slot0).toHaveAttribute('data-slot-state', 'filled');
+
+    const phoneAfterPlace = await readTrayRects();
+    expectSameTrayRects(phoneAfterPlace, phoneInitial);
+    await expect(tray.locator('[data-answer-layout-placeholder="true"]')).toHaveCount(1);
+  });
 });
