@@ -1,7 +1,9 @@
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -15,6 +17,51 @@ function identityPlugin(mode: string): Plugin {
     name: 'teo-build-identity',
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'build-identity.json', source: JSON.stringify(buildIdentity(mode)) });
+    },
+  };
+}
+
+function scanLocaleAudioManifest(audioRoot: string): Record<string, Array<{ url: string; revision: string }>> {
+  const manifest: Record<string, Array<{ url: string; revision: string }>> = {};
+  if (!existsSync(audioRoot)) return manifest;
+
+  const walk = (dir: string, out: string[]) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(fullPath, out);
+      else if (/\.(mp3|ogg|wav)$/i.test(entry.name)) out.push(fullPath);
+    }
+  };
+
+  for (const localeEntry of readdirSync(audioRoot, { withFileTypes: true })) {
+    if (!localeEntry.isDirectory()) continue;
+    const locale = localeEntry.name;
+    const files: string[] = [];
+    walk(path.join(audioRoot, locale), files);
+    files.sort();
+    manifest[locale] = files.map((filePath) => {
+      const rel = path.relative(path.join(audioRoot, '..'), filePath).split(path.sep).join('/');
+      const revision = createHash('sha256').update(readFileSync(filePath)).digest('hex').slice(0, 8);
+      return { url: `/${rel}`, revision };
+    });
+  }
+  return manifest;
+}
+
+function localeAudioManifestPlugin(): Plugin {
+  const virtualId = 'virtual:locale-audio-manifest';
+  const resolvedId = `\0${virtualId}`;
+  return {
+    name: 'teo-locale-audio-manifest',
+    resolveId(id) {
+      if (id === virtualId) return resolvedId;
+      return undefined;
+    },
+    load(id) {
+      if (id !== resolvedId) return undefined;
+      const audioRoot = path.resolve(__dirname, 'public', 'audio');
+      const manifest = scanLocaleAudioManifest(audioRoot);
+      return `export const LOCALE_AUDIO_MANIFEST = ${JSON.stringify(manifest)};`;
     },
   };
 }
@@ -58,6 +105,7 @@ export default defineConfig(({mode}) => {
       react(),
       tailwindcss(),
       pwaHtmlMetadataPlugin(),
+      localeAudioManifestPlugin(),
       VitePWA(pwaPluginOptions),
       identityPlugin(mode),
       ...(uploadSourceMaps

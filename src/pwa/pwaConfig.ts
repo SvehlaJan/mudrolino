@@ -14,12 +14,14 @@ type PwaManifest = Partial<ManifestOptions> & {
   icons: NonNullable<ManifestOptions['icons']>;
 };
 
+export const AUDIO_CACHE_NAME = 'mudrolino-audio-v1';
+
 export const pwaBrand = {
   appName: 'Mudrolíno',
   shortName: 'Mudrolíno',
   // Install sheets and link previews show one description to Slovak and Czech
   // families alike; this line reads naturally in both languages.
-  description: 'Písmenká, slabiky a čísla hrou.',
+  description: 'Písmenká, slabiky, čísla a logika hrou.',
   themeColor: '#F53D4C',
   backgroundColor: '#F4F1EA',
   // Link previews need absolute URLs; this is the friends-and-family address.
@@ -86,6 +88,14 @@ export const pwaHtmlHeadTags: HtmlTagDescriptor[] = [
     attrs: {
       name: 'apple-mobile-web-app-capable',
       content: 'yes',
+    },
+    injectTo: 'head',
+  },
+  {
+    tag: 'meta',
+    attrs: {
+      name: 'google',
+      content: 'notranslate',
     },
     injectTo: 'head',
   },
@@ -166,9 +176,19 @@ export const pwaPluginOptions: Partial<VitePWAOptions> = {
     globPatterns: [
       '**/*.{js,css,html,webmanifest}',
       'assets/bear-still-*.png',
-      'audio/**/*.{mp3,ogg,wav}',
       'fonts/**/*.woff2',
       'pwa/**/*.svg',
+    ],
+    runtimeCaching: [
+      {
+        urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/audio\/.+\.(?:mp3|ogg|wav)$/i.test(url.pathname),
+        handler: 'CacheFirst',
+        options: {
+          cacheName: AUDIO_CACHE_NAME,
+          cacheableResponse: { statuses: [0, 200] },
+          rangeRequests: true,
+        },
+      },
     ],
     globIgnores: [
       'avatar/**/*.glb',

@@ -669,4 +669,19 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'Usporiadanie podľa veľkosti a časovej postupnosti': 'Uspořádání podle velikosti a časové posloupnosti',
   'Prepája seriáciu (zoradenie od najmenšieho po najväčší) s chápaním príčiny a následku v krátkych obrázkových príbehoch. Učí dieťa vnímať poradie, postupnosť a štruktúru deja.': 'Propojuje seriaci (seřazení od nejmenšího po největší) s chápáním příčiny a následku v krátkých obrázkových příbězích. Učí dítě vnímat pořadí, posloupnost a strukturu děje.',
   'Pri obrázkovom príbehu poproste dieťa, aby na záver krátko vyrozprávalo, čo sa stalo najskôr, potom a nakoniec.': 'U obrázkového příběhu poproste dítě, aby na závěr krátce převyprávělo, co se stalo nejdřív, potom a nakonec.',
+
+  // In-app browser notice & help FAQ
+  'Otvorte v Safari': 'Otevřete v Safari',
+  'Otvorte v prehliadači': 'Otevřete v prohlížeči',
+  'V tomto okne nejde aplikáciu pridať na plochu a dáta sa nemusia uložiť. Ťuknite na menu a zvoľte Otvoriť v prehliadači.':
+    'V tomto okně nejde aplikaci přidat na plochu a data se nemusí uložit. Klepněte na menu a zvolte Otevřít v prohlížeči.',
+  'Rýchla pomoc a časté otázky': 'Rychlá nápověda a časté otázky',
+  'Nepočujete zvuk na iPhone? Skontrolujte prepínač tichého režimu na boku telefónu a hlasitosť médií.':
+    'Neslyšíte zvuk na iPhonu? Zkontrolujte přepínač tichého režimu na boku telefonu a hlasitost médií.',
+  'Pridanie na plochu: v Safari ťuknite na Zdieľať → Pridať na plochu, v Chrome na ⋮ → Pridať na plochu. Odkaz z chatu najprv otvorte v Safari alebo Chrome.':
+    'Přidání na plochu: v Safari klepněte na Sdílet → Přidat na plochu, v Chromu na ⋮ → Přidat na plochu. Odkaz z chatu nejprve otevřete v Safari nebo Chromu.',
+  'Offline režim: po prvom načítaní a pridaní na plochu fungujú hry aj bez internetu (3D medvedík sa zobrazí ako obrázok).':
+    'Offline režim: po prvním načtení a přidání na plochu fungují hry i bez internetu (3D medvídek se zobrazí jako obrázek).',
+  'Záloha a prenos dát: vlastné slová a nahrávky zostávajú v zariadení. Prenesiete ich cez Aplikácia a vzhľad → Záloha.':
+    'Záloha a přenos dat: vlastní slova a nahrávky zůstávají v zařízení. Přenesete je přes Aplikace a vzhled → Záloha.',
 };

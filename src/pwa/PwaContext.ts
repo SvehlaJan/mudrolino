@@ -12,6 +12,7 @@ export interface PwaInstallState {
   canInstall: boolean;
   isStandalone: boolean;
   isIos: boolean;
+  isInAppBrowser: boolean;
   platform: PwaInstallPlatform;
   offlineReady: boolean;
   needRefresh: boolean;

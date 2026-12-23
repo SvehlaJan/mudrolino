@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Download, RefreshCw, Share2, X } from 'lucide-react';
+import { CheckCircle2, Download, ExternalLink, RefreshCw, Share2, X } from 'lucide-react';
 import { Button, Card, IconButton } from '../shared/ui';
 import { pwaBrand } from './pwaConfig';
 import { useT } from '../shared/hooks/useT';
@@ -14,12 +14,14 @@ export function PwaHomeControl({ className }: PwaHomeControlProps) {
   const t = useT();
   const app = { app: pwaBrand.shortName };
   const [showIosHelp, setShowIosHelp] = useState(false);
+  const [dismissedInAppNotice, setDismissedInAppNotice] = useState(false);
 
   const showUpdateBanner = pwa.updateStatus !== 'idle' || pwa.needRefresh;
   const isApplying = pwa.updateStatus === 'applying';
   const isInstallingOnly = pwa.updateStatus === 'installing' && !pwa.needRefresh;
+  const showInAppNotice = pwa.isInAppBrowser && !dismissedInAppNotice && !showUpdateBanner;
 
-  if (!pwa.canInstall && !showUpdateBanner && !pwa.offlineReady && !pwa.registrationError && !showIosHelp) {
+  if (!pwa.canInstall && !showUpdateBanner && !pwa.offlineReady && !pwa.registrationError && !showIosHelp && !showInAppNotice) {
     return null;
   }
 
@@ -123,6 +125,29 @@ export function PwaHomeControl({ className }: PwaHomeControlProps) {
             <IconButton
               label={t('Zavrieť')}
               onClick={() => setShowIosHelp(false)}
+              className="!h-8 !w-8 !bg-shadow/10 !shadow-none"
+            >
+              <X size={16} />
+            </IconButton>
+          </div>
+        </Card>
+      )}
+
+      {showInAppNotice && (
+        <Card className="w-full !rounded-2xl !p-3 text-left !shadow-sm" data-testid="pwa-in-app-banner">
+          <div className="flex items-start gap-2">
+            <ExternalLink size={18} className="mt-1 shrink-0 text-accent-orange" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-text-main">
+                {pwa.isIos ? t('Otvorte v Safari') : t('Otvorte v prehliadači')}
+              </p>
+              <p className="mt-1 text-xs font-semibold leading-snug text-text-muted">
+                {t('V tomto okne nejde aplikáciu pridať na plochu a dáta sa nemusia uložiť. Ťuknite na menu a zvoľte Otvoriť v prehliadači.')}
+              </p>
+            </div>
+            <IconButton
+              label={t('Zavrieť')}
+              onClick={() => setDismissedInAppNotice(true)}
               className="!h-8 !w-8 !bg-shadow/10 !shadow-none"
             >
               <X size={16} />

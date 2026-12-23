@@ -146,4 +146,20 @@ describe('audio playback cancellation and fallback', () => {
       expect(vi.getTimerCount()).toBe(0);
     }
   });
+
+  it('constructs, stops, and resolves failed clips cleanly when speechSynthesis is missing', async () => {
+    const media: Media[] = [];
+    const manager = new AudioManager({
+      initialLocale: 'sk',
+      synth: undefined,
+      createAudio: () => { const clip = new Media(); media.push(clip); return clip; },
+      getOverride: async () => null,
+      recordEvent: () => undefined,
+    });
+    expect(() => manager.stop()).not.toThrow();
+    const play = manager.play({ clips: [clip('missing')] });
+    await flush();
+    media[0].onerror?.();
+    await expect(play).resolves.toBeUndefined();
+  });
 });

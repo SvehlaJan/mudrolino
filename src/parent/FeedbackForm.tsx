@@ -30,7 +30,7 @@ const CATEGORIES: { value: FeedbackCategory; label: string; emoji: string }[] = 
   { value: 'other', label: msg('Iné'), emoji: '💬' },
 ];
 
-export function FeedbackForm({ screen }: { screen: string }) {
+export function FeedbackForm({ screen, helpContent }: { screen: string; helpContent?: React.ReactNode }) {
   const locale = useContentLocale();
   const t = useT();
   const [category, setCategory] = useState<FeedbackCategory | null>(null);
@@ -64,6 +64,7 @@ export function FeedbackForm({ screen }: { screen: string }) {
     <form aria-label={t('Spätná väzba')} className="mt-5 flex min-h-0 flex-1 flex-col rounded-3xl bg-surface p-5"
       onSubmit={event => { event.preventDefault(); void handleSubmit(); }}>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-3">
+        {helpContent}
         <p className="text-sm text-text-muted">{t('Formulár neposiela e-mailovú adresu, preto nemôžeme odpovedať priamo.')}</p>
         <ScreenshotGuidance />
         <Field label={t('Typ správy')} helpText={t('Vyberte, čo chcete nahlásiť.')}>

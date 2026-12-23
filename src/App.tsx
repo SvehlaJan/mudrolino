@@ -131,8 +131,19 @@ export default function App() {
   // Audio unlocker for browsers that require a user gesture
   useEffect(() => {
     const unlockAudio = () => {
-      const utterance = new SpeechSynthesisUtterance('');
-      window.speechSynthesis.speak(utterance);
+      if (
+        typeof window !== 'undefined' &&
+        'speechSynthesis' in window &&
+        window.speechSynthesis &&
+        typeof SpeechSynthesisUtterance !== 'undefined'
+      ) {
+        try {
+          const utterance = new SpeechSynthesisUtterance('');
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          // Ignore WebView speech synthesis restrictions; MP3 playback does not depend on it.
+        }
+      }
       window.removeEventListener('click', unlockAudio);
       window.removeEventListener('touchstart', unlockAudio);
     };
@@ -156,7 +167,7 @@ export default function App() {
   }, [navigate]);
 
   return (
-    <PwaProvider>
+    <PwaProvider locale={locale}>
     <ContentProvider locale={locale}>
     <CompanionStageProvider companionMode={appSettings.companionMode}>
     <div className="min-h-screen bg-bg-light font-app text-text-main relative">

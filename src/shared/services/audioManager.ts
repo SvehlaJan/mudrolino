@@ -30,14 +30,14 @@ export interface AudioUtterance {
 }
 export interface AudioManagerDependencies {
   initialLocale: string;
-  synth: {
+  synth?: {
     onvoiceschanged: unknown;
     paused: boolean;
     cancel(): void;
     getVoices(): SpeechSynthesisVoice[];
     resume(): void;
     speak(utterance: AudioUtterance): void;
-  };
+  } | null;
   createAudio(path: string): AudioMedia;
   createUtterance(text: string): AudioUtterance;
   getOverride(path: string): Promise<Blob | null>;
@@ -59,9 +59,12 @@ export class AudioManager {
   private pendingCancel: (() => void) | null = null;
 
   constructor(dependencies: Partial<AudioManagerDependencies> = {}) {
+    const resolvedSynth = 'synth' in dependencies
+      ? dependencies.synth
+      : (typeof window !== 'undefined' ? window.speechSynthesis : undefined);
     this.dependencies = {
       initialLocale: dependencies.initialLocale ?? loadAppSettings().locale,
-      synth: dependencies.synth ?? window.speechSynthesis,
+      synth: resolvedSynth,
       createAudio: path => new Audio(path),
       createUtterance: text => new SpeechSynthesisUtterance(text),
       getOverride: path => audioOverrideStore.get(path),
@@ -73,7 +76,7 @@ export class AudioManager {
     };
     this.synth = this.dependencies.synth;
     this.locale = this.dependencies.initialLocale;
-    if (this.synth.onvoiceschanged !== undefined) {
+    if (this.synth && this.synth.onvoiceschanged !== undefined) {
       this.synth.onvoiceschanged = () => {};
     }
   }
@@ -92,7 +95,7 @@ export class AudioManager {
       this.currentAudio.currentTime = 0;
       this.currentAudio = null;
     }
-    this.synth.cancel();
+    this.synth?.cancel();
     cancelPending?.();
   }
 
@@ -173,7 +176,12 @@ export class AudioManager {
   private speakAsync(text: string, playbackToken: number): Promise<void> {
     return new Promise((resolve) => {
       if (!this.synth || playbackToken !== this.playbackToken) { resolve(); return; }
-      this.synth.cancel();
+      try {
+        this.synth.cancel();
+      } catch {
+        resolve();
+        return;
+      }
       let settled = false;
       let timeout: ReturnType<typeof setTimeout> | null = null;
       let utterance: AudioUtterance | null = null;
@@ -198,31 +206,37 @@ export class AudioManager {
       this.pendingCancel = settleOnce;
       startDelay = this.dependencies.clock.setTimeout(() => {
         startDelay = null;
-        if (playbackToken !== this.playbackToken) { settleOnce(); return; }
-        utterance = this.dependencies.createUtterance(text);
-        // macOS speech uses the system synthesizer, outside Chromium's --mute-audio output.
-        // Preserve native completion timing while keeping automated test builds silent.
-        if (import.meta.env?.MODE === 'test') utterance.volume = 0;
-        const voices = this.synth.getVoices();
-        const langMap: Record<string, string> = {
-          sk: 'sk-SK', cs: 'cs-CZ', en: 'en-US',
-          fr: 'fr-FR', de: 'de-DE', es: 'es-ES', it: 'it-IT',
-        };
-        const lang = langMap[this.locale] ?? 'sk-SK';
-        const voice = voices.find(v => v.lang === lang || v.lang.startsWith(this.locale + '-'));
-        if (voice) utterance.voice = voice;
-        utterance.lang = lang;
-        utterance.rate = 0.9;
-        utterance.pitch = 1.0;
-        utterance.onend = settleOnce;
-        utterance.onerror = settleOnce;
-        if (this.synth.paused) this.synth.resume();
-        if (playbackToken !== this.playbackToken) { settleOnce(); return; }
-        timeout = this.dependencies.clock.setTimeout(() => {
-          if (playbackToken === this.playbackToken) this.synth.cancel();
-          settleOnce();
-        }, SPEECH_UTTERANCE_TIMEOUT_MS);
+        if (!this.synth || playbackToken !== this.playbackToken) { settleOnce(); return; }
         try {
+          utterance = this.dependencies.createUtterance(text);
+          // macOS speech uses the system synthesizer, outside Chromium's --mute-audio output.
+          // Preserve native completion timing while keeping automated test builds silent.
+          if (import.meta.env?.MODE === 'test') utterance.volume = 0;
+          const voices = this.synth.getVoices();
+          const langMap: Record<string, string> = {
+            sk: 'sk-SK', cs: 'cs-CZ', en: 'en-US',
+            fr: 'fr-FR', de: 'de-DE', es: 'es-ES', it: 'it-IT',
+          };
+          const lang = langMap[this.locale] ?? 'sk-SK';
+          const voice = voices.find(v => v.lang === lang || v.lang.startsWith(this.locale + '-'));
+          if (voice) utterance.voice = voice;
+          utterance.lang = lang;
+          utterance.rate = 0.9;
+          utterance.pitch = 1.0;
+          utterance.onend = settleOnce;
+          utterance.onerror = settleOnce;
+          if (this.synth.paused) this.synth.resume();
+          if (playbackToken !== this.playbackToken) { settleOnce(); return; }
+          timeout = this.dependencies.clock.setTimeout(() => {
+            if (playbackToken === this.playbackToken) {
+              try {
+                this.synth?.cancel();
+              } catch {
+                // Ignore WebView speech cancel errors on timeout.
+              }
+            }
+            settleOnce();
+          }, SPEECH_UTTERANCE_TIMEOUT_MS);
           this.synth.speak(utterance);
         } catch {
           settleOnce();

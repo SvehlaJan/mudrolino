@@ -17,6 +17,7 @@ async function waitForOfflineControl(page: import('@playwright/test').Page) {
     await page.reload();
   }
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.localeAudioCached), { timeout: 30_000 }).toBe('sk');
 }
 
 test.beforeEach(async ({ page }) => {
@@ -24,7 +25,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('installed production shell opens every game and protected routes offline', async ({ page, context }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   await waitForOfflineControl(page);
   await context.setOffline(true);
 
@@ -44,7 +45,16 @@ test('installed production shell opens every game and protected routes offline',
 });
 
 test('bundled literacy and numeracy rounds start offline', async ({ page, context }) => {
+  test.setTimeout(60_000);
   await waitForOfflineControl(page);
+  const audioUrls = await page.evaluate(async () => {
+    const cache = await caches.open('mudrolino-audio-v1');
+    return (await cache.keys()).map((req) => new URL(req.url).pathname);
+  });
+  expect(audioUrls.some((url) => url.startsWith('/audio/sk/'))).toBe(true);
+  expect(audioUrls.some((url) => decodeURIComponent(url).endsWith('/dú.mp3'))).toBe(true);
+  expect(audioUrls.length).toBe(209);
+  expect(audioUrls.some((url) => url.startsWith('/audio/cs/'))).toBe(false);
   await context.setOffline(true);
 
   for (const path of ['/alphabet', '/counting']) {
@@ -69,6 +79,7 @@ test('production manifest and icons are served for installation', async ({ page,
 
 
 test('uncached optional companion cannot block an offline correct answer and renders precached still', async ({ page, context }) => {
+  test.setTimeout(60_000);
   await page.addInitScript(() => {
     const heard: string[] = [];
     (window as typeof window & { offlineHeard?: string[] }).offlineHeard = heard;

@@ -109,7 +109,7 @@ const SK_COPY = {
 
   'parent.share.title': 'Odporučiť priateľom',
   'parent.share.description': 'Pošlite odkaz na Mudrolíno ďalším rodičom.',
-  'parent.share.message': 'Mudrolíno – hravé učenie písmen, slabík a čísel pre predškolákov.',
+  'parent.share.message': 'Mudrolíno – hravé učenie písmen, slabík, čísel a logiky pre predškolákov.',
   'parent.share.copied': 'Odkaz je skopírovaný. Vložte ho do správy.',
   'parent.share.manual': 'Skopírujte tento odkaz:',
 
@@ -247,7 +247,7 @@ const CS_COPY: Record<UiCopyKey, string> = {
 
   'parent.share.title': 'Doporučit přátelům',
   'parent.share.description': 'Pošlete odkaz na Mudrolíno dalším rodičům.',
-  'parent.share.message': 'Mudrolíno – hravé učení písmen, slabik a čísel pro předškoláky.',
+  'parent.share.message': 'Mudrolíno – hravé učení písmen, slabik, čísel a logiky pro předškoláky.',
   'parent.share.copied': 'Odkaz je zkopírovaný. Vložte ho do zprávy.',
   'parent.share.manual': 'Zkopírujte tento odkaz:',
 
