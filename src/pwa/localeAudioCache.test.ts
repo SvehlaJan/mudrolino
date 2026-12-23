@@ -21,10 +21,10 @@ function createMemoryCaches(): {
   entries: Map<string, Response>;
 } {
   const entries = new Map<string, Response>();
-  const encodeKey = (request: string) => new URL(request, 'https://mudrolino.vercel.app').pathname;
+  const encodeKey = (request: string) => new URL(request, 'https://www.mudrolino.com').pathname;
   const handle: AudioCacheHandle = {
     async keys() {
-      return [...entries.keys()].map((url) => ({ url: `https://mudrolino.vercel.app${url}` }) as Request);
+      return [...entries.keys()].map((url) => ({ url: `https://www.mudrolino.com${url}` }) as Request);
     },
     async match(request) {
       return entries.get(encodeKey(request));

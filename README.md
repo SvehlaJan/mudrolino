@@ -4,7 +4,7 @@
 
 An educational web app for preschoolers, with twenty-one touch-friendly games across literacy, numeracy, and logic, spoken instructions, parent-recorded audio, research-backed parent game guides, and printable worksheets. Built with React and TypeScript; family content stays on the device.
 
-**[Try Mudrolíno](https://mudrolino.vercel.app)** · [Engineering decisions](docs/engineering-decisions.md) · [Run locally](#run-locally)
+**[Try Mudrolíno](https://www.mudrolino.com)** · [Engineering decisions](docs/engineering-decisions.md) · [Run locally](#run-locally)
 
 ## Why I built it
 

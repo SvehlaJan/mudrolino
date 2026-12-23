@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { shareApp } from './shareApp';
 
-const data = { title: 'Mudrolíno', text: 'Hry pre predškolákov.', url: 'https://mudrolino.vercel.app' };
+const data = { title: 'Mudrolíno', text: 'Hry pre predškolákov.', url: 'https://www.mudrolino.com' };
 
 describe('shareApp', () => {
   it('uses the system share sheet when the browser has one', async () => {

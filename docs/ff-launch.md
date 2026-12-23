@@ -1,6 +1,6 @@
 # Release and friends-and-family checklist
 
-Production is [mudrolino.vercel.app](https://mudrolino.vercel.app). Production deploys from `release`; `main` and feature branches create previews. Current work is tracked in the [roadmap](../ROADMAP.md). The [original launch notes](history/2026-10-14-friends-family-launch.md) retain the completed October domain and Git migration.
+Production is [www.mudrolino.com](https://www.mudrolino.com). Production deploys from `release`; `main` and feature branches create previews. Current work is tracked in the [roadmap](../ROADMAP.md). The [original launch notes](history/2026-10-14-friends-family-launch.md) retain the completed October domain and Git migration.
 
 ## Release a reviewed change
 
@@ -49,7 +49,7 @@ Family content belongs to its browser and origin. Before changing devices or dom
 > zostávajú len vo vašom zariadení). Zatiaľ ju púšťam len medzi priateľov a
 > kolegov, takže budem vďačný za každú úprimnú spätnú väzbu.
 >
-> 👉 https://mudrolino.vercel.app
+> 👉 https://www.mudrolino.com
 >
 > **Ako začať (dôležité)**
 > 1. Otvorte odkaz priamo v **Safari** (iPhone/iPad) alebo **Chrome** (Android)
@@ -78,7 +78,7 @@ Family content belongs to its browser and origin. Before changing devices or dom
 > zůstávají jen ve vašem zařízení). Zatím ji pouštím jen mezi přátele a kolegy,
 > takže budu vděčný za každou upřímnou zpětnou vazbu.
 >
-> 👉 https://mudrolino.vercel.app
+> 👉 https://www.mudrolino.com
 >
 > **Jak začít (důležité)**
 > 1. Otevřete odkaz přímo v **Safari** (iPhone/iPad) nebo **Chrome** (Android)

@@ -25,7 +25,7 @@ export const pwaBrand = {
   themeColor: '#F53D4C',
   backgroundColor: '#F4F1EA',
   // Link previews need absolute URLs; this is the friends-and-family address.
-  siteUrl: 'https://mudrolino.vercel.app',
+  siteUrl: 'https://www.mudrolino.com',
 } as const;
 
 export const pwaIcons = {

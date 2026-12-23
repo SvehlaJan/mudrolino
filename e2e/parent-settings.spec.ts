@@ -41,7 +41,7 @@ test.describe('Parent dashboard and game settings', () => {
     await page.getByRole('button', { name: /Odporučiť priateľom/ }).click();
 
     await expect(page.getByRole('status').filter({ hasText: 'Odkaz je skopírovaný' })).toBeVisible();
-    expect(await page.evaluate(() => (window as unknown as { copiedText: string }).copiedText)).toBe('https://mudrolino.vercel.app');
+    expect(await page.evaluate(() => (window as unknown as { copiedText: string }).copiedText)).toBe('https://www.mudrolino.com');
     expectNoConsoleErrors(errors);
     expectNoFailedRequests(failedRequests);
   });
