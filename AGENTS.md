@@ -74,6 +74,9 @@ seed, commit/build identity, scene, viewport, errors and failed requests.
 - e2e specs assert no console errors and no failed requests on every route, so a single unrelated 404 fails tests across many routes. Look for one shared cause before debugging a spec.
 - PWA metadata lives in `src/pwa/pwaConfig.ts`. Editing `index.html` achieves nothing — the build overwrites its title and injects the head tags.
 - **IMPORTANT**: never statically import `AvatarScene`, `AvatarModel`, `AvatarSkeletonOverlay`, or `skinnedGarment` from outside `src/avatar/`. three.js is a lazy chunk behind `AvatarPresenter`; a static import silently puts ~950 kB back into the main bundle.
+- Whenever you add, remove, or rewire React component imports in `src/`, run `node --import tsx tools/ui-gallery/generate.ts` so `tools/ui-gallery/inventory.test.ts` stays in sync.
+- `npm run audio:sync-pending` only removes clips that now exist on disk; when adding or renaming `audioKey`s in `sk.ts`/`cs.ts`, update `tools/audio/pending-recordings.json` directly and verify with `npm run test:audio`.
+- Verify every external publication/DOI URL live (search + HTTP check) before adding it to `src/parent/gameGuideData.ts` or docs — never cite authors, titles, or DOIs from memory.
 
 ## Architecture
 

@@ -63,3 +63,10 @@ Do not import a Playwright config from a spec. Shared viewport policy lives in s
 Configs use strict ports, reject server reuse, validate build identity and save JSON reports.
 Use seeded `npm run shots` and inspect only 320px review copies. Keep reduced-motion and
 accessible announcement assertions on visible UI; do not sample transforms of hidden status nodes.
+
+## Running targeted specs & common pitfalls
+
+- Always pass `--config=e2e/playwright.config.ts` (integration), `--config=e2e/playwright.release.config.ts` (release/responsive/a11y), or `--config=e2e/playwright.production.config.ts` (production guards/offline); bare `npx playwright test` has no `baseURL` and fails immediately on `page.goto('/')`.
+- Inside games, assert prompt text on `page.getByTestId('game-visible-instruction')`, not `getByRole('heading', { level: 1 })` (which is the game title).
+- On rounds whose success overlay may auto-advance, guard `Pokračovať` clicks with `.click({ timeout: 2_000 }).catch(() => {})` and poll `__E2E__.gamePhase` for `/^(?:ready|awaiting-answer)$/`.
+- To free a stuck preview port (e.g. `4175`), use `lsof -ti :4175 | xargs -r kill` or `fuser -k 4175/tcp` — never `pkill -f "port 4175"`, which matches and kills the calling shell.
