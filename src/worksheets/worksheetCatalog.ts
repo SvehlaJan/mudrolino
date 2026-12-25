@@ -9,9 +9,9 @@ import type { GameId, GameSettings } from '../shared/types';
 import { msg } from '../shared/i18n';
 
 /**
- * Games included in Stage 1 printable worksheets. Lightweight metadata only (zero React/CSS)
- * so parent settings can link straight to a game's worksheet without pulling worksheet code
- * into the settings chunk.
+ * Games included in printable worksheets (17 paper-friendly games across numeracy, literacy,
+ * and logic). Lightweight metadata only (zero React/CSS) so parent settings can link straight
+ * to a game's worksheet without pulling worksheet code into the settings chunk.
  */
 export const WORKSHEET_GAME_IDS = [
   'COUNTING_ITEMS',
@@ -27,6 +27,10 @@ export const WORKSHEET_GAME_IDS = [
   'MATRICES',
   'MAZE',
   'MIRROR',
+  'CODE_PATH',
+  'ROTATION',
+  'DETECTIVE',
+  'SEQUENCE',
 ] as const;
 
 export type WorksheetGameId = typeof WORKSHEET_GAME_IDS[number];
@@ -59,6 +63,10 @@ export const WORKSHEET_GAME_META: Record<WorksheetGameId, WorksheetGameMeta> = {
   MATRICES: { footprint: 'square', categoryId: 'logic' },
   MAZE: { footprint: 'square', categoryId: 'logic' },
   MIRROR: { footprint: 'square', categoryId: 'logic' },
+  CODE_PATH: { footprint: 'wide', categoryId: 'logic' },
+  ROTATION: { footprint: 'square', categoryId: 'logic' },
+  DETECTIVE: { footprint: 'wide', categoryId: 'logic' },
+  SEQUENCE: { footprint: 'wide', categoryId: 'logic' },
 };
 
 const WORKSHEET_GAME_ID_SET: ReadonlySet<string> = new Set(WORKSHEET_GAME_IDS);
@@ -153,6 +161,8 @@ const AGE_3_4_GAMES: ReadonlySet<WorksheetGameId> = new Set([
   'PATTERNS',
   'ODD_ONE_OUT',
   'MAZE',
+  'DETECTIVE',
+  'SEQUENCE',
 ]);
 
 const AGE_4_5_GAMES: ReadonlySet<WorksheetGameId> = new Set([
@@ -167,6 +177,10 @@ const AGE_4_5_GAMES: ReadonlySet<WorksheetGameId> = new Set([
   'MATRICES',
   'MAZE',
   'MIRROR',
+  'CODE_PATH',
+  'ROTATION',
+  'DETECTIVE',
+  'SEQUENCE',
 ]);
 
 export function getCuratedGamesForPreset(

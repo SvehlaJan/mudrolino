@@ -9,24 +9,34 @@ import { pwaBrand } from '../pwa/pwaConfig';
 import { LOGIC_COLORS } from '../shared/game/logic/logicPalette';
 import { LogicShapeToken } from '../shared/game/logic/logicShapes';
 import { msg, type Translate } from '../shared/i18n';
+import type { CodePathPuzzle } from '../games/code-path/codePathLogic';
+import { DetectiveCharacter } from '../games/detective/DetectiveCharacter';
+import { formatDetectiveInstruction } from '../games/detective/detectiveLogic';
 import type { MatrixCell } from '../games/matrices/matricesLogic';
 import type { MazePuzzle } from '../games/maze/mazeLogic';
 import type { MirrorPuzzle } from '../games/mirror/mirrorLogic';
 import type { OddOneOutItem } from '../games/odd-one-out/oddOneOutLogic';
 import type { PatternItem } from '../games/patterns/patternsLogic';
+import type { SequenceItem } from '../games/sequence/sequenceLogic';
+import type { GridDir } from '../shared/game/logic/gridUtils';
+import type { LogicColorId } from '../shared/game/logic/logicPalette';
 import {
   type AdditionTask,
   type AssemblyTask,
+  type CodePathTask,
   type CompareTask,
   type CompleteLetterTask,
   type CompleteSyllableTask,
   type CountingTask,
+  type DetectiveTask,
   type FirstLetterTask,
   type MatricesTask,
   type MazeTask,
   type MirrorTask,
   type OddOneOutTask,
   type PatternsTask,
+  type RotationTask,
+  type SequenceTask,
   type WordsMatchTask,
   type WorksheetAnswerMode,
   type WorksheetPage,
@@ -41,58 +51,75 @@ interface SheetContext {
   t: Translate;
 }
 
-function getSlotInstruction(slot: WorksheetSlot, answerMode: WorksheetAnswerMode): string {
+function getSlotInstruction(slot: WorksheetSlot, answerMode: WorksheetAnswerMode, t: Translate): string {
   const { task, representation } = slot;
   switch (task.kind) {
     case 'counting':
-      return answerMode === 'write'
+      return t(answerMode === 'write'
         ? msg('Spočítaj a napíš číslo.')
-        : msg('Spočítaj a zakrúžkuj číslo.');
+        : msg('Spočítaj a zakrúžkuj číslo.'));
     case 'compare':
-      return answerMode === 'write' && representation === 'numerals'
+      return t(answerMode === 'write' && representation === 'numerals'
         ? msg('Doplň znamienko < alebo >.')
-        : msg('Zakrúžkuj stranu, kde je viac.');
+        : msg('Zakrúžkuj stranu, kde je viac.'));
     case 'addition':
-      return answerMode === 'write'
+      return t(answerMode === 'write'
         ? msg('Spočítaj a napíš výsledok.')
-        : msg('Spočítaj a zakrúžkuj výsledok.');
+        : msg('Spočítaj a zakrúžkuj výsledok.'));
     case 'first-letter':
-      return answerMode === 'write'
+      return t(answerMode === 'write'
         ? msg('Napíš prvé písmeno.')
-        : msg('Zakrúžkuj prvé písmeno.');
+        : msg('Zakrúžkuj prvé písmeno.'));
     case 'words':
-      return msg('Spoj obrázok so správnym slovom.');
+      return t(msg('Spoj obrázok so správnym slovom.'));
     case 'assembly':
-      return answerMode === 'write'
+      return t(answerMode === 'write'
         ? msg('Poskladaj slabiky a napíš slovo.')
-        : msg('Poskladaj slabiky a zakrúžkuj slovo.');
+        : msg('Poskladaj slabiky a zakrúžkuj slovo.'));
     case 'complete-syllable':
-      return answerMode === 'write'
+      return t(answerMode === 'write'
         ? msg('Doplň chýbajúcu slabiku.')
-        : msg('Zakrúžkuj chýbajúcu slabiku.');
+        : msg('Zakrúžkuj chýbajúcu slabiku.'));
     case 'complete-letter':
       if (task.answers.length === 1) {
-        return answerMode === 'write'
+        return t(answerMode === 'write'
           ? msg('Doplň chýbajúce písmeno.')
-          : msg('Zakrúžkuj chýbajúce písmeno.');
+          : msg('Zakrúžkuj chýbajúce písmeno.'));
       }
-      return answerMode === 'write'
+      return t(answerMode === 'write'
         ? msg('Doplň chýbajúce písmená.')
-        : msg('Zakrúžkuj chýbajúce písmená.');
+        : msg('Zakrúžkuj chýbajúce písmená.'));
     case 'patterns':
-      return answerMode === 'write'
+      return t(answerMode === 'write'
         ? msg('Dokresli, čo patrí do prázdneho okienka.')
-        : msg('Zakrúžkuj, čo patrí do prázdneho okienka.');
+        : msg('Zakrúžkuj, čo patrí do prázdneho okienka.'));
     case 'odd-one-out':
-      return msg('Zakrúžkuj, čo sem nepatrí.');
+      return t(msg('Zakrúžkuj, čo sem nepatrí.'));
     case 'matrices':
-      return msg('Zakrúžkuj chýbajúci obrázok.');
+      return t(msg('Zakrúžkuj chýbajúci obrázok.'));
     case 'maze':
-      return task.puzzle.keyPos
+      return t(task.puzzle.keyPos
         ? msg('Nájdi kľúč a doveď medvedíka k medu.')
-        : msg('Doveď medvedíka k medu.');
+        : msg('Doveď medvedíka k medu.'));
     case 'mirror':
-      return msg('Vyfarbi druhú polovicu ako v zrkadle.');
+      return t(msg('Vyfarbi druhú polovicu ako v zrkadle.'));
+    case 'code-path':
+      return t(answerMode === 'write'
+        ? msg('Nakresli šípky, kadiaľ pôjde medvedík k medu.')
+        : msg('Zakrúžkuj správnu cestu šípok k medu.'));
+    case 'rotation':
+      return t(msg('Zakrúžkuj rovnaký otočený dielik.'));
+    case 'detective':
+      return formatDetectiveInstruction(task.round.clues, t);
+    case 'sequence':
+      if (task.round.mode === 'seriation') {
+        return t(answerMode === 'write'
+          ? msg('Očísluj od najmenšieho po najväčší (1, 2, 3…).')
+          : msg('Spoj obrázky s číslami od najmenšieho po najväčší.'));
+      }
+      return t(answerMode === 'write'
+        ? msg('Očísluj obrázky, ako idú po sebe (1, 2, 3…).')
+        : msg('Spoj obrázky s číslami, ako idú po sebe.'));
   }
 }
 
@@ -517,6 +544,369 @@ function MirrorTaskView({ task }: { task: MirrorTask }) {
   return <MirrorSvg puzzle={task.puzzle} />;
 }
 
+const DIR_ARROW: Record<GridDir, string> = {
+  up: '↑',
+  down: '↓',
+  left: '←',
+  right: '→',
+};
+
+function CodePathGridSvg({ puzzle }: { puzzle: CodePathPuzzle }) {
+  const cellSize = 36;
+  const pad = 6;
+  const width = puzzle.cols * cellSize + pad * 2;
+  const height = puzzle.rows * cellSize + pad * 2;
+  const cx = (col: number) => pad + col * cellSize + cellSize / 2;
+  const cy = (row: number) => pad + row * cellSize + cellSize / 2;
+
+  return (
+    <svg
+      className="ws-codepath-svg"
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label="Mriežka cesty"
+    >
+      {Array.from({ length: puzzle.rows }, (_, r) =>
+        Array.from({ length: puzzle.cols }, (__, c) => (
+          <rect
+            key={`${r}-${c}`}
+            x={pad + c * cellSize}
+            y={pad + r * cellSize}
+            width={cellSize}
+            height={cellSize}
+            fill="#fffbeb"
+            stroke="#94a3b8"
+            strokeWidth={1.8}
+            rx={3}
+          />
+        )),
+      )}
+      {puzzle.obstacles.map((obs, idx) => (
+        <text
+          key={`obs-${idx}`}
+          x={cx(obs.pos.c)}
+          y={cy(obs.pos.r)}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize={20}
+        >
+          {obs.kind === 'rock' ? '🪨' : '💧'}
+        </text>
+      ))}
+      <text x={cx(puzzle.start.c)} y={cy(puzzle.start.r)} textAnchor="middle" dominantBaseline="central" fontSize={21}>🐻</text>
+      <text x={cx(puzzle.goal.c)} y={cy(puzzle.goal.r)} textAnchor="middle" dominantBaseline="central" fontSize={21}>🍯</text>
+    </svg>
+  );
+}
+
+function CodePathTaskView({ task, context }: { task: CodePathTask; context: SheetContext }) {
+  const { puzzle, arrowChoices } = task;
+  return (
+    <div className="ws-codepath-layout">
+      <CodePathGridSvg puzzle={puzzle} />
+      <div className="ws-codepath-panel">
+        {context.answerMode === 'write' ? (
+          <>
+            <div className="ws-codepath-boxes">
+              {puzzle.solutionDirs.map((_, idx) => (
+                <span key={idx} className="ws-codepath-box" data-testid="ws-write-box" />
+              ))}
+            </div>
+            <div className="ws-codepath-legend" aria-hidden="true">↑ ↓ ← →</div>
+          </>
+        ) : (
+          <div className="ws-codepath-choices">
+            {arrowChoices.map((dirs, idx) => (
+              <span key={idx} className="ws-codepath-choice">
+                {dirs.map(dir => DIR_ARROW[dir]).join(' ')}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PolyominoSvg({
+  cells,
+  landmark,
+  angle,
+  mirrored,
+  color,
+  className,
+}: {
+  cells: readonly (readonly [number, number])[];
+  landmark: readonly [number, number];
+  angle: number;
+  mirrored: boolean;
+  color: LogicColorId;
+  className: string;
+}) {
+  const palette = LOGIC_COLORS[color];
+  const minX = Math.min(...cells.map(c => c[0]));
+  const maxX = Math.max(...cells.map(c => c[0]));
+  const minY = Math.min(...cells.map(c => c[1]));
+  const maxY = Math.max(...cells.map(c => c[1]));
+  const w = maxX - minX + 1;
+  const h = maxY - minY + 1;
+  const span = Math.max(w, h, 3);
+  const cellSize = 62 / span;
+  const ox = 50 - (w * cellSize) / 2;
+  const oy = 50 - (h * cellSize) / 2;
+
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
+      <g transform={`translate(50 50) rotate(${angle}) scale(${mirrored ? -1 : 1} 1) translate(-50 -50)`}>
+        {cells.map(([cx, cy], idx) => {
+          const x = ox + (cx - minX) * cellSize;
+          const y = oy + (cy - minY) * cellSize;
+          const isLandmark = cx === landmark[0] && cy === landmark[1];
+          return (
+            <g key={idx}>
+              <rect
+                x={x + 1.2}
+                y={y + 1.2}
+                width={cellSize - 2.4}
+                height={cellSize - 2.4}
+                rx={3.6}
+                fill={palette.fill}
+                stroke={palette.stroke}
+                strokeWidth={2.4}
+              />
+              {isLandmark && (
+                <circle
+                  cx={x + cellSize / 2}
+                  cy={y + cellSize / 2}
+                  r={cellSize * 0.2}
+                  fill="#FDE047"
+                  stroke="#78350F"
+                  strokeWidth={1.6}
+                />
+              )}
+            </g>
+          );
+        })}
+      </g>
+    </svg>
+  );
+}
+
+function RotationTaskView({ task }: { task: RotationTask }) {
+  const { round } = task;
+  const isThree = round.options.length === 3;
+  return (
+    <div className="ws-rotation-wrap">
+      <div className="ws-rotation-target">
+        <PolyominoSvg
+          cells={round.targetCells}
+          landmark={round.targetLandmark}
+          angle={0}
+          mirrored={false}
+          color={round.targetColor}
+          className="ws-rotation-svg ws-rotation-svg--target"
+        />
+      </div>
+      <div className={`ws-rotation-options${isThree ? ' ws-rotation-options--3' : ''}`}>
+        {round.options.map(option => (
+          <span key={option.id} className="ws-rotation-option">
+            <PolyominoSvg
+              cells={option.cells}
+              landmark={option.landmark}
+              angle={option.angle}
+              mirrored={option.mirrored}
+              color={option.color}
+              className="ws-rotation-svg"
+            />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DetectiveTaskView({ task }: { task: DetectiveTask }) {
+  const { round } = task;
+  return (
+    <div
+      className="ws-detective-wrap"
+      style={{ '--ws-suspect-cols': round.suspects.length } as React.CSSProperties}
+    >
+      <div className="ws-detective-clues" aria-hidden="true">
+        {round.clues.map(clue => (
+          <span
+            key={clue.id}
+            className={`ws-detective-clue${clue.negated ? ' ws-detective-clue--neg' : ''}`}
+          >
+            {clue.swatchColor ? (
+              <span
+                className="ws-detective-swatch"
+                style={{
+                  backgroundColor: LOGIC_COLORS[clue.swatchColor].fill,
+                  borderColor: LOGIC_COLORS[clue.swatchColor].stroke,
+                }}
+              />
+            ) : (
+              <span>{clue.emoji}</span>
+            )}
+            {clue.negated && <span className="ws-detective-slash" />}
+          </span>
+        ))}
+      </div>
+      <div className={`ws-detective-grid${round.suspects.length >= 6 ? ' ws-detective-grid--6' : ''}`}>
+        {round.suspects.map(suspect => (
+          <span key={suspect.id} className="ws-detective-card">
+            <DetectiveCharacter suspect={suspect} className="ws-detective-svg" />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SequenceItemVisual({ item }: { item: SequenceItem }) {
+  if (item.emoji) {
+    return <span className="ws-seq-emoji" aria-hidden="true">{item.emoji}</span>;
+  }
+  const ser = item.seriation!;
+  const ratio = (ser.level - 1) / Math.max(1, ser.total - 1);
+
+  if (ser.family === 'dots') {
+    return (
+      <svg viewBox="0 0 100 100" aria-hidden="true" className="ws-seq-svg">
+        {Array.from({ length: ser.level }, (_, idx) => {
+          const cols = ser.level <= 2 ? ser.level : ser.level <= 4 ? 2 : 3;
+          const row = Math.floor(idx / cols);
+          const col = idx % cols;
+          const totalRows = Math.ceil(ser.level / cols);
+          const cx = ((col + 1) / (cols + 1)) * 84 + 8;
+          const cy = ((row + 1) / (totalRows + 1)) * 84 + 8;
+          return <circle key={idx} cx={cx} cy={cy} r={10} fill="#2563EB" stroke="#1E3A8A" strokeWidth="2.5" />;
+        })}
+      </svg>
+    );
+  }
+  if (ser.family === 'tower') {
+    const blockH = 14;
+    const colors = ['#2563EB', '#0D9488', '#F59E0B', '#DB2777', '#7C3AED'];
+    return (
+      <svg viewBox="0 0 100 100" aria-hidden="true" className="ws-seq-svg">
+        <line x1="16" y1="90" x2="84" y2="90" stroke="#CBD5E1" strokeWidth="4" strokeLinecap="round" />
+        {Array.from({ length: ser.level }, (_, idx) => (
+          <rect
+            key={idx}
+            x="28"
+            y={88 - (idx + 1) * blockH}
+            width="44"
+            height={blockH - 2}
+            rx="3"
+            fill={colors[idx % colors.length]}
+            stroke="#1E293B"
+            strokeWidth="2"
+          />
+        ))}
+      </svg>
+    );
+  }
+  if (ser.family === 'tree') {
+    const height = 26 + ratio * 56;
+    const baseWidth = 22 + ratio * 46;
+    const yBottom = 86;
+    return (
+      <svg viewBox="0 0 100 100" aria-hidden="true" className="ws-seq-svg">
+        <rect x="44" y={yBottom - 6} width="12" height="10" rx="2" fill="#92400E" />
+        <polygon
+          points={`50,${yBottom - height} ${50 - baseWidth / 2},${yBottom - 6} ${50 + baseWidth / 2},${yBottom - 6}`}
+          fill="#0D9488"
+          stroke="#115E59"
+          strokeWidth="3"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (ser.family === 'bear') {
+    const r = 13 + ratio * 22;
+    const cy = 84 - r;
+    const earR = r * 0.36;
+    return (
+      <svg viewBox="0 0 100 100" aria-hidden="true" className="ws-seq-svg">
+        <circle cx={50 - r * 0.72} cy={cy - r * 0.72} r={earR} fill="#B45309" stroke="#78350F" strokeWidth="2.5" />
+        <circle cx={50 + r * 0.72} cy={cy - r * 0.72} r={earR} fill="#B45309" stroke="#78350F" strokeWidth="2.5" />
+        <circle cx="50" cy={cy} r={r} fill="#D97706" stroke="#78350F" strokeWidth="3" />
+        <circle cx={50 - r * 0.32} cy={cy - r * 0.12} r={Math.max(1.8, r * 0.11)} fill="#1E293B" />
+        <circle cx={50 + r * 0.32} cy={cy - r * 0.12} r={Math.max(1.8, r * 0.11)} fill="#1E293B" />
+        <ellipse cx="50" cy={cy + r * 0.28} rx={r * 0.42} ry={r * 0.28} fill="#FEF3C7" />
+        <circle cx="50" cy={cy + r * 0.18} r={Math.max(2, r * 0.14)} fill="#1E293B" />
+      </svg>
+    );
+  }
+  const scale = 0.4 + ratio * 0.6;
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" className="ws-seq-svg">
+      <g transform={`translate(50 50) scale(${scale}) translate(-50 -50)`}>
+        <polygon
+          points="50,10 61,36 89,38 67,56 74,84 50,69 26,84 33,56 11,38 39,36"
+          fill="#F59E0B"
+          stroke="#92400E"
+          strokeWidth="4"
+          strokeLinejoin="round"
+        />
+      </g>
+    </svg>
+  );
+}
+
+function SequenceTaskView({ task, context }: { task: SequenceTask; context: SheetContext }) {
+  const { round } = task;
+  const count = round.shuffledTray.length;
+
+  if (context.answerMode === 'write') {
+    return (
+      <div
+        className="ws-seq-grid ws-seq-grid--write"
+        style={{ '--ws-seq-cols': count } as React.CSSProperties}
+      >
+        {round.shuffledTray.map(item => (
+          <div key={item.id} className="ws-seq-item">
+            <span className="ws-seq-frame">
+              <SequenceItemVisual item={item} />
+            </span>
+            <span className="ws-seq-box" data-testid="ws-write-box" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="ws-match-grid ws-seq-match"
+      style={{ '--ws-match-cols': count } as React.CSSProperties}
+    >
+      <div className="ws-match-row">
+        {round.shuffledTray.map(item => (
+          <div key={item.id} className="ws-match-item">
+            <span className="ws-seq-frame ws-seq-frame--sm">
+              <SequenceItemVisual item={item} />
+            </span>
+            <span className="ws-match-dot" aria-hidden="true" />
+          </div>
+        ))}
+      </div>
+      <div className="ws-match-space ws-match-space--sm" aria-hidden="true" />
+      <div className="ws-match-row">
+        {Array.from({ length: count }, (_, idx) => (
+          <div key={idx} className="ws-match-item">
+            <span className="ws-match-dot" aria-hidden="true" />
+            <span className="ws-seq-num">{idx + 1}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function TaskView({ task, context }: { task: WorksheetTask; context: SheetContext }) {
   switch (task.kind) {
     case 'counting':
@@ -544,6 +934,14 @@ function TaskView({ task, context }: { task: WorksheetTask; context: SheetContex
       return <MazeTaskView task={task} />;
     case 'mirror':
       return <MirrorTaskView task={task} />;
+    case 'code-path':
+      return <CodePathTaskView task={task} context={context} />;
+    case 'rotation':
+      return <RotationTaskView task={task} />;
+    case 'detective':
+      return <DetectiveTaskView task={task} />;
+    case 'sequence':
+      return <SequenceTaskView task={task} context={context} />;
   }
 }
 
@@ -567,7 +965,7 @@ function WorksheetCard({ slot, taskNumber, answerMode, isFull, t, onRerollSlot }
     >
       <div className="ws-card-head">
         <span className="ws-task-number">{taskNumber}</span>
-        <h3 className="ws-card-instruction">{t(getSlotInstruction(slot, answerMode))}</h3>
+        <h3 className="ws-card-instruction">{getSlotInstruction(slot, answerMode, t)}</h3>
         {onRerollSlot && (
           <button
             type="button"

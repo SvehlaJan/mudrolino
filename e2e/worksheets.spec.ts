@@ -128,4 +128,20 @@ test.describe('Printable worksheets v2', () => {
     expectNoConsoleErrors(errors);
     expectNoFailedRequests(failedRequests);
   });
+
+  test('renders Stage 2 logic games (CODE_PATH, ROTATION, DETECTIVE, SEQUENCE) cleanly without errors', async ({ page }) => {
+    const errors = trackConsoleErrors(page);
+    const failedRequests = trackFailedRequests(page);
+
+    for (const gameId of ['CODE_PATH', 'ROTATION', 'DETECTIVE', 'SEQUENCE']) {
+      await page.goto(`/settings/worksheets?seed=42&game=${gameId}`);
+      await unlockParentGate(page);
+      const tasks = page.getByTestId('worksheet-preview').getByTestId('worksheet-sheet').first().getByTestId('worksheet-task');
+      await expect(tasks).toHaveCount(4);
+      await expect(tasks.first()).toHaveAttribute('data-game', gameId);
+    }
+
+    expectNoConsoleErrors(errors);
+    expectNoFailedRequests(failedRequests);
+  });
 });

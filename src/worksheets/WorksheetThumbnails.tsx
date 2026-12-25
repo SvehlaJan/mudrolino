@@ -186,5 +186,54 @@ function renderThumb(gameId: WorksheetGameId): React.ReactNode {
           <line x1="44" y1="6" x2="44" y2="50" stroke="#E11D48" strokeWidth="2.5" strokeDasharray="4 3" strokeLinecap="round" />
         </>
       );
+    case 'CODE_PATH':
+      return (
+        <>
+          <rect x="10" y="10" width="36" height="36" rx="4" fill="#FFFBEB" stroke="#94A3B8" strokeWidth="1.5" />
+          <line x1="22" y1="10" x2="22" y2="46" stroke="#CBD5E1" strokeWidth="1.2" />
+          <line x1="34" y1="10" x2="34" y2="46" stroke="#CBD5E1" strokeWidth="1.2" />
+          <line x1="10" y1="22" x2="46" y2="22" stroke="#CBD5E1" strokeWidth="1.2" />
+          <line x1="10" y1="34" x2="46" y2="34" stroke="#CBD5E1" strokeWidth="1.2" />
+          <circle cx="16" cy="16" r="3.5" fill="#92400E" />
+          <circle cx="28" cy="28" r="3.5" fill="#64748B" />
+          <circle cx="40" cy="40" r="3.5" fill="#F59E0B" />
+          <text x="66" y="24" textAnchor="middle" fontSize="11" fontWeight="800" fill="#334155">→ →</text>
+          <text x="66" y="39" textAnchor="middle" fontSize="11" fontWeight="800" fill="#2563EB">↓ ↓</text>
+        </>
+      );
+    case 'ROTATION':
+      return (
+        <>
+          <rect x="12" y="10" width="24" height="36" rx="4" fill="#F8FAFC" stroke="#475569" strokeWidth="1.5" />
+          <path d="M18 16 H24 V34 H30 V40 H18 Z" fill="#2563EB" stroke="#1E3A8A" strokeWidth="1.2" />
+          <text x="45" y="32" textAnchor="middle" fontSize="13" fontWeight="800" fill="#64748B">↻</text>
+          <rect x="54" y="16" width="26" height="24" rx="4" fill="#FFFFFF" stroke="#64748B" strokeWidth="1.4" strokeDasharray="3 2" />
+          <path d="M58 24 H76 V34 H70 V30 H58 Z" fill="#2563EB" stroke="#1E3A8A" strokeWidth="1.2" />
+        </>
+      );
+    case 'DETECTIVE':
+      return (
+        <>
+          <rect x="28" y="6" width="32" height="12" rx="4" fill="#FFF1F2" stroke="#E11D48" strokeWidth="1.3" />
+          <line x1="36" y1="15" x2="52" y2="9" stroke="#E11D48" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="22" cy="36" r="9" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.5" />
+          <circle cx="44" cy="36" r="9" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="1.5" />
+          <circle cx="66" cy="36" r="9" fill="#CCFBF1" stroke="#0D9488" strokeWidth="1.5" />
+        </>
+      );
+    case 'SEQUENCE':
+      return (
+        <>
+          <rect x="14" y="24" width="14" height="12" rx="3" fill="#0D9488" />
+          <rect x="37" y="16" width="14" height="20" rx="3" fill="#0D9488" />
+          <rect x="60" y="9" width="14" height="27" rx="3" fill="#0D9488" />
+          <rect x="14" y="40" width="14" height="11" rx="2.5" fill="#fff" stroke="#64748B" strokeWidth="1.4" />
+          <rect x="37" y="40" width="14" height="11" rx="2.5" fill="#fff" stroke="#64748B" strokeWidth="1.4" />
+          <rect x="60" y="40" width="14" height="11" rx="2.5" fill="#fff" stroke="#64748B" strokeWidth="1.4" />
+          <text x="21" y="48.5" textAnchor="middle" fontSize="8" fontWeight="800" fill="#334155">1</text>
+          <text x="44" y="48.5" textAnchor="middle" fontSize="8" fontWeight="800" fill="#334155">2</text>
+          <text x="67" y="48.5" textAnchor="middle" fontSize="8" fontWeight="800" fill="#334155">3</text>
+        </>
+      );
   }
 }

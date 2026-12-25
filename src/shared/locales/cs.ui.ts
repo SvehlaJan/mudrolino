@@ -359,6 +359,13 @@ export const CS_TRANSLATIONS: Record<string, string> = {
   'Doveď medvedíka k medu.': 'Doveď medvídka k medu.',
   'Nájdi kľúč a doveď medvedíka k medu.': 'Najdi klíč a doveď medvídka k medu.',
   'Vyfarbi druhú polovicu ako v zrkadle.': 'Vybarvi druhou polovinu jako v zrcadle.',
+  'Nakresli šípky, kadiaľ pôjde medvedík k medu.': 'Nakresli šipky, kudy půjde medvídek k medu.',
+  'Zakrúžkuj správnu cestu šípok k medu.': 'Zakroužkuj správnou cestu šipek k medu.',
+  'Zakrúžkuj rovnaký otočený dielik.': 'Zakroužkuj stejný otočený dílek.',
+  'Očísluj od najmenšieho po najväčší (1, 2, 3…).': 'Očísluj od nejmenšího po největší (1, 2, 3…).',
+  'Spoj obrázky s číslami od najmenšieho po najväčší.': 'Spoj obrázky s čísly od nejmenšího po největší.',
+  'Očísluj obrázky, ako idú po sebe (1, 2, 3…).': 'Očísluj obrázky, jak jdou po sobě (1, 2, 3…).',
+  'Spoj obrázky s číslami, ako idú po sebe.': 'Spoj obrázky s čísly, jak jdou po sobě.',
 
   // Logic games — unified Difficulty settings
   'Obtiažnosť': 'Obtížnost',

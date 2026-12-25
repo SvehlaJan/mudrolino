@@ -4,6 +4,7 @@
  */
 
 import { createAdditionProblem } from '../games/addition/additionLogic';
+import { buildCodePathPuzzle, simulateCodePath, type CodePathPuzzle } from '../games/code-path/codePathLogic';
 import { createComparisonRound } from '../games/compare/compareLogic';
 import {
   buildEligibleCompleteLetterWords,
@@ -16,6 +17,7 @@ import {
   buildEligibleCompleteSyllableWords,
   parseWordSyllables,
 } from '../games/complete-syllable/completeSyllableLogic';
+import { buildDetectiveRound, type DetectiveRound } from '../games/detective/detectiveLogic';
 import {
   buildFirstLetterItems,
   getActiveFirstLetterLetters,
@@ -26,7 +28,10 @@ import { buildMazePuzzle, type MazePuzzle } from '../games/maze/mazeLogic';
 import { buildMirrorPuzzle, type MirrorPuzzle } from '../games/mirror/mirrorLogic';
 import { buildOddOneOutRound, type OddOneOutRound } from '../games/odd-one-out/oddOneOutLogic';
 import { buildPatternRound, type PatternRound } from '../games/patterns/patternsLogic';
+import { buildRotationRound, type RotationRound } from '../games/rotation/rotationLogic';
+import { buildSequenceRound, type SequenceRound } from '../games/sequence/sequenceLogic';
 import { COUNTING_EMOJIS } from '../shared/contentRegistry';
+import { GRID_DIRS, type GridDir } from '../shared/game/logic/gridUtils';
 import { getAssemblyEligibleWords, getUnplayableReason } from '../shared/gamePlayability';
 import { msg } from '../shared/i18n';
 import { additionRangeForcesNumerals } from '../shared/settings/settingsRegistry';
@@ -93,6 +98,10 @@ export interface OddOneOutTask { kind: 'odd-one-out'; round: OddOneOutRound }
 export interface MatricesTask { kind: 'matrices'; round: MatrixRound }
 export interface MazeTask { kind: 'maze'; puzzle: MazePuzzle }
 export interface MirrorTask { kind: 'mirror'; puzzle: MirrorPuzzle }
+export interface CodePathTask { kind: 'code-path'; puzzle: CodePathPuzzle; arrowChoices: GridDir[][] }
+export interface RotationTask { kind: 'rotation'; round: RotationRound }
+export interface DetectiveTask { kind: 'detective'; round: DetectiveRound }
+export interface SequenceTask { kind: 'sequence'; round: SequenceRound }
 
 export type WorksheetTask =
   | CountingTask
@@ -107,7 +116,11 @@ export type WorksheetTask =
   | OddOneOutTask
   | MatricesTask
   | MazeTask
-  | MirrorTask;
+  | MirrorTask
+  | CodePathTask
+  | RotationTask
+  | DetectiveTask
+  | SequenceTask;
 
 export interface WorksheetSlot {
   slotId: string;
@@ -368,6 +381,14 @@ export function taskKey(task: WorksheetTask): string {
       return task.puzzle.id;
     case 'mirror':
       return task.puzzle.id;
+    case 'code-path':
+      return task.puzzle.id;
+    case 'rotation':
+      return `${task.round.targetTemplateId}:${task.round.correctAngle}`;
+    case 'detective':
+      return `${task.round.correctId}:${task.round.clues.map(c => c.id).sort().join(',')}`;
+    case 'sequence':
+      return `${task.round.mode}:${task.round.correctOrder.join(',')}`;
   }
 }
 
@@ -417,6 +438,14 @@ function createTaskGenerator(
       return mazeGenerator(content.settings, random);
     case 'MIRROR':
       return mirrorGenerator(content.settings, random);
+    case 'CODE_PATH':
+      return codePathGenerator(content.settings, random);
+    case 'ROTATION':
+      return rotationGenerator(content.settings, random);
+    case 'DETECTIVE':
+      return detectiveGenerator(content.settings, random);
+    case 'SEQUENCE':
+      return sequenceGenerator(content.settings, random);
   }
 }
 
@@ -741,6 +770,104 @@ function mirrorGenerator(settings: GameSettings, random: () => number): TaskGene
       const puzzle = buildMirrorPuzzle(settings.mirrorDifficulty, index, seedOffset);
       index += 1;
       return { kind: 'mirror', puzzle };
+    },
+  };
+}
+
+function buildCodePathArrowChoices(puzzle: CodePathPuzzle, random: () => number): GridDir[][] {
+  const solution = puzzle.solutionDirs;
+  const solutionKey = solution.join(',');
+  const seen = new Set<string>([solutionKey]);
+  const distractors: GridDir[][] = [];
+
+  const tryAdd = (candidate: GridDir[]) => {
+    if (distractors.length >= 2 || candidate.length === 0) return;
+    const key = candidate.join(',');
+    if (seen.has(key)) return;
+    if (simulateCodePath(puzzle, candidate).reachedGoal) return;
+    seen.add(key);
+    distractors.push(candidate);
+  };
+
+  // Strategy 1: reverse the path.
+  tryAdd([...solution].reverse());
+
+  // Strategy 2: swap two adjacent differing steps.
+  const swapIndices = shuffleWith(
+    Array.from({ length: Math.max(0, solution.length - 1) }, (_, idx) => idx),
+    random,
+  );
+  for (const idx of swapIndices) {
+    if (solution[idx] !== solution[idx + 1]) {
+      const copy = [...solution];
+      [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+      tryAdd(copy);
+    }
+  }
+
+  // Strategy 3: replace one step with a different direction.
+  const stepIndices = shuffleWith(
+    Array.from({ length: solution.length }, (_, idx) => idx),
+    random,
+  );
+  for (const idx of stepIndices) {
+    for (const dir of shuffleWith(GRID_DIRS, random)) {
+      if (dir === solution[idx]) continue;
+      const copy = [...solution];
+      copy[idx] = dir;
+      tryAdd(copy);
+      if (distractors.length >= 2) break;
+    }
+    if (distractors.length >= 2) break;
+  }
+
+  return shuffleWith([[...solution], ...distractors], random);
+}
+
+function codePathGenerator(settings: GameSettings, random: () => number): TaskGenerator {
+  let index = 0;
+  return {
+    next: () => {
+      const seedOffset = Math.floor(random() * 100_000);
+      const puzzle = buildCodePathPuzzle(settings.codePathDifficulty, index, seedOffset);
+      index += 1;
+      return { kind: 'code-path', puzzle, arrowChoices: buildCodePathArrowChoices(puzzle, random) };
+    },
+  };
+}
+
+function rotationGenerator(settings: GameSettings, random: () => number): TaskGenerator {
+  let index = 0;
+  return {
+    next: () => {
+      const seedOffset = Math.floor(random() * 100_000);
+      const round = buildRotationRound(settings.rotationDifficulty, index, seedOffset);
+      index += 1;
+      return { kind: 'rotation', round };
+    },
+  };
+}
+
+function detectiveGenerator(settings: GameSettings, random: () => number): TaskGenerator {
+  let index = 0;
+  return {
+    next: () => {
+      const seedOffset = Math.floor(random() * 100_000);
+      const round = buildDetectiveRound(settings.detectiveDifficulty, index, seedOffset);
+      index += 1;
+      return { kind: 'detective', round };
+    },
+  };
+}
+
+function sequenceGenerator(settings: GameSettings, random: () => number): TaskGenerator {
+  let index = 0;
+  return {
+    next: () => {
+      const seedOffset = Math.floor(random() * 100_000);
+      const round = buildSequenceRound(settings.sequenceDifficulty, index, seedOffset);
+      index += 1;
+      return { kind: 'sequence', round };
     },
   };
 }

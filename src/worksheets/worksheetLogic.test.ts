@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { simulateCodePath } from '../games/code-path/codePathLogic';
+import { matchesAllDetectiveClues } from '../games/detective/detectiveLogic';
 import { getLocaleContent } from '../shared/contentRegistry';
 import { createDefaultSettings } from '../shared/settings/settingsRegistry';
 import type { GameSettings, Word } from '../shared/types';
@@ -232,6 +234,53 @@ describe('task invariants and audit fixes across all 13 games', () => {
     }
   });
 
+  it('generates valid CODE_PATH tasks where exactly 1 of 3 distinct arrow choices reaches the goal', () => {
+    const pages = buildWorksheet({
+      gameIds: ['CODE_PATH'],
+      pageCount: 2,
+      answerMode: 'circle',
+      seed: 31,
+      content: content({ codePathDifficulty: 'medium' }),
+    });
+    for (const slot of pages.flatMap(p => p.slots)) {
+      const { task } = slot;
+      if (task.kind !== 'code-path') continue;
+      expect(task.arrowChoices).toHaveLength(3);
+      const uniqueKeys = new Set(task.arrowChoices.map(dirs => dirs.join(',')));
+      expect(uniqueKeys.size).toBe(3);
+      const winners = task.arrowChoices.filter(dirs => simulateCodePath(task.puzzle, dirs).reachedGoal);
+      expect(winners).toHaveLength(1);
+    }
+  });
+
+  it('generates valid ROTATION, DETECTIVE, and SEQUENCE tasks across difficulties', () => {
+    const pages = buildWorksheet({
+      gameIds: ['ROTATION', 'DETECTIVE', 'SEQUENCE'],
+      pageCount: 3,
+      answerMode: 'circle',
+      seed: 44,
+      content: content({ rotationDifficulty: 'medium', detectiveDifficulty: 'hard', sequenceDifficulty: 'hard' }),
+    });
+    const kinds = new Set(pages.flatMap(p => p.slots.map(s => s.task.kind)));
+    expect(kinds).toEqual(new Set(['rotation', 'detective', 'sequence']));
+    for (const slot of pages.flatMap(p => p.slots)) {
+      const { task } = slot;
+      if (task.kind === 'rotation') {
+        expect(task.round.options).toHaveLength(4);
+        expect(task.round.options.some(opt => opt.id === task.round.correctId)).toBe(true);
+      }
+      if (task.kind === 'detective') {
+        expect(task.round.suspects).toHaveLength(6);
+        const winners = task.round.suspects.filter(s => matchesAllDetectiveClues(s, task.round.clues));
+        expect(winners.map(w => w.id)).toEqual([task.round.correctId]);
+      }
+      if (task.kind === 'sequence') {
+        expect(task.round.shuffledTray).toHaveLength(task.round.items.length);
+        expect(task.round.correctOrder).toHaveLength(task.round.items.length);
+      }
+    }
+  });
+
   it('forces numerals when addition range reaches 20', () => {
     const input = content({ additionSumRange: 20, additionRepresentation: 'objects' });
     expect(getWorksheetRepresentation('ADDITION', input.settings)).toBe('numerals');
@@ -239,9 +288,14 @@ describe('task invariants and audit fixes across all 13 games', () => {
 });
 
 describe('worksheetCatalog presets', () => {
-  it('recognizes included worksheet games accurately', () => {
+  it('recognizes all 17 included worksheet games accurately', () => {
+    expect(WORKSHEET_GAME_IDS).toHaveLength(17);
     expect(isWorksheetGame('MAZE')).toBe(true);
     expect(isWorksheetGame('WORDS')).toBe(true);
+    expect(isWorksheetGame('CODE_PATH')).toBe(true);
+    expect(isWorksheetGame('ROTATION')).toBe(true);
+    expect(isWorksheetGame('DETECTIVE')).toBe(true);
+    expect(isWorksheetGame('SEQUENCE')).toBe(true);
     expect(isWorksheetGame('RULE_SWITCH')).toBe(false);
     expect(isWorksheetGame('ALPHABET')).toBe(false);
   });
