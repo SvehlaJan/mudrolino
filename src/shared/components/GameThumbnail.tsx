@@ -10,6 +10,7 @@ import { cn } from '../ui';
 /**
  * Schematic mini-SVG preview depicting each game visually, shared between
  * `/settings/games` and the printable worksheet game picker.
+ * Pure SVG geometry (no OS-dependent emoji) using SK/CS-shared words (`AUTO`, `RYBA`).
  */
 export function GameThumbnail({ gameId, className }: { gameId: GameId; className?: string }) {
   return (
@@ -21,6 +22,94 @@ export function GameThumbnail({ gameId, className }: { gameId: GameId; className
     >
       {renderThumb(gameId)}
     </svg>
+  );
+}
+
+function MiniCar({ x, y, scale = 1 }: { x: number; y: number; scale?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+      <path
+        d="M2 10 L4 5 C4.5 3.6 5.6 3 7 3 H15 C16.4 3 17.5 3.6 18 5 L20 10 Z"
+        fill="#EF4444"
+        stroke="#991B1B"
+        strokeWidth="1.1"
+        strokeLinejoin="round"
+      />
+      <rect x="6" y="4.8" width="10" height="4.2" rx="1.2" fill="#E0F2FE" />
+      <rect x="0.5" y="9" width="21" height="6.2" rx="2.5" fill="#EF4444" stroke="#991B1B" strokeWidth="1.1" />
+      <circle cx="5.5" cy="15.5" r="2.6" fill="#1E293B" />
+      <circle cx="5.5" cy="15.5" r="1" fill="#CBD5E1" />
+      <circle cx="16.5" cy="15.5" r="2.6" fill="#1E293B" />
+      <circle cx="16.5" cy="15.5" r="1" fill="#CBD5E1" />
+    </g>
+  );
+}
+
+function MiniFish({ x, y, scale = 1 }: { x: number; y: number; scale?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+      <polygon points="15,8 22,3 22,13" fill="#0284C7" stroke="#075985" strokeWidth="1" strokeLinejoin="round" />
+      <ellipse cx="9" cy="8" rx="8.2" ry="5.5" fill="#38BDF8" stroke="#075985" strokeWidth="1.1" />
+      <circle cx="5" cy="6.8" r="1.5" fill="#FFFFFF" />
+      <circle cx="4.6" cy="6.8" r="0.8" fill="#0F172A" />
+    </g>
+  );
+}
+
+function MiniApple({ cx, cy, r = 5.5 }: { cx: number; cy: number; r?: number }) {
+  return (
+    <g transform={`translate(${cx} ${cy})`}>
+      <path d={`M0 ${-r + 1} C0 ${-r - 3} 1.5 ${-r - 3.5} 1.5 ${-r - 3.5}`} fill="none" stroke="#78350F" strokeWidth="1.5" strokeLinecap="round" />
+      <ellipse cx={r * 0.45} cy={-r - 1.2} rx={r * 0.46} ry={r * 0.25} transform={`rotate(-25 ${r * 0.45} ${-r - 1.2})`} fill="#22C55E" />
+      <circle cx="0" cy="0.6" r={r} fill="#EF4444" stroke="#B91C1C" strokeWidth="1" />
+      <ellipse cx={-r * 0.35} cy={-r * 0.22} rx={r * 0.18} ry={r * 0.34} transform={`rotate(20 ${-r * 0.35} ${-r * 0.22})`} fill="#FCA5A5" opacity="0.85" />
+    </g>
+  );
+}
+
+function MiniStar({ cx, cy, r = 5.5 }: { cx: number; cy: number; r?: number }) {
+  const pts = Array.from({ length: 10 }, (_, idx) => {
+    const angle = (Math.PI / 5) * idx - Math.PI / 2;
+    const rad = idx % 2 === 0 ? r : r * 0.46;
+    return `${(cx + Math.cos(angle) * rad).toFixed(1)},${(cy + Math.sin(angle) * rad).toFixed(1)}`;
+  }).join(' ');
+  return <polygon points={pts} fill="#F59E0B" stroke="#92400E" strokeWidth="0.9" strokeLinejoin="round" />;
+}
+
+function MiniHat({ x, y, scale = 1 }: { x: number; y: number; scale?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+      <rect x="4" y="0" width="12" height="8" rx="1.5" fill="#1E293B" />
+      <rect x="4" y="5" width="12" height="2" fill="#FACC15" />
+      <rect x="0.5" y="7.5" width="19" height="2.6" rx="1.3" fill="#334155" />
+    </g>
+  );
+}
+
+function MiniBearHead({ cx, cy, r = 4.6, fill = '#92400E', stroke = '#451A03' }: { cx: number; cy: number; r?: number; fill?: string; stroke?: string }) {
+  const earR = r * 0.42;
+  return (
+    <g>
+      <circle cx={cx - r * 0.72} cy={cy - r * 0.72} r={earR} fill={fill} stroke={stroke} strokeWidth="0.9" />
+      <circle cx={cx + r * 0.72} cy={cy - r * 0.72} r={earR} fill={fill} stroke={stroke} strokeWidth="0.9" />
+      <circle cx={cx} cy={cy} r={r} fill={fill} stroke={stroke} strokeWidth="1" />
+      <circle cx={cx - r * 0.34} cy={cy - r * 0.14} r={Math.max(0.7, r * 0.13)} fill="#0F172A" />
+      <circle cx={cx + r * 0.34} cy={cy - r * 0.14} r={Math.max(0.7, r * 0.13)} fill="#0F172A" />
+      <ellipse cx={cx} cy={cy + r * 0.3} rx={r * 0.38} ry={r * 0.28} fill="#FEF3C7" />
+      <circle cx={cx} cy={cy + r * 0.2} r={Math.max(0.7, r * 0.14)} fill="#0F172A" />
+    </g>
+  );
+}
+
+function MiniArrow({ x, y, dir, color = '#1E293B' }: { x: number; y: number; dir: 'right' | 'down'; color?: string }) {
+  return (
+    <g transform={`translate(${x} ${y})`} stroke={color} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" fill="none">
+      {dir === 'right' ? (
+        <path d="M-4.5 0 H4 M1 -3.3 L4.4 0 L1 3.3" />
+      ) : (
+        <path d="M0 -4.5 V4 M-3.3 1 L0 4.4 L3.3 1" />
+      )}
+    </g>
   );
 }
 
@@ -68,123 +157,146 @@ function renderThumb(gameId: GameId): React.ReactNode {
     case 'RULE_SWITCH':
       return (
         <>
-          <rect x="20" y="6" width="48" height="15" rx="7.5" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1.3" />
-          <circle cx="32" cy="13.5" r="4" fill="#2563EB" />
-          <text x="44" y="17" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#475569">⇄</text>
-          <polygon points="56,9.5 60.5,17 51.5,17" fill="#F59E0B" />
-          <rect x="11" y="27" width="29" height="22" rx="6" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.5" />
-          <circle cx="25.5" cy="38" r="5.5" fill="#2563EB" />
-          <rect x="48" y="27" width="29" height="22" rx="6" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="1.5" />
-          <rect x="57" y="32.5" width="11" height="11" rx="2" fill="#F59E0B" />
+          <rect x="18" y="6" width="52" height="15" rx="7.5" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1.3" />
+          <circle cx="31" cy="13.5" r="4" fill="#2563EB" />
+          <path d="M40.5 12 H47.5 M45.5 10 L47.5 12 L45.5 14 M47.5 15.5 H40.5 M42.5 13.5 L40.5 15.5 L42.5 17.5" fill="none" stroke="#475569" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" transform="translate(0 -0.2)" />
+          <polygon points="57,9.2 61.8,17.2 52.2,17.2" fill="none" stroke="#1E293B" strokeWidth="1.6" strokeLinejoin="round" />
+          <rect x="10" y="27" width="30" height="22" rx="6" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.5" />
+          <circle cx="25" cy="38" r="5.5" fill="#2563EB" />
+          <rect x="48" y="27" width="30" height="22" rx="6" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="1.5" />
+          <rect x="57.5" y="32.5" width="11" height="11" rx="2" fill="#F59E0B" />
         </>
       );
     case 'COUNTING_ITEMS':
       return (
         <>
-          <circle cx="26" cy="18" r="6" fill="#EF4444" />
-          <circle cx="44" cy="18" r="6" fill="#EF4444" />
-          <circle cx="62" cy="18" r="6" fill="#EF4444" />
-          <circle cx="26" cy="40" r="8" fill="none" stroke="#64748B" strokeWidth="1.5" strokeDasharray="3 2" />
-          <circle cx="44" cy="40" r="8" fill="none" stroke="#2563EB" strokeWidth="1.8" />
-          <circle cx="62" cy="40" r="8" fill="none" stroke="#64748B" strokeWidth="1.5" strokeDasharray="3 2" />
-          <text x="26" y="43" textAnchor="middle" fontSize="9" fontWeight="700" fill="#334155">2</text>
-          <text x="44" y="43" textAnchor="middle" fontSize="9" fontWeight="700" fill="#2563EB">3</text>
-          <text x="62" y="43" textAnchor="middle" fontSize="9" fontWeight="700" fill="#334155">4</text>
+          <MiniApple cx={24} cy={18} r={5.6} />
+          <MiniApple cx={44} cy={18} r={5.6} />
+          <MiniApple cx={64} cy={18} r={5.6} />
+          <circle cx="24" cy="40" r="8" fill="none" stroke="#64748B" strokeWidth="1.4" strokeDasharray="3 2" />
+          <circle cx="44" cy="40" r="8" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.9" />
+          <circle cx="64" cy="40" r="8" fill="none" stroke="#64748B" strokeWidth="1.4" strokeDasharray="3 2" />
+          <text x="24" y="43" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#334155">2</text>
+          <text x="44" y="43" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#1E3A8A">3</text>
+          <text x="64" y="43" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#334155">4</text>
         </>
       );
     case 'COMPARE_QUANTITIES':
       return (
         <>
-          <circle cx="17" cy="22" r="5" fill="#F59E0B" />
-          <circle cx="31" cy="22" r="5" fill="#F59E0B" />
-          <circle cx="24" cy="35" r="5" fill="#F59E0B" />
-          <line x1="44" y1="10" x2="44" y2="46" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
-          <circle cx="59" cy="28" r="5" fill="#F59E0B" />
-          <circle cx="72" cy="28" r="5" fill="#F59E0B" />
+          <rect x="6" y="8" width="33" height="40" rx="10" fill="#EFF6FF" stroke="#2563EB" strokeWidth="1.8" />
+          <MiniStar cx={17} cy={21} r={5.3} />
+          <MiniStar cx={29} cy={21} r={5.3} />
+          <MiniStar cx={23} cy={35} r={5.3} />
+          <line x1="44" y1="10" x2="44" y2="46" stroke="#CBD5E1" strokeWidth="2.2" strokeLinecap="round" />
+          <MiniStar cx={59} cy={28} r={5.3} />
+          <MiniStar cx={73} cy={28} r={5.3} />
         </>
       );
     case 'ADDITION':
       return (
         <>
-          <circle cx="16" cy="28" r="5.5" fill="#10B981" />
-          <text x="29" y="32" textAnchor="middle" fontSize="13" fontWeight="700" fill="#64748B">+</text>
-          <circle cx="42" cy="21" r="4.5" fill="#10B981" />
-          <circle cx="42" cy="35" r="4.5" fill="#10B981" />
-          <text x="56" y="32" textAnchor="middle" fontSize="13" fontWeight="700" fill="#64748B">=</text>
-          <rect x="65" y="19" width="16" height="18" rx="4" fill="none" stroke="#64748B" strokeWidth="1.8" />
+          <MiniApple cx={12} cy={29} r={5} />
+          <MiniApple cx={24} cy={29} r={5} />
+          <text x="35" y="33.5" textAnchor="middle" fontSize="13" fontWeight="800" fill="#64748B">+</text>
+          <MiniApple cx={46} cy={29} r={5} />
+          <text x="58" y="33.5" textAnchor="middle" fontSize="13" fontWeight="800" fill="#64748B">=</text>
+          <rect x="65" y="19" width="17" height="19" rx="4" fill="#FFFFFF" stroke="#475569" strokeWidth="1.8" />
+          <text x="73.5" y="32.5" textAnchor="middle" fontSize="11.5" fontWeight="800" fill="#64748B">?</text>
         </>
       );
     case 'FIRST_LETTER':
       return (
         <>
-          <rect x="33" y="8" width="22" height="19" rx="6" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="1.5" />
-          <circle cx="44" cy="18" r="5.5" fill="#F59E0B" />
-          <circle cx="20" cy="41" r="7.5" fill="none" stroke="#64748B" strokeWidth="1.4" strokeDasharray="3 2" />
-          <circle cx="36" cy="41" r="7.5" fill="none" stroke="#64748B" strokeWidth="1.4" strokeDasharray="3 2" />
-          <circle cx="52" cy="41" r="7.5" fill="none" stroke="#64748B" strokeWidth="1.4" strokeDasharray="3 2" />
-          <circle cx="68" cy="41" r="7.5" fill="none" stroke="#64748B" strokeWidth="1.4" strokeDasharray="3 2" />
-          <text x="20" y="44" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1E293B">M</text>
-          <text x="36" y="44" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1E293B">S</text>
-          <text x="52" y="44" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1E293B">K</text>
-          <text x="68" y="44" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1E293B">P</text>
+          <rect x="29" y="5" width="30" height="23" rx="6" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <MiniCar x={33} y={8.5} scale={0.95} />
+          <circle cx="19" cy="41" r="7.5" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.8" />
+          <circle cx="35.5" cy="41" r="7.5" fill="none" stroke="#64748B" strokeWidth="1.3" strokeDasharray="3 2" />
+          <circle cx="52.5" cy="41" r="7.5" fill="none" stroke="#64748B" strokeWidth="1.3" strokeDasharray="3 2" />
+          <circle cx="69" cy="41" r="7.5" fill="none" stroke="#64748B" strokeWidth="1.3" strokeDasharray="3 2" />
+          <text x="19" y="44" textAnchor="middle" fontSize="9" fontWeight="800" fill="#1E3A8A">A</text>
+          <text x="35.5" y="44" textAnchor="middle" fontSize="9" fontWeight="800" fill="#334155">M</text>
+          <text x="52.5" y="44" textAnchor="middle" fontSize="9" fontWeight="800" fill="#334155">K</text>
+          <text x="69" y="44" textAnchor="middle" fontSize="9" fontWeight="800" fill="#334155">P</text>
         </>
       );
     case 'WORDS':
       return (
         <>
-          <circle cx="20" cy="13" r="5.5" fill="#F43F5E" />
-          <circle cx="44" cy="13" r="5.5" fill="#3B82F6" />
-          <circle cx="68" cy="13" r="5.5" fill="#22C55E" />
-          <path d="M20 20 L44 37 M44 20 L68 37 M68 20 L20 37" stroke="#94A3B8" strokeWidth="1.4" strokeDasharray="3 2" />
-          <rect x="10" y="38" width="20" height="10" rx="3" fill="#F1F5F9" stroke="#CBD5E1" strokeWidth="1.2" />
-          <rect x="34" y="38" width="20" height="10" rx="3" fill="#F1F5F9" stroke="#CBD5E1" strokeWidth="1.2" />
-          <rect x="58" y="38" width="20" height="10" rx="3" fill="#F1F5F9" stroke="#CBD5E1" strokeWidth="1.2" />
+          <MiniCar x={6} y={7} scale={0.92} />
+          <MiniFish x={6} y={32} scale={0.95} />
+          <circle cx="29" cy="15" r="2" fill="#FFFFFF" stroke="#475569" strokeWidth="1.3" />
+          <circle cx="29" cy="40" r="2" fill="#FFFFFF" stroke="#475569" strokeWidth="1.3" />
+          <line x1="31" y1="15.5" x2="48" y2="39.5" stroke="#2563EB" strokeWidth="1.5" strokeDasharray="3 2" />
+          <line x1="31" y1="39.5" x2="48" y2="15.5" stroke="#0284C7" strokeWidth="1.5" strokeDasharray="3 2" />
+          <circle cx="50" cy="15" r="2" fill="#FFFFFF" stroke="#475569" strokeWidth="1.3" />
+          <circle cx="50" cy="40" r="2" fill="#FFFFFF" stroke="#475569" strokeWidth="1.3" />
+          <rect x="53" y="8" width="29" height="14" rx="4" fill="#F1F5F9" stroke="#94A3B8" strokeWidth="1.2" />
+          <text x="67.5" y="18.2" textAnchor="middle" fontSize="8.3" fontWeight="800" fill="#0F172A">RYBA</text>
+          <rect x="53" y="33" width="29" height="14" rx="4" fill="#F1F5F9" stroke="#94A3B8" strokeWidth="1.2" />
+          <text x="67.5" y="43.2" textAnchor="middle" fontSize="8.3" fontWeight="800" fill="#0F172A">AUTO</text>
         </>
       );
     case 'ASSEMBLY':
       return (
         <>
-          <rect x="10" y="12" width="18" height="16" rx="4" fill="#E0F2FE" stroke="#0EA5E9" strokeWidth="1.4" />
-          <rect x="33" y="12" width="22" height="16" rx="4" fill="#F1F5F9" stroke="#64748B" strokeWidth="1.4" />
-          <text x="44" y="23" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1E293B">TO</text>
-          <rect x="59" y="12" width="22" height="16" rx="4" fill="#F1F5F9" stroke="#64748B" strokeWidth="1.4" />
-          <text x="70" y="23" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1E293B">AU</text>
-          <rect x="33" y="34" width="22" height="13" rx="4" fill="none" stroke="#64748B" strokeWidth="1.6" />
-          <rect x="59" y="34" width="22" height="13" rx="4" fill="none" stroke="#64748B" strokeWidth="1.6" />
+          <rect x="6" y="16" width="26" height="24" rx="6" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <MiniCar x={8.5} y={19.5} scale={0.93} />
+          <rect x="37" y="8" width="21" height="15" rx="4" fill="#F1F5F9" stroke="#64748B" strokeWidth="1.4" />
+          <text x="47.5" y="18.5" textAnchor="middle" fontSize="8.8" fontWeight="800" fill="#1E293B">TO</text>
+          <rect x="61" y="8" width="21" height="15" rx="4" fill="#F1F5F9" stroke="#64748B" strokeWidth="1.4" />
+          <text x="71.5" y="18.5" textAnchor="middle" fontSize="8.8" fontWeight="800" fill="#1E293B">AU</text>
+          <path d="M59.5 25 L59.5 31 M57 29 L59.5 31.5 L62 29" fill="none" stroke="#64748B" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="37" y="34" width="21" height="14" rx="4" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.5" />
+          <text x="47.5" y="44" textAnchor="middle" fontSize="8.8" fontWeight="800" fill="#1E3A8A">AU</text>
+          <rect x="61" y="34" width="21" height="14" rx="4" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.5" />
+          <text x="71.5" y="44" textAnchor="middle" fontSize="8.8" fontWeight="800" fill="#1E3A8A">TO</text>
         </>
       );
     case 'COMPLETE_SYLLABLE':
       return (
         <>
-          <rect x="10" y="18" width="22" height="20" rx="4" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
-          <text x="21" y="31" textAnchor="middle" fontSize="9" fontWeight="800" fill="#1E293B">RY</text>
-          <rect x="36" y="18" width="22" height="20" rx="4" fill="#FFFFFF" stroke="#475569" strokeWidth="1.8" />
-          <text x="47" y="32" textAnchor="middle" fontSize="11" fontWeight="800" fill="#64748B">?</text>
-          <rect x="62" y="18" width="16" height="20" rx="4" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <MiniFish x={7} y={10} scale={1.0} />
+          <rect x="33" y="8" width="22" height="19" rx="4" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <text x="44" y="21" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#1E293B">RY</text>
+          <rect x="59" y="8" width="22" height="19" rx="4" fill="#FFFFFF" stroke="#475569" strokeWidth="1.8" />
+          <text x="70" y="21.5" textAnchor="middle" fontSize="11" fontWeight="800" fill="#64748B">?</text>
+          <rect x="13" y="34" width="20" height="14" rx="7" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.6" />
+          <text x="23" y="44" textAnchor="middle" fontSize="8.2" fontWeight="800" fill="#1E3A8A">BA</text>
+          <rect x="36" y="34" width="20" height="14" rx="7" fill="none" stroke="#64748B" strokeWidth="1.2" strokeDasharray="3 2" />
+          <text x="46" y="44" textAnchor="middle" fontSize="8.2" fontWeight="800" fill="#334155">KO</text>
+          <rect x="59" y="34" width="20" height="14" rx="7" fill="none" stroke="#64748B" strokeWidth="1.2" strokeDasharray="3 2" />
+          <text x="69" y="44" textAnchor="middle" fontSize="8.2" fontWeight="800" fill="#334155">MA</text>
         </>
       );
     case 'COMPLETE_LETTER':
       return (
         <>
-          <line x1="12" y1="38" x2="25" y2="38" stroke="#94A3B8" strokeWidth="2" />
-          <text x="18.5" y="33" textAnchor="middle" fontSize="13" fontWeight="800" fill="#1E293B">M</text>
-          <rect x="29" y="17" width="15" height="22" rx="4" fill="none" stroke="#475569" strokeWidth="1.8" />
-          <line x1="48" y1="38" x2="61" y2="38" stroke="#94A3B8" strokeWidth="2" />
-          <text x="54.5" y="33" textAnchor="middle" fontSize="13" fontWeight="800" fill="#1E293B">M</text>
-          <line x1="65" y1="38" x2="77" y2="38" stroke="#94A3B8" strokeWidth="2" />
-          <text x="71" y="33" textAnchor="middle" fontSize="13" fontWeight="800" fill="#1E293B">A</text>
+          <MiniCar x={5} y={19} scale={0.96} />
+          <text x="35" y="32" textAnchor="middle" fontSize="12" fontWeight="800" fill="#1E293B">A</text>
+          <line x1="30" y1="36" x2="40" y2="36" stroke="#94A3B8" strokeWidth="1.8" />
+          <rect x="43" y="17" width="13" height="20" rx="3.5" fill="#FFFFFF" stroke="#475569" strokeWidth="1.7" />
+          <text x="49.5" y="31" textAnchor="middle" fontSize="10" fontWeight="800" fill="#64748B">?</text>
+          <text x="64" y="32" textAnchor="middle" fontSize="12" fontWeight="800" fill="#1E293B">T</text>
+          <line x1="59" y1="36" x2="69" y2="36" stroke="#94A3B8" strokeWidth="1.8" />
+          <text x="77" y="32" textAnchor="middle" fontSize="12" fontWeight="800" fill="#1E293B">O</text>
+          <line x1="72" y1="36" x2="82" y2="36" stroke="#94A3B8" strokeWidth="1.8" />
         </>
       );
     case 'PATTERNS':
       return (
         <>
-          <circle cx="15" cy="21" r="6" fill="#2563EB" />
-          <rect x="27" y="15" width="12" height="12" rx="2" fill="#F59E0B" />
-          <circle cx="51" cy="21" r="6" fill="#2563EB" />
-          <rect x="63" y="15" width="12" height="12" rx="2" fill="none" stroke="#64748B" strokeWidth="1.8" strokeDasharray="3 2" />
-          <circle cx="30" cy="42" r="5" fill="#2563EB" />
-          <rect x="40" y="37" width="10" height="10" rx="2" fill="#F59E0B" />
-          <polygon points="60,37 66,47 54,47" fill="#0D9488" />
+          <circle cx="15" cy="18" r="6" fill="#2563EB" />
+          <rect x="27" y="12" width="12" height="12" rx="2.5" fill="#F59E0B" />
+          <circle cx="51" cy="18" r="6" fill="#2563EB" />
+          <rect x="63" y="12" width="12" height="12" rx="2.5" fill="#FFFFFF" stroke="#475569" strokeWidth="1.7" strokeDasharray="3 2" />
+          <text x="69" y="21.5" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#64748B">?</text>
+          <circle cx="24" cy="41" r="8.2" fill="none" stroke="#64748B" strokeWidth="1.2" strokeDasharray="3 2" />
+          <circle cx="24" cy="41" r="4.2" fill="#2563EB" />
+          <circle cx="44" cy="41" r="8.2" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.8" />
+          <rect x="39.8" y="36.8" width="8.4" height="8.4" rx="1.5" fill="#F59E0B" />
+          <circle cx="64" cy="41" r="8.2" fill="none" stroke="#64748B" strokeWidth="1.2" strokeDasharray="3 2" />
+          <polygon points="64,36.5 68.8,44.5 59.2,44.5" fill="#0D9488" />
         </>
       );
     case 'ODD_ONE_OUT':
@@ -215,10 +327,11 @@ function renderThumb(gameId: GameId): React.ReactNode {
     case 'MAZE':
       return (
         <>
-          <rect x="20" y="8" width="48" height="40" rx="4" fill="#FFFBEB" stroke="#334155" strokeWidth="2.4" />
-          <path d="M20 21 H52 M36 21 V35 M52 35 H68" stroke="#334155" strokeWidth="2.4" strokeLinecap="round" fill="none" />
-          <circle cx="28" cy="15" r="3.5" fill="#92400E" />
-          <circle cx="60" cy="41" r="3.5" fill="#F59E0B" />
+          <rect x="18" y="7" width="52" height="42" rx="4" fill="#FFFBEB" stroke="#334155" strokeWidth="2.4" />
+          <path d="M18 21 H52 M35 21 V35 M52 35 H70" stroke="#334155" strokeWidth="2.3" strokeLinecap="round" fill="none" />
+          <path d="M27 14 H60 V28 H44 V42 H58" fill="none" stroke="#2563EB" strokeWidth="1.6" strokeDasharray="3 2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <MiniBearHead cx={26} cy={14.5} r={4.2} />
+          <MiniStar cx={61} cy={42} r={4.8} />
         </>
       );
     case 'MIRROR':
@@ -242,50 +355,80 @@ function renderThumb(gameId: GameId): React.ReactNode {
     case 'CODE_PATH':
       return (
         <>
-          <rect x="10" y="10" width="36" height="36" rx="4" fill="#FFFBEB" stroke="#94A3B8" strokeWidth="1.5" />
-          <line x1="22" y1="10" x2="22" y2="46" stroke="#CBD5E1" strokeWidth="1.2" />
-          <line x1="34" y1="10" x2="34" y2="46" stroke="#CBD5E1" strokeWidth="1.2" />
-          <line x1="10" y1="22" x2="46" y2="22" stroke="#CBD5E1" strokeWidth="1.2" />
-          <line x1="10" y1="34" x2="46" y2="34" stroke="#CBD5E1" strokeWidth="1.2" />
-          <circle cx="16" cy="16" r="3.5" fill="#92400E" />
-          <circle cx="28" cy="28" r="3.5" fill="#64748B" />
-          <circle cx="40" cy="40" r="3.5" fill="#F59E0B" />
-          <text x="66" y="24" textAnchor="middle" fontSize="11" fontWeight="800" fill="#334155">→ →</text>
-          <text x="66" y="39" textAnchor="middle" fontSize="11" fontWeight="800" fill="#2563EB">↓ ↓</text>
+          <rect x="7" y="9" width="38" height="38" rx="4" fill="#FFFBEB" stroke="#94A3B8" strokeWidth="1.5" />
+          <line x1="19.6" y1="9" x2="19.6" y2="47" stroke="#CBD5E1" strokeWidth="1.2" />
+          <line x1="32.3" y1="9" x2="32.3" y2="47" stroke="#CBD5E1" strokeWidth="1.2" />
+          <line x1="7" y1="21.6" x2="45" y2="21.6" stroke="#CBD5E1" strokeWidth="1.2" />
+          <line x1="7" y1="34.3" x2="45" y2="34.3" stroke="#CBD5E1" strokeWidth="1.2" />
+          <MiniBearHead cx={13.3} cy={15.6} r={3.8} />
+          <ellipse cx="26" cy="28" rx="4.4" ry="3.4" fill="#64748B" stroke="#334155" strokeWidth="1" />
+          <MiniStar cx={38.6} cy={40.6} r={4.4} />
+          <rect x="50" y="13" width="32" height="12" rx="6" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.4" />
+          <MiniArrow x={59} y={19} dir="right" color="#1E3A8A" />
+          <MiniArrow x={73} y={19} dir="right" color="#1E3A8A" />
+          <rect x="50" y="31" width="32" height="12" rx="6" fill="#FFFFFF" stroke="#64748B" strokeWidth="1.2" strokeDasharray="3 2" />
+          <MiniArrow x={59} y={37} dir="down" color="#334155" />
+          <MiniArrow x={73} y={37} dir="down" color="#334155" />
         </>
       );
     case 'ROTATION':
       return (
         <>
-          <rect x="12" y="10" width="24" height="36" rx="4" fill="#F8FAFC" stroke="#475569" strokeWidth="1.5" />
-          <path d="M18 16 H24 V34 H30 V40 H18 Z" fill="#2563EB" stroke="#1E3A8A" strokeWidth="1.2" />
-          <text x="45" y="32" textAnchor="middle" fontSize="13" fontWeight="800" fill="#64748B">↻</text>
-          <rect x="54" y="16" width="26" height="24" rx="4" fill="#FFFFFF" stroke="#64748B" strokeWidth="1.4" strokeDasharray="3 2" />
-          <path d="M58 24 H76 V34 H70 V30 H58 Z" fill="#2563EB" stroke="#1E3A8A" strokeWidth="1.2" />
+          <rect x="9" y="9" width="26" height="38" rx="5" fill="#F8FAFC" stroke="#475569" strokeWidth="1.5" />
+          <path d="M16 16 H22 V34 H29 V40 H16 Z" fill="#2563EB" stroke="#1E3A8A" strokeWidth="1.3" strokeLinejoin="round" />
+          <circle cx="25.5" cy="37" r="2.2" fill="#FDE047" stroke="#78350F" strokeWidth="0.9" />
+          <text x="44" y="32" textAnchor="middle" fontSize="13" fontWeight="800" fill="#64748B">↻</text>
+          <rect x="52" y="14" width="28" height="28" rx="5" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.6" strokeDasharray="3 2" />
+          <g transform="translate(66 28) rotate(90) translate(-22.5 -28)">
+            <path d="M16 16 H22 V34 H29 V40 H16 Z" fill="#2563EB" stroke="#1E3A8A" strokeWidth="1.3" strokeLinejoin="round" />
+            <circle cx="25.5" cy="37" r="2.2" fill="#FDE047" stroke="#78350F" strokeWidth="0.9" />
+          </g>
         </>
       );
     case 'DETECTIVE':
       return (
         <>
-          <rect x="28" y="6" width="32" height="12" rx="4" fill="#FFF1F2" stroke="#E11D48" strokeWidth="1.3" />
-          <line x1="36" y1="15" x2="52" y2="9" stroke="#E11D48" strokeWidth="1.8" strokeLinecap="round" />
-          <circle cx="22" cy="36" r="9" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.5" />
-          <circle cx="44" cy="36" r="9" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="1.5" />
-          <circle cx="66" cy="36" r="9" fill="#CCFBF1" stroke="#0D9488" strokeWidth="1.5" />
+          <rect x="28" y="4" width="32" height="16" rx="5" fill="#FFF1F2" stroke="#E11D48" strokeWidth="1.4" />
+          <MiniHat x={34} y={7} scale={0.95} />
+          <line x1="33" y1="17" x2="55" y2="7" stroke="#E11D48" strokeWidth="2.1" strokeLinecap="round" />
+          {/* Blue bear wearing hat (eliminated) */}
+          <MiniBearHead cx={20} cy={38} r={7.5} fill="#2563EB" stroke="#1E3A8A" />
+          <MiniHat x={11.5} y={24} scale={0.85} />
+          {/* Amber bunny without hat */}
+          <ellipse cx={40.5} cy={27} rx={2.5} ry={6.5} fill="#F59E0B" stroke="#92400E" strokeWidth="1" />
+          <ellipse cx={47.5} cy={27} rx={2.5} ry={6.5} fill="#F59E0B" stroke="#92400E" strokeWidth="1" />
+          <circle cx={44} cy={38} r={7.3} fill="#F59E0B" stroke="#92400E" strokeWidth="1" />
+          <circle cx={41.5} cy={36.8} r={1} fill="#0F172A" />
+          <circle cx={46.5} cy={36.8} r={1} fill="#0F172A" />
+          <circle cx={44} cy={40.2} r={1.2} fill="#F43F5E" />
+          {/* Teal cat without hat */}
+          <polygon points="62,33 61,25 67,30" fill="#0D9488" stroke="#115E59" strokeWidth="1" strokeLinejoin="round" />
+          <polygon points="74,33 75,25 69,30" fill="#0D9488" stroke="#115E59" strokeWidth="1" strokeLinejoin="round" />
+          <circle cx={68} cy={38} r={7.3} fill="#0D9488" stroke="#115E59" strokeWidth="1" />
+          <circle cx={65.5} cy={36.8} r={1} fill="#0F172A" />
+          <circle cx={70.5} cy={36.8} r={1} fill="#0F172A" />
+          <polygon points="66.8,39.5 69.2,39.5 68,41.4" fill="#0F172A" />
         </>
       );
     case 'SEQUENCE':
       return (
         <>
-          <rect x="14" y="24" width="14" height="12" rx="3" fill="#0D9488" />
-          <rect x="37" y="16" width="14" height="20" rx="3" fill="#0D9488" />
-          <rect x="60" y="9" width="14" height="27" rx="3" fill="#0D9488" />
-          <rect x="14" y="40" width="14" height="11" rx="2.5" fill="#fff" stroke="#64748B" strokeWidth="1.4" />
-          <rect x="37" y="40" width="14" height="11" rx="2.5" fill="#fff" stroke="#64748B" strokeWidth="1.4" />
-          <rect x="60" y="40" width="14" height="11" rx="2.5" fill="#fff" stroke="#64748B" strokeWidth="1.4" />
-          <text x="21" y="48.5" textAnchor="middle" fontSize="8" fontWeight="800" fill="#334155">1</text>
-          <text x="44" y="48.5" textAnchor="middle" fontSize="8" fontWeight="800" fill="#334155">2</text>
-          <text x="67" y="48.5" textAnchor="middle" fontSize="8" fontWeight="800" fill="#334155">3</text>
+          {/* Small tree */}
+          <rect x="19" y="30" width="4" height="5" rx="1" fill="#92400E" />
+          <polygon points="21,20 14,31 28,31" fill="#0D9488" stroke="#115E59" strokeWidth="1" strokeLinejoin="round" />
+          {/* Medium tree */}
+          <rect x="42" y="30" width="4" height="5" rx="1" fill="#92400E" />
+          <polygon points="44,13 35,31 53,31" fill="#0D9488" stroke="#115E59" strokeWidth="1" strokeLinejoin="round" />
+          {/* Large tree */}
+          <rect x="65" y="30" width="4" height="5" rx="1" fill="#92400E" />
+          <polygon points="67,5 56,31 78,31" fill="#0D9488" stroke="#115E59" strokeWidth="1" strokeLinejoin="round" />
+          {/* Numbered order boxes */}
+          <rect x="14" y="39" width="14" height="12" rx="2.5" fill="#fff" stroke="#64748B" strokeWidth="1.4" />
+          <rect x="37" y="39" width="14" height="12" rx="2.5" fill="#fff" stroke="#64748B" strokeWidth="1.4" />
+          <rect x="60" y="39" width="14" height="12" rx="2.5" fill="#fff" stroke="#64748B" strokeWidth="1.4" />
+          <text x="21" y="48" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#334155">1</text>
+          <text x="44" y="48" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#334155">2</text>
+          <text x="67" y="48" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#334155">3</text>
         </>
       );
   }
