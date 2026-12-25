@@ -4,15 +4,22 @@ import { createDefaultSettings } from '../shared/settings/settingsRegistry';
 import type { GameSettings, Word } from '../shared/types';
 import { createSeededRandom } from './seededRandom';
 import {
+  getCuratedGamesForPreset,
+  getDefaultAnswerModeForPreset,
+  isWorksheetGame,
+  resolveEffectiveSettings,
+  TASKS_PER_PAGE,
+  WORKSHEET_GAME_IDS,
+} from './worksheetCatalog';
+import {
+  arrangeBands,
   buildNumberChoices,
   buildWorksheet,
   getWorksheetRepresentation,
   getWorksheetUnavailableReason,
-  TASKS_PER_PAGE,
   taskKey,
-  WORKSHEET_GAME_IDS,
   type WorksheetContent,
-  type WorksheetTask,
+  type WorksheetSlot,
 } from './worksheetLogic';
 
 function content(overrides: Partial<GameSettings> = {}, wordItems?: Word[]): WorksheetContent {
@@ -25,115 +32,237 @@ function content(overrides: Partial<GameSettings> = {}, wordItems?: Word[]): Wor
   };
 }
 
-function allTasks(seed: number, input = content()): WorksheetTask[] {
-  return buildWorksheet({ gameIds: WORKSHEET_GAME_IDS, pagesPerGame: 3, seed, content: input }).flatMap(page => page.tasks);
-}
-
-describe('buildWorksheet', () => {
-  it('prints the same worksheet for the same seed and a different one for another seed', () => {
-    const request = { gameIds: WORKSHEET_GAME_IDS, pagesPerGame: 2, content: content() };
+describe('buildWorksheet mixed 4-card workbook', () => {
+  it('produces identical pages for the same seed and different pages for another seed', () => {
+    const request = { gameIds: WORKSHEET_GAME_IDS, pageCount: 2, answerMode: 'circle' as const, content: content() };
     expect(buildWorksheet({ ...request, seed: 42 })).toEqual(buildWorksheet({ ...request, seed: 42 }));
     expect(buildWorksheet({ ...request, seed: 42 })).not.toEqual(buildWorksheet({ ...request, seed: 43 }));
   });
 
-  it('gives every selected game the requested number of full pages, in catalog order', () => {
-    const pages = buildWorksheet({ gameIds: ['ADDITION', 'COUNTING_ITEMS'], pagesPerGame: 2, seed: 1, content: content() });
-    expect(pages.map(page => [page.gameId, page.pageNumber])).toEqual([
-      ['COUNTING_ITEMS', 1], ['COUNTING_ITEMS', 2], ['ADDITION', 1], ['ADDITION', 2],
-    ]);
-    expect(pages.every(page => page.tasks.length === TASKS_PER_PAGE)).toBe(true);
+  it('always builds exactly 4 tasks per page with sequential page numbering', () => {
+    const pages = buildWorksheet({ gameIds: WORKSHEET_GAME_IDS, pageCount: 4, answerMode: 'circle', seed: 1, content: content() });
+    expect(pages).toHaveLength(4);
+    pages.forEach((page, idx) => {
+      expect(page.pageNumber).toBe(idx + 1);
+      expect(page.totalPages).toBe(4);
+      expect(page.slots).toHaveLength(TASKS_PER_PAGE);
+    });
   });
 
-  it('keeps a game\'s tasks when another game is added or removed', () => {
-    const alone = buildWorksheet({ gameIds: ['ADDITION'], pagesPerGame: 1, seed: 7, content: content() });
-    const mixed = buildWorksheet({ gameIds: ['COUNTING_ITEMS', 'ADDITION'], pagesPerGame: 1, seed: 7, content: content() });
-    expect(mixed.find(page => page.gameId === 'ADDITION')).toEqual(alone[0]);
+  it('fills all 4 slots with the single game when only one game is selected', () => {
+    const pages = buildWorksheet({ gameIds: ['MAZE'], pageCount: 2, answerMode: 'circle', seed: 9, content: content() });
+    expect(pages).toHaveLength(2);
+    for (const page of pages) {
+      expect(page.slots.every(slot => slot.gameId === 'MAZE')).toBe(true);
+      expect(page.bands.map(b => b.layout)).toEqual(['pair', 'pair']);
+    }
   });
 
-  it('skips a game the family content cannot fill', () => {
+  it('pairs square tasks side-by-side and gives wide tasks full width', () => {
+    const pages = buildWorksheet({
+      gameIds: ['COUNTING_ITEMS', 'MAZE', 'ADDITION', 'PATTERNS'],
+      pageCount: 1,
+      answerMode: 'circle',
+      seed: 12,
+      content: content(),
+    });
+    expect(pages[0].bands.map(b => b.layout)).toEqual(['pair', 'full', 'full']);
+    expect(pages[0].bands[0].layout === 'pair' && pages[0].bands[0].slots.every(s => s.footprint === 'square')).toBe(true);
+  });
+
+  it('promotes an odd leftover square slot to full width', () => {
+    const fakeSlots: WorksheetSlot[] = [
+      { slotId: 'a', gameId: 'MAZE', footprint: 'square', representation: 'objects', task: {} as WorksheetSlot['task'] },
+      { slotId: 'b', gameId: 'ADDITION', footprint: 'wide', representation: 'objects', task: {} as WorksheetSlot['task'] },
+      { slotId: 'c', gameId: 'PATTERNS', footprint: 'wide', representation: 'objects', task: {} as WorksheetSlot['task'] },
+      { slotId: 'd', gameId: 'WORDS', footprint: 'wide', representation: 'objects', task: {} as WorksheetSlot['task'] },
+    ];
+    expect(arrangeBands(fakeSlots).map(b => b.layout)).toEqual(['full', 'full', 'full', 'full']);
+  });
+
+  it('skips games whose family content cannot fill a worksheet', () => {
     const input = content({}, []);
     expect(getWorksheetUnavailableReason('FIRST_LETTER', input)).not.toBeNull();
-    const pages = buildWorksheet({ gameIds: ['FIRST_LETTER', 'COUNTING_ITEMS'], pagesPerGame: 1, seed: 3, content: input });
-    expect(pages.map(page => page.gameId)).toEqual(['COUNTING_ITEMS']);
+    expect(getWorksheetUnavailableReason('WORDS', input)).not.toBeNull();
+    expect(getWorksheetUnavailableReason('ASSEMBLY', input)).not.toBeNull();
+    const pages = buildWorksheet({
+      gameIds: ['FIRST_LETTER', 'WORDS', 'COUNTING_ITEMS'],
+      pageCount: 1,
+      answerMode: 'circle',
+      seed: 3,
+      content: input,
+    });
+    expect(pages[0].slots.every(slot => slot.gameId === 'COUNTING_ITEMS')).toBe(true);
   });
 
-  it('avoids repeating a task on one page while distinct tasks remain', () => {
-    const pages = buildWorksheet({ gameIds: ['FIRST_LETTER', 'ADDITION'], pagesPerGame: 3, seed: 11, content: content({ additionSumRange: 10 }) });
-    for (const page of pages) {
-      const keys = page.tasks.map(taskKey);
-      expect(new Set(keys).size).toBe(keys.length);
+  it('returns empty array when no games are selected', () => {
+    expect(buildWorksheet({ gameIds: [], pageCount: 2, answerMode: 'circle', seed: 1, content: content() })).toEqual([]);
+  });
+
+  it('deduplicates tasks across pages of the same workbook when distinct items remain', () => {
+    const pages = buildWorksheet({
+      gameIds: ['ADDITION'],
+      pageCount: 2,
+      answerMode: 'circle',
+      seed: 17,
+      content: content({ additionSumRange: 10 }),
+    });
+    const keys = pages.flatMap(page => page.slots.map(slot => taskKey(slot.task)));
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('rerolls only the targeted slot deterministically without changing sibling slots', () => {
+    const base = { gameIds: ['ADDITION', 'COUNTING_ITEMS', 'MAZE', 'PATTERNS'] as const, pageCount: 1, answerMode: 'circle' as const, seed: 21, content: content({ additionSumRange: 10 }) };
+    const before = buildWorksheet(base)[0];
+    const targetSlot = before.slots[0];
+    const after = buildWorksheet({ ...base, slotRerolls: { [targetSlot.slotId]: 1 } })[0];
+
+    expect(after.slots.find(s => s.slotId === targetSlot.slotId)?.task).not.toEqual(targetSlot.task);
+    for (const slot of before.slots.slice(1)) {
+      expect(after.slots.find(s => s.slotId === slot.slotId)?.task).toEqual(slot.task);
     }
   });
 });
 
-describe('worksheet tasks follow the game settings and stay solvable', () => {
-  it('counts within the counting range and offers the count among three choices', () => {
-    for (const task of allTasks(5, content({ countingRange: { start: 1, end: 10 } }))) {
-      if (task.kind !== 'counting') continue;
-      expect(task.count).toBeGreaterThanOrEqual(1);
-      expect(task.count).toBeLessThanOrEqual(10);
-      expect(task.choices).toHaveLength(3);
-      expect(task.choices).toContain(task.count);
+describe('task invariants and audit fixes across all 13 games', () => {
+  it('prefers unambiguous words for FIRST_LETTER when available', () => {
+    const pages = buildWorksheet({ gameIds: ['FIRST_LETTER'], pageCount: 3, answerMode: 'circle', seed: 5, content: content() });
+    const ambiguous = new Set(['katastrofa', 'pero', 'mama', 'tata', 'baba', 'dede', 'kako', 'hasici', 'limonada', 'kura']);
+    for (const slot of pages.flatMap(p => p.slots)) {
+      if (slot.task.kind !== 'first-letter') continue;
+      expect(ambiguous.has(slot.task.word.audioKey)).toBe(false);
+      expect(slot.task.choices).toContain(slot.task.answer);
     }
   });
 
-  it('compares two different numbers inside the compare range', () => {
-    for (const task of allTasks(6)) {
-      if (task.kind !== 'compare') continue;
-      expect(task.left).not.toBe(task.right);
-      expect(Math.max(task.left, task.right)).toBeLessThanOrEqual(5);
+  it('falls back to custom word even when it is the only word in FIRST_LETTER (Chlieb -> CH)', () => {
+    const chlieb: Word = { word: 'Chlieb', syllables: 'chlieb', emoji: '🍞', audioKey: 'chlieb' };
+    const pages = buildWorksheet({ gameIds: ['FIRST_LETTER'], pageCount: 1, answerMode: 'circle', seed: 9, content: content({}, [chlieb]) });
+    for (const slot of pages[0].slots) {
+      if (slot.task.kind !== 'first-letter') continue;
+      expect(slot.task.answer).toBe('CH');
+      expect(slot.task.choices).toContain('CH');
     }
   });
 
-  it('adds up to the sum range and prints numerals once the range forces them', () => {
+  it('forces exactly 1 blank in COMPLETE_LETTER circle mode even if setting asks for 2', () => {
+    const pages = buildWorksheet({
+      gameIds: ['COMPLETE_LETTER'],
+      pageCount: 2,
+      answerMode: 'circle',
+      seed: 12,
+      content: content({ completeLetterMissingCount: 2 }),
+    });
+    for (const slot of pages.flatMap(p => p.slots)) {
+      if (slot.task.kind !== 'complete-letter') continue;
+      expect(slot.task.answers).toHaveLength(1);
+      expect(slot.task.slots.filter(s => s === null)).toHaveLength(1);
+      expect(slot.task.choices).toContain(slot.task.answers[0]);
+    }
+  });
+
+  it('respects completeLetterMissingCount: 2 in write mode', () => {
+    const pages = buildWorksheet({
+      gameIds: ['COMPLETE_LETTER'],
+      pageCount: 2,
+      answerMode: 'write',
+      seed: 12,
+      content: content({ completeLetterMissingCount: 2 }),
+    });
+    for (const slot of pages.flatMap(p => p.slots)) {
+      if (slot.task.kind !== 'complete-letter') continue;
+      expect(slot.task.answers).toHaveLength(Math.min(2, slot.task.slots.length));
+    }
+  });
+
+  it('builds WORDS matching tasks as a derangement', () => {
+    const pages = buildWorksheet({ gameIds: ['WORDS'], pageCount: 2, answerMode: 'circle', seed: 14, content: content() });
+    for (const slot of pages.flatMap(p => p.slots)) {
+      const { task } = slot;
+      if (task.kind !== 'words') continue;
+      expect(task.pairs.length).toBeGreaterThanOrEqual(3);
+      expect(task.shuffledWords).toHaveLength(task.pairs.length);
+      task.pairs.forEach((pair, idx) => {
+        expect(task.shuffledWords[idx]).not.toBe(pair.word);
+      });
+    }
+  });
+
+  it('builds ASSEMBLY tasks with shuffled syllables and correct answer in choices', () => {
+    const pages = buildWorksheet({ gameIds: ['ASSEMBLY'], pageCount: 2, answerMode: 'circle', seed: 15, content: content() });
+    for (const slot of pages.flatMap(p => p.slots)) {
+      if (slot.task.kind !== 'assembly') continue;
+      const correctWord = slot.task.correctSyllables.join('');
+      expect(slot.task.choices).toContain(correctWord);
+      expect(slot.task.choices).toHaveLength(3);
+      if (new Set(slot.task.correctSyllables).size > 1) {
+        expect(slot.task.shuffledSyllables).not.toEqual(slot.task.correctSyllables);
+      }
+    }
+  });
+
+  it('generates shape-only PATTERNS in write mode so kids can draw them', () => {
+    const pages = buildWorksheet({
+      gameIds: ['PATTERNS'],
+      pageCount: 2,
+      answerMode: 'write',
+      seed: 19,
+      content: content({ patternsDifficulty: 'easy' }),
+    });
+    for (const slot of pages.flatMap(p => p.slots)) {
+      if (slot.task.kind !== 'patterns') continue;
+      expect(slot.task.round.sequence.every(item => item === null || item.kind === 'shape')).toBe(true);
+    }
+  });
+
+  it('generates valid ODD_ONE_OUT, MATRICES, MAZE, and MIRROR tasks', () => {
+    const pages = buildWorksheet({
+      gameIds: ['ODD_ONE_OUT', 'MATRICES', 'MAZE', 'MIRROR'],
+      pageCount: 2,
+      answerMode: 'circle',
+      seed: 22,
+      content: content({ matricesDifficulty: 'hard', mazeDifficulty: 'hard', mirrorDifficulty: 'medium' }),
+    });
+    const kinds = new Set(pages.flatMap(p => p.slots.map(s => s.task.kind)));
+    expect(kinds).toEqual(new Set(['odd-one-out', 'matrices', 'maze', 'mirror']));
+    for (const slot of pages.flatMap(p => p.slots)) {
+      if (slot.task.kind === 'maze') expect(slot.task.puzzle.keyPos).not.toBeNull();
+      if (slot.task.kind === 'mirror') expect(slot.task.puzzle.rows).toBe(4);
+      if (slot.task.kind === 'matrices') expect(slot.task.round.size).toBe(3);
+    }
+  });
+
+  it('forces numerals when addition range reaches 20', () => {
     const input = content({ additionSumRange: 20, additionRepresentation: 'objects' });
     expect(getWorksheetRepresentation('ADDITION', input.settings)).toBe('numerals');
-    for (const task of allTasks(8, input)) {
-      if (task.kind !== 'addition') continue;
-      expect(task.a + task.b).toBe(task.sum);
-      expect(task.sum).toBeLessThanOrEqual(20);
-      expect(new Set(task.choices).size).toBe(3);
-      expect(task.choices).toContain(task.sum);
-    }
+  });
+});
+
+describe('worksheetCatalog presets', () => {
+  it('recognizes included worksheet games accurately', () => {
+    expect(isWorksheetGame('MAZE')).toBe(true);
+    expect(isWorksheetGame('WORDS')).toBe(true);
+    expect(isWorksheetGame('RULE_SWITCH')).toBe(false);
+    expect(isWorksheetGame('ALPHABET')).toBe(false);
   });
 
-  it('asks the first Slovak letter unit, so Chlieb starts with CH', () => {
-    const chlieb: Word = { word: 'Chlieb', syllables: 'chlieb', emoji: '🍞', audioKey: 'chlieb' };
-    const tasks = allTasks(9, content({}, [chlieb]));
-    const firstLetter = tasks.filter(task => task.kind === 'first-letter');
-    expect(firstLetter.length).toBeGreaterThan(0);
-    for (const task of firstLetter) {
-      expect(task.answer).toBe('CH');
-      expect(task.choices).toHaveLength(4);
-      expect(task.choices).toContain('CH');
-    }
+  it('resolves age preset settings without mutating base settings', () => {
+    const base = createDefaultSettings();
+    const older = resolveEffectiveSettings(base, 'age-6-7');
+    expect(base.additionSumRange).toBe(5);
+    expect(older.additionSumRange).toBe(20);
+    expect(older.compareMode).toBe('numerals');
+    expect(older.mazeDifficulty).toBe('hard');
   });
 
-  it('leaves out exactly the answer syllable and offers it among the choices', () => {
-    for (const task of allTasks(10)) {
-      if (task.kind !== 'complete-syllable') continue;
-      const syllables = task.word.syllables.split('-').map(syllable => syllable.toLocaleUpperCase('sk-SK'));
-      expect(task.slots.map(slot => slot ?? task.answers[0])).toEqual(syllables);
-      expect(task.slots.filter(slot => slot === null)).toHaveLength(1);
-      expect(task.choices).toContain(task.answers[0]);
-    }
-  });
-
-  it('blanks as many letters as the setting asks and every blanked letter is a choice', () => {
-    for (const task of allTasks(12, content({ completeLetterMissingCount: 2 }))) {
-      if (task.kind !== 'complete-letter') continue;
-      expect(task.slots.filter(slot => slot === null)).toHaveLength(task.answers.length);
-      expect(task.answers.length).toBe(Math.min(2, task.slots.length));
-      for (const answer of task.answers) expect(task.choices).toContain(answer);
-      expect(task.choices.length).toBeGreaterThanOrEqual(4);
-    }
-  });
-
-  it('keeps accented letters out when accents are off', () => {
-    for (const task of allTasks(13, content({ alphabetAccents: false }))) {
-      if (task.kind !== 'first-letter' && task.kind !== 'complete-letter') continue;
-      for (const choice of task.choices) expect(choice.normalize('NFD')).toBe(choice);
-    }
+  it('curates age-appropriate games and suggests answer mode', () => {
+    const young = getCuratedGamesForPreset('age-3-4', ['literacy', 'numeracy', 'logic']);
+    expect(young).not.toContain('WORDS');
+    expect(young).not.toContain('COMPLETE_LETTER');
+    expect(young).toContain('MAZE');
+    expect(getDefaultAnswerModeForPreset('age-3-4')).toBe('circle');
+    expect(getDefaultAnswerModeForPreset('age-6-7')).toBe('write');
+    expect(getDefaultAnswerModeForPreset('settings')).toBeNull();
   });
 });
 

@@ -1,10 +1,10 @@
 /*
- * Printable A4 worksheets. Every size inside a sheet is in cqw (1% of the sheet width), so the
- * on-screen preview, the printed page and the downloaded PDF share one layout: a sheet is 210mm
- * wide, so 1cqw = 2.1mm on paper.
+ * Printable A4 mixed worksheets (v2 — 4 cards per page).
+ * Every size inside a sheet uses cqw (1% of the sheet width), so the on-screen preview,
+ * the printed page and the downloaded PDF share one layout: 210mm wide => 1cqw = 2.1mm.
  *
- * Toner budget: no filled areas, hairline light-grey frames and guides, and mid-grey for
- * secondary text. Only what the child reads (numbers, letters, the instruction) stays dark.
+ * Designed for color home printers with generous breathing room for young children's hands
+ * and crisp mid-grey hairlines that survive eco print modes.
  */
 
 .ws-sheet {
@@ -16,9 +16,9 @@
   width: 100%;
   aspect-ratio: 210 / 297;
   overflow: hidden;
-  padding: 6cqw;
+  padding: 5.2cqw 5.5cqw 6.5cqw;
   background: #fff;
-  color: #374151;
+  color: #1f2937;
   font-family: var(--font-app, 'Nunito', system-ui, sans-serif);
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
@@ -29,9 +29,19 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 4cqw;
-  font-size: 2.6cqw;
-  font-weight: 600;
-  color: #9ca3af;
+  margin-bottom: 3cqw;
+  font-size: 2.5cqw;
+  font-weight: 700;
+  color: #6b7280;
+}
+
+.ws-level-tag {
+  padding: 0.45cqw 1.8cqw;
+  border: 0.2cqw solid #cbd5e1;
+  border-radius: 999px;
+  font-size: 2.2cqw;
+  color: #475569;
+  line-height: 1.2;
 }
 
 .ws-name {
@@ -42,78 +52,173 @@
 
 .ws-name-line {
   display: inline-block;
-  width: 32cqw;
-  border-bottom: 0.2cqw solid #9ca3af;
+  width: 34cqw;
+  border-bottom: 0.25cqw solid #9ca3af;
 }
 
-.ws-instruction {
-  margin: 3cqw 0 3.5cqw;
-  font-size: 4.4cqw;
+/* Adaptive 4-card band layout */
+.ws-bands {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2.4cqw;
+  min-height: 0;
+}
+
+.ws-band {
+  min-height: 0;
+}
+
+.ws-band--pair {
+  flex: 1.26;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.4cqw;
+}
+
+.ws-band--full {
+  flex: 1;
+  display: flex;
+}
+
+.ws-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 2cqw 2.4cqw 2.2cqw;
+  border: 0.25cqw solid #d1d5db;
+  border-radius: 2.8cqw;
+  background: #fff;
+}
+
+.ws-card-head {
+  display: flex;
+  align-items: center;
+  gap: 1.6cqw;
+  flex-shrink: 0;
+  margin-bottom: 1.2cqw;
+}
+
+.ws-task-number {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 4.4cqw;
+  height: 4.4cqw;
+  border-radius: 999px;
+  border: 0.22cqw solid #94a3b8;
+  font-size: 2.3cqw;
+  font-weight: 800;
+  line-height: 1;
+  color: #334155;
+}
+
+.ws-card-instruction {
+  flex: 1;
+  margin: 0;
+  font-size: 2.8cqw;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.18;
   color: #1f2937;
 }
 
-.ws-tasks {
-  flex: 1;
-  display: grid;
-  gap: 2.5cqw;
-  min-height: 0;
+.ws-card--square .ws-card-instruction {
+  font-size: 2.55cqw;
 }
 
-.ws-tasks--grid { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, 1fr); }
-.ws-tasks--rows { grid-template-columns: 1fr; grid-template-rows: repeat(6, 1fr); }
+.ws-reroll-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 4.6cqw;
+  height: 4.6cqw;
+  border: 0.2cqw solid #cbd5e1;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #475569;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
 
-.ws-task {
-  position: relative;
+.ws-reroll-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.ws-reroll-btn:focus-visible {
+  outline: 0.35cqw solid #2563eb;
+  outline-offset: 0.2cqw;
+}
+
+.ws-card-body {
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2.5cqw;
+  min-width: 0;
   min-height: 0;
-  padding: 2cqw 2.5cqw 2cqw 6cqw;
-  border: 0.2cqw solid #e5e7eb;
-  border-radius: 3cqw;
 }
 
-.ws-tasks--grid .ws-task { flex-direction: column; padding: 2cqw; }
-
-.ws-task-number {
-  position: absolute;
-  top: 1.2cqw;
-  left: 1.6cqw;
-  font-size: 2.4cqw;
-  font-weight: 700;
-  color: #9ca3af;
+.ws-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.6cqw;
+  width: 100%;
+  height: 100%;
 }
 
-/*
- * A fixed column count (set per set in --ws-cols) wraps pictures the same way in the preview,
- * the print and the PDF capture, where glyph widths differ slightly. Ten objects take two rows.
- */
+.ws-stack--tight {
+  gap: 1.6cqw;
+}
+
+.ws-row-inline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.2cqw;
+  width: 100%;
+  height: 100%;
+}
+
+.ws-row-inline--compare {
+  gap: 2cqw;
+}
+
+.ws-row-inline--addition {
+  gap: 1.8cqw;
+}
+
+/* Fixed column count wraps pictures identically across preview, print and PDF capture. */
 .ws-emoji-set {
   display: grid;
   grid-template-columns: repeat(var(--ws-cols, 5), 1em);
   justify-content: center;
   justify-items: center;
   align-content: center;
-  gap: 0.6cqw 1cqw;
+  gap: 0.7cqw 1cqw;
   line-height: 1;
 }
 
-.ws-emoji-set--counting { font-size: 6.8cqw; }
-.ws-emoji-set--compare { font-size: 5.6cqw; }
-.ws-emoji-set--addition { column-gap: 0.4cqw; font-size: 5cqw; }
-.ws-emoji-set--addition-dense { font-size: 4cqw; }
+.ws-emoji-set--counting { font-size: 6.2cqw; }
+.ws-emoji-set--compare { font-size: 5.2cqw; }
+.ws-emoji-set--addition { column-gap: 0.5cqw; font-size: 4.8cqw; }
+.ws-emoji-set--addition-dense { font-size: 3.9cqw; }
 
-.ws-task--addition { gap: 1.6cqw; }
-.ws-task--addition .ws-choice { min-width: 6cqw; height: 6cqw; font-size: 3.8cqw; }
+.ws-card--full .ws-emoji-set--counting { font-size: 7.4cqw; }
 
-.ws-picture { font-size: 11cqw; line-height: 1; }
-.ws-picture--small { font-size: 9cqw; }
+.ws-picture { font-size: 13cqw; line-height: 1; }
+.ws-picture--side { font-size: 10.5cqw; flex-shrink: 0; }
 
-.ws-numeral { font-size: 8cqw; font-weight: 700; line-height: 1; color: #1f2937; }
-.ws-operator { font-size: 6cqw; font-weight: 600; color: #6b7280; }
+.ws-numeral { font-size: 7.5cqw; font-weight: 800; line-height: 1; color: #1f2937; }
+.ws-numeral--lg { font-size: 9cqw; }
+.ws-operator { font-size: 6.5cqw; font-weight: 700; color: #64748b; }
 
 .ws-compare-side {
   flex: 1;
@@ -123,84 +228,448 @@
   align-self: stretch;
 }
 
-/* Separates the two groups without boxing them, so the child circles the group itself. */
 .ws-compare-divider {
   flex-shrink: 0;
   align-self: stretch;
   width: 0.3cqw;
   margin: 1cqw 0;
   border-radius: 999px;
-  background: #d1d5db;
+  background: #cbd5e1;
 }
 
 .ws-write-box {
   display: inline-block;
   flex-shrink: 0;
-  width: 9cqw;
-  height: 9cqw;
-  border: 0.3cqw solid #6b7280;
-  border-radius: 1.6cqw;
+  width: 8.6cqw;
+  height: 8.6cqw;
+  border: 0.3cqw solid #64748b;
+  border-radius: 1.5cqw;
+  background: #fff;
 }
 
-.ws-choices { display: flex; flex-wrap: nowrap; justify-content: center; gap: 1.6cqw; }
+.ws-write-box--sign {
+  width: 9.2cqw;
+  height: 9.2cqw;
+}
+
+.ws-choices {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 1.6cqw;
+}
 
 .ws-choice {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 7.5cqw;
-  height: 7.5cqw;
+  min-width: 7.4cqw;
+  height: 7.4cqw;
   padding: 0 1.2cqw;
-  /* Dashed, so the child's own pencil circle stands out from the printed outline. */
-  border: 0.25cqw dashed #9ca3af;
+  border: 0.25cqw dashed #64748b;
   border-radius: 999px;
-  font-size: 4.4cqw;
-  font-weight: 700;
+  font-size: 4.1cqw;
+  font-weight: 800;
   line-height: 1;
   color: #1f2937;
 }
 
-.ws-word-task { display: flex; align-items: center; gap: 3cqw; width: 100%; }
-.ws-word-body { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 1.8cqw; min-width: 0; }
+.ws-card--square .ws-choices {
+  gap: 1.2cqw;
+}
 
-.ws-slots { display: flex; flex-wrap: nowrap; align-items: flex-end; gap: 0.8cqw; }
+.ws-card--square .ws-choice {
+  min-width: 6.4cqw;
+  height: 6.4cqw;
+  font-size: 3.6cqw;
+}
+
+.ws-choices--words {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 1.4cqw;
+}
+
+.ws-choice--pill {
+  min-width: 0;
+  height: 6.2cqw;
+  padding: 0 2.4cqw;
+  font-size: 3.3cqw;
+  letter-spacing: 0.04em;
+}
+
+/* Word completion & syllable assembly */
+.ws-word-task {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3.2cqw;
+  width: 100%;
+  padding: 0 1cqw;
+}
+
+.ws-word-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.8cqw;
+  min-width: 0;
+}
+
+.ws-slots {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 0.8cqw;
+}
 
 .ws-slot {
   display: inline-flex;
   align-items: flex-end;
   justify-content: center;
-  min-width: 4.6cqw;
-  height: 7.5cqw;
+  min-width: 4.8cqw;
+  height: 7.2cqw;
   padding: 0 0.4cqw 0.6cqw;
-  border-bottom: 0.25cqw solid #d1d5db;
-  font-size: 5.4cqw;
-  font-weight: 700;
+  border-bottom: 0.28cqw solid #94a3b8;
+  font-size: 5cqw;
+  font-weight: 800;
   line-height: 1;
   color: #1f2937;
 }
 
-.ws-slot--syllable { min-width: 10cqw; padding: 0 1cqw 0.6cqw; }
-.ws-slot--blank { min-width: 6.5cqw; border: 0.3cqw solid #6b7280; border-radius: 1.4cqw; }
-.ws-slot--syllable.ws-slot--blank { min-width: 13cqw; }
-.ws-slots--dense .ws-slot { min-width: 4cqw; font-size: 4.6cqw; }
-.ws-slots--dense .ws-slot--blank { min-width: 5.6cqw; }
+.ws-slot--syllable { min-width: 10.5cqw; padding: 0 1cqw 0.6cqw; }
+.ws-slot--blank { min-width: 6.8cqw; border: 0.3cqw solid #64748b; border-radius: 1.4cqw; }
+.ws-slot--syllable.ws-slot--blank { min-width: 12.6cqw; }
+.ws-slots--dense .ws-slot { min-width: 4cqw; font-size: 4.3cqw; }
+.ws-slots--dense .ws-slot--blank { min-width: 5.5cqw; }
 
-.ws-foot {
-  margin-top: 2.5cqw;
-  font-size: 2.2cqw;
-  font-weight: 600;
-  color: #d1d5db;
-  text-align: center;
+.ws-syllable-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.4cqw;
 }
 
-/* On screen the print root stays hidden; the preview renders its own copy of the sheets. */
+.ws-syllable-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 9.5cqw;
+  height: 6.6cqw;
+  padding: 0 1.8cqw;
+  border: 0.25cqw solid #64748b;
+  border-radius: 1.4cqw;
+  background: #f8fafc;
+  font-size: 4cqw;
+  font-weight: 800;
+  line-height: 1;
+  color: #1f2937;
+}
+
+/* Word-picture matching */
+.ws-match-grid {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  padding: 0.6cqw 1cqw;
+}
+
+.ws-match-row {
+  display: grid;
+  grid-template-columns: repeat(var(--ws-match-cols, 4), 1fr);
+  gap: 1.6cqw;
+  align-items: center;
+}
+
+.ws-match-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8cqw;
+}
+
+.ws-match-emoji {
+  font-size: 7.4cqw;
+  line-height: 1;
+}
+
+.ws-match-dot {
+  width: 1.6cqw;
+  height: 1.6cqw;
+  border-radius: 999px;
+  border: 0.25cqw solid #475569;
+  background: #fff;
+}
+
+.ws-match-space {
+  flex: 1;
+  min-height: 5.5cqw;
+}
+
+.ws-match-word {
+  padding: 0.5cqw 1.2cqw;
+  border: 0.2cqw solid #cbd5e1;
+  border-radius: 1cqw;
+  font-size: 2.9cqw;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #1f2937;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Logic shapes & games */
+.ws-logic-svg {
+  width: 6.4cqw;
+  height: 6.4cqw;
+  display: block;
+}
+
+.ws-logic-svg--lg {
+  width: 8.6cqw;
+  height: 8.6cqw;
+}
+
+.ws-logic-svg--sm {
+  width: 5.1cqw;
+  height: 5.1cqw;
+}
+
+.ws-logic-svg--xs {
+  width: 4.3cqw;
+  height: 4.3cqw;
+}
+
+.ws-logic-emoji {
+  font-size: 5.4cqw;
+  line-height: 1;
+}
+
+.ws-pattern-row--ref .ws-logic-emoji,
+.ws-logic-choice .ws-logic-emoji {
+  font-size: 4.2cqw;
+}
+
+.ws-odd-item .ws-logic-emoji {
+  font-size: 7.4cqw;
+}
+
+.ws-matrix-cell .ws-logic-emoji,
+.ws-logic-choice--sm .ws-logic-emoji {
+  font-size: 4cqw;
+}
+
+.ws-question {
+  font-size: 4cqw;
+  font-weight: 800;
+  color: #64748b;
+  line-height: 1;
+}
+
+.ws-pattern-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4cqw;
+  width: 100%;
+}
+
+.ws-pattern-tag {
+  font-size: 2.2cqw;
+  font-weight: 700;
+  color: #64748b;
+  margin-right: 0.6cqw;
+}
+
+.ws-pattern-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 8cqw;
+  height: 8cqw;
+  border: 0.2cqw solid #cbd5e1;
+  border-radius: 1.4cqw;
+  background: #fff;
+}
+
+.ws-pattern-cell--ref {
+  width: 6.2cqw;
+  height: 6.2cqw;
+  border-color: #e2e8f0;
+  background: #f8fafc;
+}
+
+.ws-pattern-cell--blank {
+  border: 0.3cqw dashed #64748b;
+}
+
+.ws-pattern-cell--write {
+  width: 9.2cqw;
+  height: 9.2cqw;
+  border: 0.32cqw solid #64748b;
+}
+
+.ws-logic-choices {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.8cqw;
+}
+
+.ws-logic-choices--compact {
+  gap: 1.1cqw;
+}
+
+.ws-logic-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 7.2cqw;
+  height: 7.2cqw;
+  border: 0.25cqw dashed #64748b;
+  border-radius: 999px;
+}
+
+.ws-logic-choice--sm {
+  width: 6.2cqw;
+  height: 6.2cqw;
+}
+
+.ws-odd-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2.2cqw;
+  width: 100%;
+  padding: 0 1.4cqw;
+}
+
+.ws-odd-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  max-height: 16cqw;
+  border: 0.24cqw dashed #94a3b8;
+  border-radius: 2cqw;
+  background: #fff;
+}
+
+.ws-matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--ws-matrix-size, 2), 1fr);
+  gap: 0.8cqw;
+  padding: 0.8cqw;
+  border: 0.25cqw solid #94a3b8;
+  border-radius: 1.6cqw;
+  background: #f8fafc;
+}
+
+.ws-matrix-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 8.6cqw;
+  height: 8.6cqw;
+  border: 0.2cqw solid #cbd5e1;
+  border-radius: 1.2cqw;
+  background: #fff;
+}
+
+.ws-matrix-grid--3 .ws-matrix-cell {
+  width: 6.5cqw;
+  height: 6.5cqw;
+}
+
+.ws-card--full .ws-matrix-cell {
+  width: 7.4cqw;
+  height: 7.4cqw;
+}
+
+.ws-card--full .ws-matrix-grid--3 .ws-matrix-cell {
+  width: 5.2cqw;
+  height: 5.2cqw;
+}
+
+.ws-matrix-cell--blank {
+  border: 0.28cqw dashed #64748b;
+}
+
+/* Maze & Mirror SVGs */
+.ws-maze-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 38cqw;
+  max-height: 38cqw;
+  display: block;
+}
+
+.ws-card--full .ws-maze-svg {
+  max-width: 26cqw;
+  max-height: 26cqw;
+}
+
+.ws-mirror-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4cqw;
+  width: 100%;
+  height: 100%;
+}
+
+.ws-mirror-svg {
+  width: 100%;
+  height: auto;
+  max-width: 36cqw;
+  max-height: 30cqw;
+  display: block;
+}
+
+.ws-card--full .ws-mirror-svg {
+  max-width: 26cqw;
+  max-height: 20cqw;
+}
+
+.ws-mirror-palette {
+  display: flex;
+  align-items: center;
+  gap: 1.2cqw;
+}
+
+.ws-mirror-swatch {
+  width: 2.8cqw;
+  height: 2.8cqw;
+  border-radius: 999px;
+  border: 0.25cqw solid;
+}
+
+/* Footer */
+.ws-foot {
+  margin-top: 2cqw;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.ws-parent-hints {
+  margin-bottom: 0.5cqw;
+  font-size: 1.9cqw;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.ws-foot-page {
+  font-size: 2.1cqw;
+  font-weight: 700;
+  color: #9ca3af;
+}
+
+/* Screen vs print vs PDF export */
 #worksheet-print-root { display: none; }
 
-/*
- * The PDF export lays sheets out off screen at a fixed A4 pixel width; they must stay rendered
- * (not display:none) for html-to-image to capture them.
- */
 #worksheet-pdf-root {
   position: fixed;
   top: 0;
@@ -209,10 +678,14 @@
   pointer-events: none;
 }
 
+#worksheet-print-root .ws-reroll-btn,
+#worksheet-pdf-root .ws-reroll-btn {
+  display: none !important;
+}
+
 @media print {
   @page { size: A4 portrait; margin: 0; }
 
-  /* Only while the worksheet screen has mounted its print root, print nothing but the sheets. */
   body:has(> #worksheet-print-root) > :not(#worksheet-print-root) { display: none !important; }
   body:has(> #worksheet-print-root) { background: #fff !important; margin: 0; }
 
@@ -224,4 +697,5 @@
     break-after: page;
   }
   #worksheet-print-root .ws-sheet:last-child { break-after: auto; }
+  .ws-reroll-btn { display: none !important; }
 }

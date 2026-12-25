@@ -1,0 +1,190 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React from 'react';
+import type { WorksheetGameId } from './worksheetCatalog';
+
+/**
+ * Schematic mini-SVG preview depicting what each game's task looks like on A4 paper,
+ * so parents can recognize tasks visually instead of guessing from game names alone.
+ */
+export function WorksheetThumbnail({ gameId }: { gameId: WorksheetGameId }) {
+  return (
+    <svg
+      viewBox="0 0 88 56"
+      className="h-11 w-[70px] shrink-0 rounded-xl border border-border-subtle bg-white"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {renderThumb(gameId)}
+    </svg>
+  );
+}
+
+function renderThumb(gameId: WorksheetGameId): React.ReactNode {
+  switch (gameId) {
+    case 'COUNTING_ITEMS':
+      return (
+        <>
+          <circle cx="26" cy="18" r="6" fill="#EF4444" />
+          <circle cx="44" cy="18" r="6" fill="#EF4444" />
+          <circle cx="62" cy="18" r="6" fill="#EF4444" />
+          <circle cx="26" cy="40" r="8" fill="none" stroke="#64748B" strokeWidth="1.5" strokeDasharray="3 2" />
+          <circle cx="44" cy="40" r="8" fill="none" stroke="#2563EB" strokeWidth="1.8" />
+          <circle cx="62" cy="40" r="8" fill="none" stroke="#64748B" strokeWidth="1.5" strokeDasharray="3 2" />
+          <text x="26" y="43" textAnchor="middle" fontSize="9" fontWeight="700" fill="#334155">2</text>
+          <text x="44" y="43" textAnchor="middle" fontSize="9" fontWeight="700" fill="#2563EB">3</text>
+          <text x="62" y="43" textAnchor="middle" fontSize="9" fontWeight="700" fill="#334155">4</text>
+        </>
+      );
+    case 'COMPARE_QUANTITIES':
+      return (
+        <>
+          <circle cx="17" cy="22" r="5" fill="#F59E0B" />
+          <circle cx="31" cy="22" r="5" fill="#F59E0B" />
+          <circle cx="24" cy="35" r="5" fill="#F59E0B" />
+          <line x1="44" y1="10" x2="44" y2="46" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
+          <circle cx="59" cy="28" r="5" fill="#F59E0B" />
+          <circle cx="72" cy="28" r="5" fill="#F59E0B" />
+        </>
+      );
+    case 'ADDITION':
+      return (
+        <>
+          <circle cx="16" cy="28" r="5.5" fill="#10B981" />
+          <text x="29" y="32" textAnchor="middle" fontSize="13" fontWeight="700" fill="#64748B">+</text>
+          <circle cx="42" cy="21" r="4.5" fill="#10B981" />
+          <circle cx="42" cy="35" r="4.5" fill="#10B981" />
+          <text x="56" y="32" textAnchor="middle" fontSize="13" fontWeight="700" fill="#64748B">=</text>
+          <rect x="65" y="19" width="16" height="18" rx="4" fill="none" stroke="#64748B" strokeWidth="1.8" />
+        </>
+      );
+    case 'FIRST_LETTER':
+      return (
+        <>
+          <rect x="33" y="8" width="22" height="19" rx="6" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="1.5" />
+          <circle cx="44" cy="18" r="5.5" fill="#F59E0B" />
+          <circle cx="20" cy="41" r="7.5" fill="none" stroke="#64748B" strokeWidth="1.4" strokeDasharray="3 2" />
+          <circle cx="36" cy="41" r="7.5" fill="none" stroke="#64748B" strokeWidth="1.4" strokeDasharray="3 2" />
+          <circle cx="52" cy="41" r="7.5" fill="none" stroke="#64748B" strokeWidth="1.4" strokeDasharray="3 2" />
+          <circle cx="68" cy="41" r="7.5" fill="none" stroke="#64748B" strokeWidth="1.4" strokeDasharray="3 2" />
+          <text x="20" y="44" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1E293B">M</text>
+          <text x="36" y="44" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1E293B">S</text>
+          <text x="52" y="44" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1E293B">K</text>
+          <text x="68" y="44" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1E293B">P</text>
+        </>
+      );
+    case 'WORDS':
+      return (
+        <>
+          <circle cx="20" cy="13" r="5.5" fill="#F43F5E" />
+          <circle cx="44" cy="13" r="5.5" fill="#3B82F6" />
+          <circle cx="68" cy="13" r="5.5" fill="#22C55E" />
+          <path d="M20 20 L44 37 M44 20 L68 37 M68 20 L20 37" stroke="#94A3B8" strokeWidth="1.4" strokeDasharray="3 2" />
+          <rect x="10" y="38" width="20" height="10" rx="3" fill="#F1F5F9" stroke="#CBD5E1" strokeWidth="1.2" />
+          <rect x="34" y="38" width="20" height="10" rx="3" fill="#F1F5F9" stroke="#CBD5E1" strokeWidth="1.2" />
+          <rect x="58" y="38" width="20" height="10" rx="3" fill="#F1F5F9" stroke="#CBD5E1" strokeWidth="1.2" />
+        </>
+      );
+    case 'ASSEMBLY':
+      return (
+        <>
+          <rect x="10" y="12" width="18" height="16" rx="4" fill="#E0F2FE" stroke="#0EA5E9" strokeWidth="1.4" />
+          <rect x="33" y="12" width="22" height="16" rx="4" fill="#F1F5F9" stroke="#64748B" strokeWidth="1.4" />
+          <text x="44" y="23" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1E293B">TO</text>
+          <rect x="59" y="12" width="22" height="16" rx="4" fill="#F1F5F9" stroke="#64748B" strokeWidth="1.4" />
+          <text x="70" y="23" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1E293B">AU</text>
+          <rect x="33" y="34" width="22" height="13" rx="4" fill="none" stroke="#64748B" strokeWidth="1.6" />
+          <rect x="59" y="34" width="22" height="13" rx="4" fill="none" stroke="#64748B" strokeWidth="1.6" />
+        </>
+      );
+    case 'COMPLETE_SYLLABLE':
+      return (
+        <>
+          <rect x="10" y="18" width="22" height="20" rx="4" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <text x="21" y="31" textAnchor="middle" fontSize="9" fontWeight="800" fill="#1E293B">RY</text>
+          <rect x="36" y="18" width="22" height="20" rx="4" fill="#FFFFFF" stroke="#475569" strokeWidth="1.8" />
+          <text x="47" y="32" textAnchor="middle" fontSize="11" fontWeight="800" fill="#64748B">?</text>
+          <rect x="62" y="18" width="16" height="20" rx="4" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+        </>
+      );
+    case 'COMPLETE_LETTER':
+      return (
+        <>
+          <line x1="12" y1="38" x2="25" y2="38" stroke="#94A3B8" strokeWidth="2" />
+          <text x="18.5" y="33" textAnchor="middle" fontSize="13" fontWeight="800" fill="#1E293B">M</text>
+          <rect x="29" y="17" width="15" height="22" rx="4" fill="none" stroke="#475569" strokeWidth="1.8" />
+          <line x1="48" y1="38" x2="61" y2="38" stroke="#94A3B8" strokeWidth="2" />
+          <text x="54.5" y="33" textAnchor="middle" fontSize="13" fontWeight="800" fill="#1E293B">M</text>
+          <line x1="65" y1="38" x2="77" y2="38" stroke="#94A3B8" strokeWidth="2" />
+          <text x="71" y="33" textAnchor="middle" fontSize="13" fontWeight="800" fill="#1E293B">A</text>
+        </>
+      );
+    case 'PATTERNS':
+      return (
+        <>
+          <circle cx="15" cy="21" r="6" fill="#2563EB" />
+          <rect x="27" y="15" width="12" height="12" rx="2" fill="#F59E0B" />
+          <circle cx="51" cy="21" r="6" fill="#2563EB" />
+          <rect x="63" y="15" width="12" height="12" rx="2" fill="none" stroke="#64748B" strokeWidth="1.8" strokeDasharray="3 2" />
+          <circle cx="30" cy="42" r="5" fill="#2563EB" />
+          <rect x="40" y="37" width="10" height="10" rx="2" fill="#F59E0B" />
+          <polygon points="60,37 66,47 54,47" fill="#0D9488" />
+        </>
+      );
+    case 'ODD_ONE_OUT':
+      return (
+        <>
+          <rect x="8" y="16" width="16" height="24" rx="4" fill="none" stroke="#CBD5E1" strokeWidth="1.4" strokeDasharray="3 2" />
+          <circle cx="16" cy="28" r="5" fill="#2563EB" />
+          <rect x="27" y="16" width="16" height="24" rx="4" fill="none" stroke="#CBD5E1" strokeWidth="1.4" strokeDasharray="3 2" />
+          <circle cx="35" cy="28" r="5" fill="#2563EB" />
+          <rect x="46" y="16" width="16" height="24" rx="4" fill="none" stroke="#CBD5E1" strokeWidth="1.4" strokeDasharray="3 2" />
+          <polygon points="54,22 60,33 48,33" fill="#DB2777" />
+          <rect x="65" y="16" width="16" height="24" rx="4" fill="none" stroke="#CBD5E1" strokeWidth="1.4" strokeDasharray="3 2" />
+          <circle cx="73" cy="28" r="5" fill="#2563EB" />
+        </>
+      );
+    case 'MATRICES':
+      return (
+        <>
+          <rect x="26" y="10" width="36" height="36" rx="4" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1.5" />
+          <line x1="44" y1="10" x2="44" y2="46" stroke="#CBD5E1" strokeWidth="1.4" />
+          <line x1="26" y1="28" x2="62" y2="28" stroke="#CBD5E1" strokeWidth="1.4" />
+          <circle cx="35" cy="19" r="5" fill="#2563EB" />
+          <rect x="48" y="14" width="10" height="10" rx="2" fill="#2563EB" />
+          <circle cx="35" cy="37" r="5" fill="#F59E0B" />
+          <text x="53" y="41" textAnchor="middle" fontSize="12" fontWeight="800" fill="#64748B">?</text>
+        </>
+      );
+    case 'MAZE':
+      return (
+        <>
+          <rect x="20" y="8" width="48" height="40" rx="4" fill="#FFFBEB" stroke="#334155" strokeWidth="2.4" />
+          <path d="M20 21 H52 M36 21 V35 M52 35 H68" stroke="#334155" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+          <circle cx="28" cy="15" r="3.5" fill="#92400E" />
+          <circle cx="60" cy="41" r="3.5" fill="#F59E0B" />
+        </>
+      );
+    case 'MIRROR':
+      return (
+        <>
+          <rect x="20" y="10" width="12" height="12" fill="#0D9488" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="32" y="10" width="12" height="12" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="20" y="22" width="12" height="12" fill="#0D9488" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="32" y="22" width="12" height="12" fill="#0D9488" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="20" y="34" width="12" height="12" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="32" y="34" width="12" height="12" fill="#0D9488" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="44" y="10" width="12" height="12" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="56" y="10" width="12" height="12" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="44" y="22" width="12" height="12" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="56" y="22" width="12" height="12" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="44" y="34" width="12" height="12" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="1" />
+          <rect x="56" y="34" width="12" height="12" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="1" />
+          <line x1="44" y1="6" x2="44" y2="50" stroke="#E11D48" strokeWidth="2.5" strokeDasharray="4 3" strokeLinecap="round" />
+        </>
+      );
+  }
+}

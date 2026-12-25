@@ -31,15 +31,21 @@ function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
  * laid out (not display:none) at `PDF_SHEET_WIDTH_PX`. html-to-image loads only when a parent
  * actually downloads a PDF.
  */
-export async function renderSheetsToPdf(sheets: readonly HTMLElement[], title: string): Promise<Blob> {
+export async function renderSheetsToPdf(
+  sheets: readonly HTMLElement[],
+  title: string,
+  onProgress?: (current: number, total: number) => void,
+): Promise<Blob> {
   if (sheets.length === 0) throw new Error('There are no sheets to export.');
   const { getFontEmbedCSS, toCanvas } = await import('html-to-image');
   await document.fonts.ready;
   const fontEmbedCSS = await getFontEmbedCSS(sheets[0]);
 
   const pages: JpegPdfPage[] = [];
-  for (const sheet of sheets) {
-    const canvas = await toCanvas(sheet, { pixelRatio: PIXEL_RATIO, backgroundColor: '#ffffff', fontEmbedCSS });
+  for (let index = 0; index < sheets.length; index += 1) {
+    onProgress?.(index + 1, sheets.length);
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    const canvas = await toCanvas(sheets[index], { pixelRatio: PIXEL_RATIO, backgroundColor: '#ffffff', fontEmbedCSS });
     pages.push({ jpeg: await canvasToJpeg(canvas), widthPx: canvas.width, heightPx: canvas.height });
   }
   const pdf = buildJpegPdf(pages, title);

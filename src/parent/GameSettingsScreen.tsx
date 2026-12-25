@@ -5,7 +5,9 @@
 
 import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Printer } from 'lucide-react';
 import type { GameId, GameSettings } from '../shared/types';
+import { isWorksheetGame } from '../worksheets/worksheetCatalog';
 import { GAME_DEFINITIONS_BY_ID } from '../shared/gameCatalog';
 import { getUiCopy } from '../shared/uiCopy';
 import { useContentLocale } from '../shared/contexts/ContentContext';
@@ -162,6 +164,20 @@ export function GameSettingsScreen({ settings, onUpdate }: GameSettingsScreenPro
               {t('Upraviť slová vo Vlastnom obsahu')}
             </Link>
           </div>
+        )}
+
+        {isWorksheetGame(definition.id) && (
+          <Link
+            to={`/settings/worksheets?game=${definition.id}`}
+            data-testid="game-settings-worksheet-link"
+            className={cn(
+              uiTokens.card,
+              'flex items-center gap-3 text-sm font-bold text-text-main transition hover:scale-[1.01] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-focus sm:text-base',
+            )}
+          >
+            <Printer size={20} className="shrink-0 text-text-muted" aria-hidden="true" />
+            <span>{t('Vytlačiť pracovný list k tejto hre')}</span>
+          </Link>
         )}
 
         <GameGuideSection gameId={definition.id} />
