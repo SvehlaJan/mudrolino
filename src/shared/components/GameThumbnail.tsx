@@ -4,17 +4,18 @@
  */
 
 import React from 'react';
-import type { WorksheetGameId } from './worksheetCatalog';
+import type { GameId } from '../types';
+import { cn } from '../ui';
 
 /**
- * Schematic mini-SVG preview depicting what each game's task looks like on A4 paper,
- * so parents can recognize tasks visually instead of guessing from game names alone.
+ * Schematic mini-SVG preview depicting each game visually, shared between
+ * `/settings/games` and the printable worksheet game picker.
  */
-export function WorksheetThumbnail({ gameId }: { gameId: WorksheetGameId }) {
+export function GameThumbnail({ gameId, className }: { gameId: GameId; className?: string }) {
   return (
     <svg
       viewBox="0 0 88 56"
-      className="h-11 w-[70px] shrink-0 rounded-xl border border-border-subtle bg-white"
+      className={cn('h-11 w-[70px] shrink-0 rounded-xl border border-border-subtle bg-white', className)}
       aria-hidden="true"
       focusable="false"
     >
@@ -23,8 +24,60 @@ export function WorksheetThumbnail({ gameId }: { gameId: WorksheetGameId }) {
   );
 }
 
-function renderThumb(gameId: WorksheetGameId): React.ReactNode {
+function renderThumb(gameId: GameId): React.ReactNode {
   switch (gameId) {
+    case 'ALPHABET':
+      return (
+        <>
+          <rect x="14" y="6" width="26" height="20" rx="5" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.6" />
+          <text x="27" y="20" textAnchor="middle" fontSize="12" fontWeight="800" fill="#1E3A8A">A</text>
+          <rect x="48" y="6" width="26" height="20" rx="5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <text x="61" y="20" textAnchor="middle" fontSize="12" fontWeight="800" fill="#475569">B</text>
+          <rect x="14" y="30" width="26" height="20" rx="5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <text x="27" y="44" textAnchor="middle" fontSize="12" fontWeight="800" fill="#475569">C</text>
+          <rect x="48" y="30" width="26" height="20" rx="5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <text x="61" y="44" textAnchor="middle" fontSize="12" fontWeight="800" fill="#475569">D</text>
+        </>
+      );
+    case 'SYLLABLES':
+      return (
+        <>
+          <rect x="12" y="6" width="29" height="20" rx="5" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.6" />
+          <text x="26.5" y="19.5" textAnchor="middle" fontSize="10" fontWeight="800" fill="#92400E">MA</text>
+          <rect x="47" y="6" width="29" height="20" rx="5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <text x="61.5" y="19.5" textAnchor="middle" fontSize="10" fontWeight="800" fill="#475569">PO</text>
+          <rect x="12" y="30" width="29" height="20" rx="5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <text x="26.5" y="43.5" textAnchor="middle" fontSize="10" fontWeight="800" fill="#475569">LU</text>
+          <rect x="47" y="30" width="29" height="20" rx="5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <text x="61.5" y="43.5" textAnchor="middle" fontSize="10" fontWeight="800" fill="#475569">TI</text>
+        </>
+      );
+    case 'NUMBERS':
+      return (
+        <>
+          <rect x="14" y="6" width="26" height="20" rx="5" fill="#CCFBF1" stroke="#0D9488" strokeWidth="1.6" />
+          <text x="27" y="20" textAnchor="middle" fontSize="12" fontWeight="800" fill="#115E59">1</text>
+          <rect x="48" y="6" width="26" height="20" rx="5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <text x="61" y="20" textAnchor="middle" fontSize="12" fontWeight="800" fill="#475569">2</text>
+          <rect x="14" y="30" width="26" height="20" rx="5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <text x="27" y="44" textAnchor="middle" fontSize="12" fontWeight="800" fill="#475569">3</text>
+          <rect x="48" y="30" width="26" height="20" rx="5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.4" />
+          <text x="61" y="44" textAnchor="middle" fontSize="12" fontWeight="800" fill="#475569">4</text>
+        </>
+      );
+    case 'RULE_SWITCH':
+      return (
+        <>
+          <rect x="20" y="6" width="48" height="15" rx="7.5" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1.3" />
+          <circle cx="32" cy="13.5" r="4" fill="#2563EB" />
+          <text x="44" y="17" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#475569">⇄</text>
+          <polygon points="56,9.5 60.5,17 51.5,17" fill="#F59E0B" />
+          <rect x="11" y="27" width="29" height="22" rx="6" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.5" />
+          <circle cx="25.5" cy="38" r="5.5" fill="#2563EB" />
+          <rect x="48" y="27" width="29" height="22" rx="6" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="1.5" />
+          <rect x="57" y="32.5" width="11" height="11" rx="2" fill="#F59E0B" />
+        </>
+      );
     case 'COUNTING_ITEMS':
       return (
         <>

@@ -100,6 +100,7 @@ export const appComponentInventory = [
   {"name":"GameSettingsOverviewScreen","source":"src/parent/GameSettingsOverviewScreen.tsx","category":"parent","exported":true,"usages":["src/App.tsx"]},
   {"name":"GameSettingsScreen","source":"src/parent/GameSettingsScreen.tsx","category":"parent","exported":true,"usages":["src/App.tsx"]},
   {"name":"GameShell","source":"src/shared/game/GameShell.tsx","category":"game-shell","exported":true,"usages":["src/games/addition/AdditionGame.tsx","src/games/assembly/AssemblyGame.tsx","src/games/code-path/CodePathGame.tsx","src/games/compare/CompareQuantitiesGame.tsx","src/games/complete-letter/CompleteLetterGame.tsx","src/games/complete-syllable/CompleteSyllableGame.tsx","src/games/counting/CountingItemsGame.tsx","src/games/first-letter/FirstLetterGame.tsx","src/games/maze/MazeGame.tsx","src/games/mirror/MirrorGame.tsx","src/games/rule-switch/RuleSwitchGame.tsx","src/games/sequence/SequenceGame.tsx","src/shared/components/FindItGame.tsx","src/shared/game/logic/ChoicePuzzleGame.tsx"]},
+  {"name":"GameThumbnail","source":"src/shared/components/GameThumbnail.tsx","category":"game-shell","exported":true,"usages":["src/parent/GameSettingsOverviewScreen.tsx","src/worksheets/WorksheetScreen.tsx"]},
   {"name":"GlassesOverlay","source":"src/games/detective/DetectiveCharacter.tsx","category":"games","exported":false,"usages":["src/games/detective/DetectiveCharacter.tsx"]},
   {"name":"GridBoard","source":"src/shared/game/logic/GridBoard.tsx","category":"game-shell","exported":true,"usages":["src/games/code-path/CodePathGame.tsx","src/games/mirror/MirrorGame.tsx"]},
   {"name":"GridDirectionArrow","source":"src/shared/game/logic/GridBoard.tsx","category":"game-shell","exported":true,"usages":["src/games/code-path/CodePathGame.tsx","src/games/maze/MazeGame.tsx"]},
@@ -194,6 +195,5 @@ export const appComponentInventory = [
   {"name":"WorksheetCard","source":"src/worksheets/WorksheetSheets.tsx","category":"shell","exported":false,"usages":["src/worksheets/WorksheetSheets.tsx"]},
   {"name":"WorksheetDocument","source":"src/worksheets/WorksheetSheets.tsx","category":"shell","exported":true,"usages":["src/worksheets/WorksheetScreen.tsx"]},
   {"name":"WorksheetScreen","source":"src/worksheets/WorksheetScreen.tsx","category":"shell","exported":true,"usages":["src/App.tsx"]},
-  {"name":"WorksheetSheet","source":"src/worksheets/WorksheetSheets.tsx","category":"shell","exported":true,"usages":["src/worksheets/WorksheetSheets.tsx"]},
-  {"name":"WorksheetThumbnail","source":"src/worksheets/WorksheetThumbnails.tsx","category":"shell","exported":true,"usages":["src/worksheets/WorksheetScreen.tsx"]}
+  {"name":"WorksheetSheet","source":"src/worksheets/WorksheetSheets.tsx","category":"shell","exported":true,"usages":["src/worksheets/WorksheetSheets.tsx"]}
 ];

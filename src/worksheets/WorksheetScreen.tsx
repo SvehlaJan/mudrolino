@@ -48,8 +48,8 @@ import {
 } from './worksheetLogic';
 import { renderSheetsToPdf, downloadBlob } from './worksheetPdfExport';
 import { loadWorksheetPrefs, saveWorksheetPrefs, type WorksheetPrefs } from './worksheetPrefs';
+import { GameThumbnail } from '../shared/components/GameThumbnail';
 import { WorksheetDocument } from './WorksheetSheets';
-import { WorksheetThumbnail } from './WorksheetThumbnails';
 import './worksheet.css';
 
 function readSeed(value: string | null): number | null {
@@ -481,7 +481,7 @@ export function WorksheetScreen({ settings }: { settings: GameSettings }) {
                                 : 'cursor-pointer border-border-subtle bg-white hover:bg-slate-50',
                           )}
                         >
-                          <WorksheetThumbnail gameId={gameId} />
+                          <GameThumbnail gameId={gameId} />
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-sm font-extrabold text-text-main sm:text-base">
                               {getUiCopy(locale, def.titleKey)}

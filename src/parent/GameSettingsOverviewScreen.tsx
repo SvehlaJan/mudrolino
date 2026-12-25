@@ -16,6 +16,7 @@ import { useSafeBack } from '../shared/navigation/useSafeBack';
 import { SETTINGS_BY_ID } from '../shared/settings/settingsRegistry';
 import { getUiCopy } from '../shared/uiCopy';
 import { useContentLocale } from '../shared/contexts/ContentContext';
+import { GameThumbnail } from '../shared/components/GameThumbnail';
 import { AppScreen, BackButton, PageHeader, TopBar, cn, uiTokens } from '../shared/ui';
 import { MethodologyOverviewSection } from './GameGuideSection';
 import { getGameGuide } from './gameGuideData';
@@ -67,16 +68,19 @@ function GameSettingsList({ settings, navRef }: GameSettingsListProps) {
                   'flex items-center justify-between gap-3 text-text-main transition-all hover:scale-[1.01] active:translate-y-1 active:shadow-block-pressed focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-focus',
                 )}
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-lg font-bold leading-tight sm:text-xl">
-                      {getUiCopy(locale, game.titleKey)}
-                    </span>
-                    <span className="rounded-full bg-selected-surface px-2.5 py-0.5 text-xs font-extrabold text-focus">
-                      {t(guide.ageRange)}
-                    </span>
+                <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                  <GameThumbnail gameId={game.id} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-lg font-bold leading-tight sm:text-xl">
+                        {getUiCopy(locale, game.titleKey)}
+                      </span>
+                      <span className="rounded-full bg-selected-surface px-2.5 py-0.5 text-xs font-extrabold text-focus">
+                        {t(guide.ageRange)}
+                      </span>
+                    </div>
+                    <span className="mt-0.5 block truncate text-sm font-medium text-text-muted">{summary}</span>
                   </div>
-                  <span className="mt-0.5 block truncate text-sm font-medium text-text-muted">{summary}</span>
                 </div>
                 <ChevronRight size={22} className="shrink-0 text-text-muted" aria-hidden="true" />
               </Link>
