@@ -428,7 +428,9 @@ export function WorksheetScreen({ settings }: { settings: GameSettings }) {
         {pickerOpen && (
           <div className="mt-5 space-y-6" data-testid="worksheet-picker-panel">
             {GAME_CATEGORIES.map(category => {
-              const categoryGames = WORKSHEET_GAME_IDS.filter(id => WORKSHEET_GAME_META[id].categoryId === category.id);
+              const categoryGames = WORKSHEET_GAME_IDS
+                .filter(id => WORKSHEET_GAME_META[id].categoryId === category.id)
+                .sort((a, b) => GAME_DEFINITIONS_BY_ID[a].order - GAME_DEFINITIONS_BY_ID[b].order);
               return (
                 <section key={category.id} className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -481,7 +483,7 @@ export function WorksheetScreen({ settings }: { settings: GameSettings }) {
                                 : 'cursor-pointer border-border-subtle bg-white hover:bg-slate-50',
                           )}
                         >
-                          <GameThumbnail gameId={gameId} />
+                          <GameThumbnail gameId={gameId} variant="worksheet" />
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-sm font-extrabold text-text-main sm:text-base">
                               {getUiCopy(locale, def.titleKey)}

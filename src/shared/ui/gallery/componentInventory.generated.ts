@@ -130,6 +130,7 @@ export const appComponentInventory = [
   {"name":"MiniFish","source":"src/shared/components/GameThumbnail.tsx","category":"game-shell","exported":false,"usages":["src/shared/components/GameThumbnail.tsx"]},
   {"name":"MiniHat","source":"src/shared/components/GameThumbnail.tsx","category":"game-shell","exported":false,"usages":["src/shared/components/GameThumbnail.tsx"]},
   {"name":"MiniStar","source":"src/shared/components/GameThumbnail.tsx","category":"game-shell","exported":false,"usages":["src/shared/components/GameThumbnail.tsx"]},
+  {"name":"MiniTree","source":"src/shared/components/GameThumbnail.tsx","category":"game-shell","exported":false,"usages":["src/shared/components/GameThumbnail.tsx"]},
   {"name":"MirrorGame","source":"src/games/mirror/MirrorGame.tsx","category":"games","exported":true,"usages":["src/shared/gameModuleRegistry.tsx"]},
   {"name":"MirrorPlayfield","source":"src/games/mirror/MirrorGame.tsx","category":"games","exported":false,"usages":["src/games/mirror/MirrorGame.tsx"]},
   {"name":"MirrorSvg","source":"src/worksheets/WorksheetSheets.tsx","category":"shell","exported":false,"usages":["src/worksheets/WorksheetSheets.tsx"]},
