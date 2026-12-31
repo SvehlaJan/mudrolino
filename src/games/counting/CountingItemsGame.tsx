@@ -10,6 +10,7 @@ import { useContent } from '../../shared/contexts/ContentContext';
 import { pickPraise } from '../../shared/praise';
 import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
 import { COUNTING_EMOJIS, getItemAnnouncementAudio, getPhraseClip, getWrongAnswerAudio } from '../../shared/contentRegistry';
+import { audioManager } from '../../shared/services/audioManager';
 import { setE2EState } from '../../shared/services/e2eState';
 import { getUiCopy } from '../../shared/uiCopy';
 import { useT } from '../../shared/hooks/useT';
@@ -63,9 +64,13 @@ function CountingPlayfield({ availableItems, allNumbers, onExit }: CountingPlayf
   });
   const [completionPraise, setCompletionPraise] = useState(() => pickPraise(praiseEntries));
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
+  const [confirmedAnswerId, setConfirmedAnswerId] = useState<string | null>(null);
+  const [roundSeq, setRoundSeq] = useState(0);
   const { target, emoji, options } = round;
 
   const startNewRound = useCallback(() => {
+    setConfirmedAnswerId(null);
+    setRoundSeq((prev) => prev + 1);
     setRoundSession((previous) => {
       const pool = previous.queue.length > 0 ? previous.queue : fisherYatesShuffle(availableItems);
       const [nextTarget, ...rest] = pool;
@@ -74,6 +79,8 @@ function CountingPlayfield({ availableItems, allNumbers, onExit }: CountingPlayf
   }, [availableItems, allNumbers]);
 
   const startNewSession = useCallback(() => {
+    setConfirmedAnswerId(null);
+    setRoundSeq((prev) => prev + 1);
     setCompletionPraise(pickPraise(praiseEntries));
     const pool = fisherYatesShuffle(availableItems);
     const [nextTarget, ...rest] = pool;
@@ -107,8 +114,26 @@ function CountingPlayfield({ availableItems, allNumbers, onExit }: CountingPlayf
     getPromptAudio: () => ({ clips: [getPhraseClip(locale, 'countItems')] }), locale, completionPraise,
   });
 
+  useEffect(() => {
+    if (options.length === 0) return;
+    audioManager.preload(options.map((n) => `${locale}/numbers/${n.audioKey}`));
+  }, [options, locale]);
+
+  useEffect(() => {
+    if (state.paused) setConfirmedAnswerId(null);
+  }, [state.paused]);
+
+  const activeConfirmedId =
+    (state.phase === 'resolving-answer' || state.phase === 'answered-correctly') &&
+    confirmedAnswerId !== null &&
+    confirmedAnswerId === state.selectedAnswerId
+      ? confirmedAnswerId
+      : null;
+
   const handleReplay = useCallback(() => {
-    if (target) void replayPrompt({ clips: [getPhraseClip(locale, 'countItems')] });
+    if (!target) return;
+    setConfirmedAnswerId(null);
+    void replayPrompt({ clips: [getPhraseClip(locale, 'countItems')] });
   }, [locale, replayPrompt, target]);
 
   const answerLockRef = useRef(false);
@@ -120,6 +145,7 @@ function CountingPlayfield({ availableItems, allNumbers, onExit }: CountingPlayf
       if (item.value === target.value) {
         const praise = pickPraise(praiseEntries);
         setRoundPraise(praise);
+        setConfirmedAnswerId(answerId);
         const successSpec: SuccessSpec = { echoLine: translate(locale, 'Správne, je ich {count} ⭐', { count: target.value }) };
         await resolveAnswer({ answerId, outcome: 'correct', selectionAudio: getItemAnnouncementAudio(locale, 'numbers', item.audioKey, String(item.value)), verdictAudio: getSuccessOverlayAudioSpec(locale, praise, successSpec) });
         return;
@@ -160,9 +186,9 @@ function CountingPlayfield({ availableItems, allNumbers, onExit }: CountingPlayf
       <div className="flex min-h-0 flex-1 flex-col gap-2 [@media(max-height:480px)]:gap-1">
         <QuantityTray count={target?.value ?? 0} emoji={emoji} mode="objects" arrangement="scattered" label={t('Predmety na spočítanie')} interactiveTokens onTokenPress={() => playPopSound()} className="h-[min(30vh,156px)] min-h-[108px] shrink-0 rounded-[28px] border border-dashed border-shadow/25 bg-white/50 p-1" />
         <PlayTray label={getUiCopy(locale, 'game.playArea')} density="compact" sizing="content">
-          <AnswerGroup label={t(ANSWER_GROUP_LABEL)} disabled={!canAnswer} orientation="horizontal" choiceLayout="tiles">
+          <AnswerGroup key={roundSeq} label={t(ANSWER_GROUP_LABEL)} disabled={!canAnswer} orientation="horizontal" choiceLayout="tiles">
             {options.map((item) => (
-              <TactilePiece key={item.value} as="button" material="wood" visualRole="answer" label={String(item.value)} data-answer-id={String(item.value)} state={getAnswerPieceState(state, String(item.value))} onPress={() => void chooseAnswer(item)}>
+              <TactilePiece key={item.value} as="button" material="wood" visualRole="answer" label={String(item.value)} data-answer-id={String(item.value)} state={activeConfirmedId === String(item.value) ? 'settled' : getAnswerPieceState(state, String(item.value))} onPress={() => void chooseAnswer(item)}>
                 <span className="font-spline text-[clamp(1.5rem,calc(var(--tile-size)*0.55),4rem)] leading-none">{item.value}</span>
               </TactilePiece>
             ))}

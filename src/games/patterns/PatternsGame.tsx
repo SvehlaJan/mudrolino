@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useReducedMotion } from 'motion/react';
 import type { GameRuntimeProps } from '../../shared/gameRuntime';
 import { getPhraseClip } from '../../shared/contentRegistry';
@@ -11,7 +12,7 @@ import { ChoicePuzzleGame } from '../../shared/game/logic/ChoicePuzzleGame';
 import type { ChoiceHintState } from '../../shared/game/logic/logicHint';
 import { formatLogicTokenLabel } from '../../shared/game/logic/logicPalette';
 import { LogicShapeToken } from '../../shared/game/logic/logicShapes';
-import { flyVisualClone, waitCueDelay } from '../../shared/game/logic/visualCueMotion';
+import { morphTileToTarget, waitCueDelay } from '../../shared/game/logic/visualCueMotion';
 import { useT } from '../../shared/hooks/useT';
 import { msg } from '../../shared/i18n';
 import { cn } from '../../shared/ui';
@@ -156,20 +157,35 @@ export function PatternsGame({ settings, onExit }: GameRuntimeProps) {
         `[data-pattern-row-main="true"] [data-pattern-slot="${round.missingIndex}"]`,
       );
       if (sourceEl && targetEl) {
+        const siblingEmoji = option.kind === 'emoji'
+          ? document.querySelector<HTMLElement>('[data-pattern-row-main="true"] [data-pattern-slot]:not([data-pattern-landed]) span')
+          : null;
+        const targetContentFontSize = siblingEmoji ? getComputedStyle(siblingEmoji).fontSize : undefined;
         setFlyingOptionId(option.id);
-        const completed = await flyVisualClone({
+        const completed = await morphTileToTarget({
           sourceEl,
           targetEl,
+          targetStyle: {
+            borderRadius: '16px',
+            borderWidth: '2px',
+            borderColor: '#10b981',
+            backgroundColor: '#ecfdf5',
+          },
+          targetContentFontSize,
           reducedMotion: false,
-          durationMs: 580,
+          durationMs: 560,
           arcLiftPx: 20,
           signal: controller.signal,
+          onLand: () => flushSync(() => setLandedRound(round)),
         });
-        setFlyingOptionId(null);
-        if (!completed || controller.signal.aborted) return false;
+        if (!completed || controller.signal.aborted) {
+          setFlyingOptionId(null);
+          return false;
+        }
+      } else {
+        setLandedRound(round);
       }
 
-      setLandedRound(round);
       setWaveRound(round);
       const waited = await waitCueDelay(620, false, controller.signal);
       return waited && !controller.signal.aborted;
@@ -220,11 +236,11 @@ export function PatternsGame({ settings, onExit }: GameRuntimeProps) {
       getCorrectId={round => round.correctId}
       getOptionLabel={opt => (opt.kind === 'emoji' ? t(opt.label) : formatLogicTokenLabel(opt.token, t))}
       renderPromptVisual={renderPromptVisual}
-      renderOption={opt => (
+      renderOption={(opt, round) => (
         <div
           className={cn(
             'flex h-full w-full items-center justify-center transition-opacity duration-100',
-            flyingOptionId === opt.id && 'opacity-0',
+            (flyingOptionId === opt.id || (landedRound === round && opt.id === round.correctId)) && 'opacity-0',
           )}
         >
           {renderPatternCellContent(opt, 'option')}

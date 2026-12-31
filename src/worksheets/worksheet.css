@@ -325,6 +325,44 @@
   gap: 0.8cqw;
 }
 
+.ws-slots--syllabified {
+  align-items: flex-start;
+  gap: 1.6cqw;
+}
+
+.ws-slots--dense.ws-slots--syllabified {
+  gap: 1.05cqw;
+}
+
+.ws-syllable-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.ws-syllable-letters {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 0.45cqw;
+}
+
+.ws-slots--dense .ws-syllable-letters {
+  gap: 0.35cqw;
+}
+
+.ws-syllable-arc {
+  width: 100%;
+  height: 1.45cqw;
+  margin-top: 0.45cqw;
+  color: #d97706;
+}
+
+.ws-syllable-arc--sm {
+  height: 1.05cqw;
+  margin-top: 0.25cqw;
+}
+
 .ws-slot {
   display: inline-flex;
   align-items: flex-end;
@@ -410,6 +448,11 @@
 }
 
 .ws-match-word {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.35cqw 0.7cqw;
   padding: 0.5cqw 1.2cqw;
   border: 0.2cqw solid #cbd5e1;
   border-radius: 1cqw;
@@ -418,6 +461,13 @@
   line-height: 1.1;
   color: #1f2937;
   text-align: center;
+  white-space: normal;
+}
+
+.ws-match-syllable {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
   white-space: nowrap;
 }
 

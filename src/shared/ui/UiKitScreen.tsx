@@ -35,7 +35,7 @@ import { getUnplayableReason } from '../gamePlayability';
 import { translate } from '../i18n';
 import { DEFAULT_GAME_SETTINGS } from '../settings/settingsRegistry';
 import { getUiCopy } from '../uiCopy';
-import { AnswerGroup, BalancePlayfield, GamePrompt, GameShell, InsetSlot, PictureCard, PlayTray, QuantityTray, TactilePiece, WordRail } from '../game';
+import { AnswerGroup, BalancePlayfield, GamePrompt, GameShell, InsetSlot, PictureCard, PlayTray, QuantityTray, SyllableArc, SyllableGroup, TactilePiece, WordRail } from '../game';
 import type { GameState } from '../game/gameState';
 import type { TactileMaterial } from '../game/materials';
 import type { GameDescriptor } from '../types';
@@ -1056,13 +1056,21 @@ export function UiKitScreen() {
 
         <Card className="space-y-3">
           <h3 className="text-sm font-bold uppercase tracking-wide text-text-muted">Dlhé slovo bez vodorovného pretečenia</h3>
-          <WordRail label="Slovo DŽUNGĽA">
-            {['DŽ', 'U', 'N', 'G', 'Ľ', 'A'].map((unit) => (
-              <InsetSlot key={unit} label={`Písmeno ${unit}`} state="fixed">
-                <span aria-hidden="true">{unit}</span>
-              </InsetSlot>
+          <WordRail label="Slovo DŽUNGĽA" listClassName="gap-x-3.5 gap-y-2 sm:gap-x-5 [@media(max-height:480px)]:gap-x-2 [@media(max-width:380px)]:gap-x-2">
+            {[['DŽ', 'U', 'N'], ['G', 'Ľ', 'A']].map((group, groupIndex) => (
+              <SyllableGroup key={groupIndex} compact>
+                {group.map((unit) => (
+                  <InsetSlot key={unit} label={`Písmeno ${unit}`} state="fixed">
+                    <span aria-hidden="true">{unit}</span>
+                  </InsetSlot>
+                ))}
+              </SyllableGroup>
             ))}
           </WordRail>
+          <div className="flex items-center gap-3 text-sm font-bold text-text-muted">
+            <span>Samostatný šlabikárový oblúčik</span>
+            <SyllableArc className="h-3 w-20" />
+          </div>
         </Card>
       </Section>
 

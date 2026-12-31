@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { transferTile } from './tileTransfer';
+import { transferTile, transparentShadowMatch } from './tileTransfer';
 
 function tileFixture() {
   let complete!: () => void;
@@ -10,13 +10,13 @@ function tileFixture() {
   };
   const clone = {
     style: { setProperty: vi.fn() }, removeAttribute: vi.fn(), setAttribute: vi.fn(),
-    querySelectorAll: () => [], remove: vi.fn(), animate: vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) => animation),
+    querySelectorAll: (_selector: string) => [], remove: vi.fn(), animate: vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) => animation),
   };
   const source = {
-    style: { visibility: '', setProperty: vi.fn() }, cloneNode: () => clone, querySelectorAll: () => [],
+    style: { visibility: '', setProperty: vi.fn() }, cloneNode: () => clone, querySelectorAll: (_selector: string) => [],
     getBoundingClientRect: () => ({ top: 300, left: 50, width: 90, height: 90 }),
   };
-  const target = { querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 100, left: 200, width: 120, height: 60 }) };
+  const target = { querySelectorAll: (_selector: string) => [], getBoundingClientRect: () => ({ top: 100, left: 200, width: 120, height: 60 }) };
   vi.stubGlobal('getComputedStyle', () => []);
   vi.stubGlobal('document', { body: { appendChild: vi.fn() } });
   return { source: source as unknown as HTMLElement, target: target as unknown as HTMLElement, clone, animation, complete, reject };
@@ -183,5 +183,70 @@ describe('tile transfer lifecycle', () => {
     expect(await transfer.finished).toBe(true);
     expect(fixture.clone.animate).not.toHaveBeenCalled();
     expect(fixture.source.style.visibility).toBe('');
+  });
+
+  it('matches box-shadow layer count with transparent zero shadows for smooth morphing', () => {
+    expect(transparentShadowMatch('none')).toBe('none');
+    expect(transparentShadowMatch('')).toBe('none');
+    expect(
+      transparentShadowMatch('rgb(213, 202, 189) 0px 5px 0px 0px, rgba(93, 69, 62, 0.08) 0px 10px 16px 0px'),
+    ).toBe('0px 0px 0px 0px rgba(0, 0, 0, 0), 0px 0px 0px 0px rgba(0, 0, 0, 0)');
+  });
+
+  it('morphs border, background, font weight, and box shadow into the filled slot', async () => {
+    const fixture = tileFixture();
+    const rootStyle = { getPropertyValue: (name: string) => name === '--color-border-subtle' ? '#DED3C6' : name === '--color-surface' ? '#FFFFFF' : '' };
+    vi.stubGlobal('getComputedStyle', (el: unknown) => {
+      if (el === fixture.source) {
+        return Object.assign([], {
+          fontSize: '48px', fontWeight: '900', borderRadius: '22px', borderWidth: '1px',
+          borderColor: 'rgba(255, 255, 255, 0.7)', backgroundColor: 'rgb(255, 255, 255)',
+          boxShadow: 'rgb(213, 202, 189) 0px 5px 0px 0px, rgba(93, 69, 62, 0.08) 0px 10px 16px 0px',
+        });
+      }
+      if (el === fixture.target) {
+        return Object.assign([], { fontSize: '46px', fontWeight: '900', borderRadius: '16px', borderWidth: '3px', borderColor: 'rgb(64, 81, 173)', backgroundColor: 'rgb(228, 231, 248)' });
+      }
+      return rootStyle;
+    });
+    vi.stubGlobal('document', { body: { appendChild: vi.fn() }, documentElement: {} });
+    const transfer = transferTile(fixture.source, fixture.target, false);
+    const frames = fixture.clone.animate.mock.calls[0][0] as Keyframe[];
+    expect(frames.at(-1)).toMatchObject({
+      borderRadius: '16px',
+      borderWidth: '3px',
+      borderColor: '#DED3C6',
+      backgroundColor: '#FFFFFF',
+      fontWeight: '900',
+      boxShadow: '0px 0px 0px 0px rgba(0, 0, 0, 0), 0px 0px 0px 0px rgba(0, 0, 0, 0)',
+    });
+    fixture.complete();
+    expect(await transfer.finished).toBe(true);
+  });
+
+  it('scales [data-tile-label] via transform instead of animating fontSize on the clone (WebKit fix)', async () => {
+    const fixture = tileFixture();
+    const labelAnim = { finished: Promise.resolve(), cancel: vi.fn() };
+    const cloneLabel = { style: {}, animate: vi.fn(() => labelAnim) };
+    const srcLabel = {};
+    const dstLabel = {};
+    fixture.clone.querySelectorAll = (sel: string) => (sel === '[data-tile-label]' ? [cloneLabel] : []) as never;
+    fixture.source.querySelectorAll = (sel: string) => (sel === '[data-tile-label]' ? [srcLabel] : []) as never;
+    fixture.target.querySelectorAll = (sel: string) => (sel === '[data-tile-label]' ? [dstLabel] : []) as never;
+    vi.stubGlobal('getComputedStyle', (el: unknown) => {
+      if (el === srcLabel) return { fontSize: '40px' };
+      if (el === dstLabel) return { fontSize: '20px' };
+      return [];
+    });
+    const transfer = transferTile(fixture.source, fixture.target, false);
+    const cloneFrames = fixture.clone.animate.mock.calls[0][0] as Keyframe[];
+    expect(cloneFrames[0]).not.toHaveProperty('fontSize');
+    expect(cloneFrames[1]).not.toHaveProperty('fontSize');
+    expect(cloneLabel.animate).toHaveBeenCalledOnce();
+    const labelFrames = (cloneLabel.animate.mock.calls[0] as unknown as [Keyframe[]])[0];
+    expect(labelFrames).toEqual([{ transform: 'scale(1)' }, { transform: 'scale(0.5)' }]);
+    transfer.cancel();
+    expect(labelAnim.cancel).toHaveBeenCalledOnce();
+    expect(await transfer.finished).toBe(false);
   });
 });

@@ -10,6 +10,7 @@ import { useContent } from '../../shared/contexts/ContentContext';
 import { pickPraise } from '../../shared/praise';
 import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
 import { getItemAnnouncementAudio, getItemAudioClip, getPhraseClip, getWrongAnswerAudio } from '../../shared/contentRegistry';
+import { audioManager } from '../../shared/services/audioManager';
 import { setE2EState } from '../../shared/services/e2eState';
 import { getUiCopy } from '../../shared/uiCopy';
 import { useT } from '../../shared/hooks/useT';
@@ -109,8 +110,12 @@ function FirstLetterPlayfield({ eligibleItems, activeLetters, onExit }: FirstLet
   const { targetItem, choices } = roundState;
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
+  const [confirmedAnswerId, setConfirmedAnswerId] = useState<string | null>(null);
+  const [roundSeq, setRoundSeq] = useState(0);
 
   const startNewRound = useCallback(() => {
+    setConfirmedAnswerId(null);
+    setRoundSeq((prev) => prev + 1);
     setSession((prev) => {
       const currentQueue = prev.roundQueue.length > 0 ? prev.roundQueue : fisherYatesShuffle(eligibleItems);
       const [target, ...rest] = currentQueue;
@@ -119,6 +124,8 @@ function FirstLetterPlayfield({ eligibleItems, activeLetters, onExit }: FirstLet
   }, [eligibleItems, activeLetters]);
 
   const startNewSession = useCallback(() => {
+    setConfirmedAnswerId(null);
+    setRoundSeq((prev) => prev + 1);
     setCompletionPraise(pickPraise(praiseEntries));
     const pool = fisherYatesShuffle(eligibleItems);
     const [first, ...rest] = pool;
@@ -168,8 +175,25 @@ function FirstLetterPlayfield({ eligibleItems, activeLetters, onExit }: FirstLet
     getPromptAudio: () => getPromptAudio(locale, targetItem!), locale, completionPraise,
   });
 
+  useEffect(() => {
+    if (choices.length === 0) return;
+    audioManager.preload(choices.map((l) => `${locale}/letters/${l.audioKey}`));
+  }, [choices, locale]);
+
+  useEffect(() => {
+    if (state.paused) setConfirmedAnswerId(null);
+  }, [state.paused]);
+
+  const activeConfirmedId =
+    (state.phase === 'resolving-answer' || state.phase === 'answered-correctly') &&
+    confirmedAnswerId !== null &&
+    confirmedAnswerId === state.selectedAnswerId
+      ? confirmedAnswerId
+      : null;
+
   const handleReplay = useCallback(() => {
     if (!targetItem) return;
+    setConfirmedAnswerId(null);
     void replayPrompt(getPromptAudio(locale, targetItem));
   }, [targetItem, locale, replayPrompt]);
 
@@ -194,6 +218,7 @@ function FirstLetterPlayfield({ eligibleItems, activeLetters, onExit }: FirstLet
       if (letter.symbol === targetItem.firstLetter.symbol) {
         const praise = pickPraise(praiseEntries);
         setRoundPraise(praise);
+        setConfirmedAnswerId(answerId);
         await resolveAnswer({
           answerId,
           outcome: 'correct',
@@ -260,7 +285,7 @@ function FirstLetterPlayfield({ eligibleItems, activeLetters, onExit }: FirstLet
       completion={completion}
     >
       <PlayTray label={getUiCopy(locale, 'game.playArea')}>
-        <AnswerGroup label={t(ANSWER_GROUP_LABEL)} disabled={!canAnswer}>
+        <AnswerGroup key={roundSeq} label={t(ANSWER_GROUP_LABEL)} disabled={!canAnswer}>
           {choices.map((letter) => (
             <TactilePiece
               key={letter.symbol}
@@ -269,7 +294,7 @@ function FirstLetterPlayfield({ eligibleItems, activeLetters, onExit }: FirstLet
               visualRole="answer"
               label={t('Písmeno {letter}', { letter: letter.symbol })}
               data-answer-id={letter.symbol}
-              state={getAnswerPieceState(state, letter.symbol)}
+              state={activeConfirmedId === letter.symbol ? 'settled' : getAnswerPieceState(state, letter.symbol)}
               onPress={() => void chooseAnswer(letter)}
             >
               <span className="font-spline text-[clamp(1.25rem,calc(var(--tile-size)*0.38),3rem)] font-bold leading-none">

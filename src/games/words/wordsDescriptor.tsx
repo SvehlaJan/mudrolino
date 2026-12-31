@@ -5,8 +5,10 @@
 
 import React from 'react';
 import { GameDescriptor, Word } from '../../shared/types';
+import { SyllableArc } from '../../shared/game';
 import { getItemAnnouncementAudio, getPhraseClip, getWrongAnswerAudio } from '../../shared/contentRegistry';
 import { translate } from '../../shared/i18n';
+import { parseWordSyllables } from '../complete-syllable/completeSyllableLogic';
 
 export function createWordsDescriptor(wordItems: Word[], locale: string): GameDescriptor<Word> {
   return {
@@ -21,11 +23,20 @@ export function createWordsDescriptor(wordItems: Word[], locale: string): GameDe
         {w.emoji}
       </span>
     ),
-    renderPrompt: (w) => (
-      <h2 className="text-[clamp(1.9rem,5.5vw,4rem)] font-black tracking-[0.12em] text-text-main leading-none">
-        {w.syllables.toUpperCase()}
-      </h2>
-    ),
+    renderPrompt: (w) => {
+      const parts = parseWordSyllables(w.syllables);
+      const displayParts = parts.length > 0 ? parts : [w.word];
+      return (
+        <h2 className="flex flex-wrap items-start justify-center gap-x-3 gap-y-1.5 sm:gap-x-5 font-spline text-[clamp(1.9rem,5.5vw,4rem)] font-black tracking-[0.06em] text-text-main leading-none [@media(max-height:480px)]:gap-x-2.5 [@media(max-height:480px)]:text-[clamp(1.5rem,5vw,2.75rem)]">
+          {displayParts.map((syllable, index) => (
+            <span key={`${syllable}-${index}`} data-syllable-group="true" className="inline-flex flex-col items-center">
+              <span>{syllable.toLocaleUpperCase('sk-SK')}</span>
+              <SyllableArc className="mt-1 h-2.5 w-full sm:mt-1.5 sm:h-3 [@media(max-height:480px)]:mt-0.5 [@media(max-height:480px)]:h-1.5 [@media(max-width:380px)]:mt-0.5 [@media(max-width:380px)]:h-2" />
+            </span>
+          ))}
+        </h2>
+      );
+    },
     getPromptAudio: (_w) => ({
       clips: [getPhraseClip(locale, 'find')],
     }),

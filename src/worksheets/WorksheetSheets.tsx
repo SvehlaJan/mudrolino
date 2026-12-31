@@ -8,6 +8,7 @@ import { RefreshCw } from 'lucide-react';
 import { pwaBrand } from '../pwa/pwaConfig';
 import { LOGIC_COLORS } from '../shared/game/logic/logicPalette';
 import { LogicShapeToken } from '../shared/game/logic/logicShapes';
+import { SyllableArc } from '../shared/game/materials/SyllableArc';
 import { msg, type Translate } from '../shared/i18n';
 import type { CodePathPuzzle } from '../games/code-path/codePathLogic';
 import { DetectiveCharacter } from '../games/detective/DetectiveCharacter';
@@ -222,20 +223,52 @@ function FirstLetterTaskView({ task, context }: { task: FirstLetterTask; context
 function WordTaskView({ task, context }: { task: CompleteSyllableTask | CompleteLetterTask; context: SheetContext }) {
   const isSyllable = task.kind === 'complete-syllable';
   const dense = !isSyllable && task.slots.length > 7;
+  const hasSyllableGroups = isSyllable || task.syllableGroups !== null;
   return (
     <div className="ws-word-task">
       <span className="ws-picture ws-picture--side" role="img" aria-label={task.word.word}>{task.word.emoji}</span>
       <span className="ws-word-body">
-        <span className={`ws-slots${dense ? ' ws-slots--dense' : ''}`}>
-          {task.slots.map((slot, index) => (
-            <span
-              key={index}
-              className={`ws-slot${isSyllable ? ' ws-slot--syllable' : ''}${slot === null ? ' ws-slot--blank' : ''}`}
-              data-testid={slot === null ? 'ws-blank' : undefined}
-            >
-              {slot ?? ''}
-            </span>
-          ))}
+        <span className={`ws-slots${dense ? ' ws-slots--dense' : ''}${hasSyllableGroups ? ' ws-slots--syllabified' : ''}`}>
+          {isSyllable ? (
+            task.slots.map((slot, index) => (
+              <span key={index} className="ws-syllable-group" data-syllable-group="true">
+                <span
+                  className={`ws-slot ws-slot--syllable${slot === null ? ' ws-slot--blank' : ''}`}
+                  data-testid={slot === null ? 'ws-blank' : undefined}
+                >
+                  {slot ?? ''}
+                </span>
+                <SyllableArc className="ws-syllable-arc" strokeWidth={2.5} />
+              </span>
+            ))
+          ) : task.syllableGroups ? (
+            task.syllableGroups.map((group, groupIndex) => (
+              <span key={groupIndex} className="ws-syllable-group" data-syllable-group="true">
+                <span className="ws-syllable-letters">
+                  {group.map((slot, index) => (
+                    <span
+                      key={index}
+                      className={`ws-slot${slot === null ? ' ws-slot--blank' : ''}`}
+                      data-testid={slot === null ? 'ws-blank' : undefined}
+                    >
+                      {slot ?? ''}
+                    </span>
+                  ))}
+                </span>
+                <SyllableArc className="ws-syllable-arc" strokeWidth={2.5} />
+              </span>
+            ))
+          ) : (
+            task.slots.map((slot, index) => (
+              <span
+                key={index}
+                className={`ws-slot${slot === null ? ' ws-slot--blank' : ''}`}
+                data-testid={slot === null ? 'ws-blank' : undefined}
+              >
+                {slot ?? ''}
+              </span>
+            ))
+          )}
         </span>
         {context.answerMode === 'circle' && <Choices values={task.choices} />}
       </span>
@@ -244,6 +277,7 @@ function WordTaskView({ task, context }: { task: CompleteSyllableTask | Complete
 }
 
 function WordsMatchTaskView({ task }: { task: WordsMatchTask }) {
+  const syllablesByWord = new Map(task.pairs.map(pair => [pair.word, pair.syllables]));
   return (
     <div className="ws-match-grid" style={{ '--ws-match-cols': task.pairs.length } as React.CSSProperties}>
       <div className="ws-match-row">
@@ -256,12 +290,22 @@ function WordsMatchTaskView({ task }: { task: WordsMatchTask }) {
       </div>
       <div className="ws-match-space" aria-hidden="true" />
       <div className="ws-match-row">
-        {task.shuffledWords.map((word, idx) => (
-          <div key={`${word}-${idx}`} className="ws-match-item">
-            <span className="ws-match-dot" aria-hidden="true" />
-            <span className="ws-match-word">{word}</span>
-          </div>
-        ))}
+        {task.shuffledWords.map((word, idx) => {
+          const syllables = syllablesByWord.get(word) ?? [word];
+          return (
+            <div key={`${word}-${idx}`} className="ws-match-item">
+              <span className="ws-match-dot" aria-hidden="true" />
+              <span className="ws-match-word">
+                {syllables.map((syllable, sylIdx) => (
+                  <span key={`${syllable}-${sylIdx}`} className="ws-match-syllable" data-syllable-group="true">
+                    <span>{syllable}</span>
+                    <SyllableArc className="ws-syllable-arc ws-syllable-arc--sm" strokeWidth={2.1} />
+                  </span>
+                ))}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -278,13 +322,15 @@ function AssemblyTaskView({ task, context }: { task: AssemblyTask; context: Shee
           ))}
         </span>
         {context.answerMode === 'write' ? (
-          <span className="ws-slots">
+          <span className="ws-slots ws-slots--syllabified">
             {task.correctSyllables.map((_, idx) => (
-              <span
-                key={idx}
-                className="ws-slot ws-slot--syllable ws-slot--blank"
-                data-testid="ws-write-box"
-              />
+              <span key={idx} className="ws-syllable-group" data-syllable-group="true">
+                <span
+                  className="ws-slot ws-slot--syllable ws-slot--blank"
+                  data-testid="ws-write-box"
+                />
+                <SyllableArc className="ws-syllable-arc" strokeWidth={2.5} />
+              </span>
             ))}
           </span>
         ) : (

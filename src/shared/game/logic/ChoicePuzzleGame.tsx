@@ -97,6 +97,7 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
   const activeRoundRef = useRef<TRound | null>(null);
 
   const [sessionSeed, setSessionSeed] = useState(createSessionSeedOffset);
+  const [roundSeq, setRoundSeq] = useState(0);
   const sessionSeedRef = useRef<number | null>(null);
   const [resolvingPreview, setResolvingPreview] = useState(false);
 
@@ -129,6 +130,7 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
   const startNextRound = useCallback(() => {
     const index = roundIndexRef.current;
     roundIndexRef.current += 1;
+    setRoundSeq((prev) => prev + 1);
     setRoundPraise(null);
     setManaged({
       round: buildRound(index, difficulty, sessionSeedRef.current ?? sessionSeed),
@@ -141,6 +143,7 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
     const nextSeed = createSessionSeedOffset();
     sessionSeedRef.current = nextSeed;
     setSessionSeed(nextSeed);
+    setRoundSeq((prev) => prev + 1);
     setRoundPraise(null);
     setCompletionPraise(pickPraise(praiseEntries));
     setManaged({
@@ -299,6 +302,7 @@ function ChoicePuzzlePlayfield<TRound, TOption>({
   const promptVisual = renderPromptVisual(round, hint, isCorrectResolved);
   const answerGroup = (
     <AnswerGroup
+      key={roundSeq}
       label={answerGroupLabel ?? getUiCopy(locale, 'game.answerGroup')}
       disabled={!canAnswer || resolvingPreview}
     >

@@ -16,7 +16,7 @@ import { createSessionSeedOffset } from '../../shared/game/logic/gridUtils';
 import { applyChoiceMiss, createChoiceHintState, type ChoiceHintState } from '../../shared/game/logic/logicHint';
 import { formatLogicTokenLabel, type LogicToken } from '../../shared/game/logic/logicPalette';
 import { LogicShapeToken } from '../../shared/game/logic/logicShapes';
-import { flyVisualClone, waitCueDelay } from '../../shared/game/logic/visualCueMotion';
+import { waitCueDelay } from '../../shared/game/logic/visualCueMotion';
 import { PlayTray } from '../../shared/game/materials/PlayTray';
 import { TactilePiece } from '../../shared/game/materials/TactilePiece';
 import { getAnswerPieceState } from '../../shared/game/pieceState';
@@ -64,7 +64,6 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
   const [sessionIndex, setSessionIndex] = useState(createSessionSeedOffset);
   const [roundIndex, setRoundIndex] = useState(0);
   const [hint, setHint] = useState<ChoiceHintState>(() => createChoiceHintState());
-  const [flyingSide, setFlyingSide] = useState<RuleSwitchSide | null>(null);
   const [matchedSide, setMatchedSide] = useState<RuleSwitchSide | null>(null);
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
@@ -80,7 +79,6 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
 
   const startNextRound = useCallback(() => {
     cueAbortRef.current?.abort();
-    setFlyingSide(null);
     setMatchedSide(null);
     setRoundPraise(null);
     setHint(createChoiceHintState());
@@ -89,7 +87,6 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
 
   const startNewSession = useCallback(() => {
     cueAbortRef.current?.abort();
-    setFlyingSide(null);
     setMatchedSide(null);
     setRoundPraise(null);
     setHint(createChoiceHintState());
@@ -134,7 +131,16 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
     completionPraise,
   });
 
+  useEffect(() => {
+    if (state.paused) {
+      cueAbortRef.current?.abort();
+      setMatchedSide(null);
+    }
+  }, [state.paused]);
+
   const handleReplay = useCallback(() => {
+    cueAbortRef.current?.abort();
+    setMatchedSide(null);
     void replayPrompt(buildRuleSwitchAudio(round, locale));
   }, [locale, replayPrompt, round]);
 
@@ -150,26 +156,8 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
           const controller = new AbortController();
           cueAbortRef.current = controller;
 
-          if (!shouldReduceMotion && typeof document !== 'undefined') {
-            const sourceEl = document.querySelector<HTMLElement>(`[data-answer-side="${side}"]`);
-            const targetEl = document.querySelector<HTMLElement>('[data-testid="rule-switch-stimulus"]');
-            if (sourceEl && targetEl) {
-              setFlyingSide(side);
-              const completed = await flyVisualClone({
-                sourceEl,
-                targetEl,
-                reducedMotion: false,
-                durationMs: 580,
-                arcLiftPx: 18,
-                signal: controller.signal,
-              });
-              setFlyingSide(null);
-              if (!completed || controller.signal.aborted) return;
-            }
-          }
-
           setMatchedSide(side);
-          const waited = await waitCueDelay(360, shouldReduceMotion, controller.signal);
+          const waited = await waitCueDelay(460, shouldReduceMotion, controller.signal);
           if (!waited || controller.signal.aborted) return;
 
           playChimeSound();
@@ -227,13 +215,11 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
   const renderTrayCard = (token: LogicToken, side: RuleSwitchSide) => {
     const isSpotlight = hint.spotlightCorrect && round.correctSide === side;
     const isMatched = matchedSide === side;
-    const isFlying = flyingSide === side;
     return (
       <div
         data-rule-matched={isMatched ? 'true' : undefined}
         className={cn(
           'flex h-full w-full flex-col items-center justify-center gap-1 rounded-2xl p-1 transition-all',
-          isFlying && 'opacity-0',
           isSpotlight && !isMatched && 'ring-4 ring-accent-orange motion-safe:animate-pulse',
           isMatched && 'ring-4 ring-emerald-500 bg-emerald-50 motion-safe:animate-cue-pop',
         )}
@@ -286,6 +272,7 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
               </div>
 
               <div
+                key={round.id}
                 data-testid="rule-switch-stimulus"
                 aria-label={formatLogicTokenLabel(round.stimulus, t)}
                 className={cn(
@@ -308,9 +295,10 @@ function RuleSwitchPlayfield({ difficulty, onExit }: { difficulty: LogicDifficul
     >
       <PlayTray label={getUiCopy(locale, 'game.playArea')}>
         <AnswerGroup
+          key={round.id}
           label={t(ANSWER_GROUP_LABEL)}
           maxTileSize="240px"
-          disabled={!canAnswer || flyingSide !== null}
+          disabled={!canAnswer || matchedSide !== null}
         >
           {round.trays.map(({ side, token }) => {
             const isEliminated = hint.eliminatedIds.includes(side);

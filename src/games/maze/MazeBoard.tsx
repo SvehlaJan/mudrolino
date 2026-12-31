@@ -16,6 +16,7 @@ export interface MazeBoardProps {
   puzzle: MazePuzzle;
   playerPos: GridPos;
   hasKey: boolean;
+  gateUnlocked?: boolean;
   visited: ReadonlySet<string>;
   trail: readonly GridPos[];
   hintPath: readonly GridPos[];
@@ -112,6 +113,7 @@ export function MazeBoard({
   puzzle,
   playerPos,
   hasKey,
+  gateUnlocked = hasKey,
   visited,
   trail,
   hintPath,
@@ -362,7 +364,7 @@ export function MazeBoard({
             {internalWallPath && <path d={internalWallPath} />}
           </g>
 
-          {gateSegment && !hasKey && (
+          {gateSegment && !gateUnlocked && (
             <line
               x1={gateSegment.x1}
               y1={gateSegment.y1}
@@ -428,7 +430,7 @@ export function MazeBoard({
           <div
             data-testid="maze-gate"
             role="img"
-            aria-label={hasKey ? t('Otvorená brána') : t('Zamknutá brána')}
+            aria-label={gateUnlocked ? t('Otvorená brána') : t('Zamknutá brána')}
             style={{
               left: `${(((gateSegment.x1 + gateSegment.x2) / 2) / totalW) * 100}%`,
               top: `${(((gateSegment.y1 + gateSegment.y2) / 2) / totalH) * 100}%`,
@@ -436,17 +438,17 @@ export function MazeBoard({
             className={cn(
               'pointer-events-none absolute z-30 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full shadow-sm',
               'h-7 w-7 text-sm sm:h-8 sm:w-8 sm:text-base [@media(max-width:380px)]:h-6 [@media(max-width:380px)]:w-6 [@media(max-width:380px)]:text-xs [@media(max-height:480px)]:h-5 [@media(max-height:480px)]:w-5 [@media(max-height:480px)]:text-xs',
-              hasKey
+              gateUnlocked
                 ? 'border border-emerald-400/80 bg-emerald-50/90'
                 : 'border-2 border-amber-500 bg-amber-100',
             )}
           >
             <span
-              key={hasKey ? 'gate-open' : 'gate-locked'}
-              className={cn('leading-none select-none', hasKey && 'motion-safe:animate-cue-pop')}
+              key={gateUnlocked ? 'gate-open' : 'gate-locked'}
+              className={cn('leading-none select-none', gateUnlocked && 'motion-safe:animate-cue-pop')}
               aria-hidden="true"
             >
-              {hasKey ? '✨' : '🔒'}
+              {gateUnlocked ? '✨' : '🔒'}
             </span>
           </div>
         )}

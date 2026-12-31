@@ -43,6 +43,30 @@ export function deriveSyllableItems(wordItems: Word[]): Syllable[] {
 const LOCALE_MAP: Record<string, typeof sk> = { sk, cs };
 
 const _localeContentCache = new Map<string, LocaleContent>();
+const _bundledAudioPathsCache = new Map<string, Set<string>>();
+
+function getBundledAudioPaths(locale: string): Set<string> {
+  const cached = _bundledAudioPathsCache.get(locale);
+  if (cached) return cached;
+  const content = getLocaleContent(locale);
+  const paths = new Set<string>();
+  for (const s of content.syllableItems) paths.add(`${locale}/syllables/${s.audioKey}`);
+  for (const l of content.letterItems) paths.add(`${locale}/letters/${l.audioKey}`);
+  for (const n of content.numberItems) paths.add(`${locale}/numbers/${n.audioKey}`);
+  for (const w of content.wordItems) paths.add(`${locale}/words/${w.audioKey}`);
+  for (const p of Object.values(content.audioPhrases)) paths.add(`${locale}/phrases/${p.audioKey}`);
+  for (const p of content.praiseEntries) paths.add(`${locale}/praise/${p.audioKey}`);
+  _bundledAudioPathsCache.set(locale, paths);
+  return paths;
+}
+
+export function isBundledAudioPath(path: string): boolean {
+  const slash = path.indexOf('/');
+  if (slash <= 0) return false;
+  const locale = path.slice(0, slash);
+  if (!(locale in LOCALE_MAP)) return false;
+  return getBundledAudioPaths(locale).has(path);
+}
 
 export function getLocaleContent(locale: string): LocaleContent {
   const cached = _localeContentCache.get(locale);

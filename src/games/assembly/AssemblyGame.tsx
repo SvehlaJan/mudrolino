@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { gsap } from 'gsap';
-import { createFloatingTile, getTileFontSize } from '../../shared/game/motion/tileTransfer';
+import { createFloatingTile, getTileFontSize, transparentShadowMatch } from '../../shared/game/motion/tileTransfer';
 import { useReducedMotion } from 'motion/react';
 import { AudioSpec, PraiseEntry, SuccessSpec, Word } from '../../shared/types';
 import { GameRuntimeProps } from '../../shared/gameRuntime';
@@ -14,6 +14,7 @@ import { useContent } from '../../shared/contexts/ContentContext';
 import { pickPraise } from '../../shared/praise';
 import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
 import { getItemAnnouncementAudio, getItemAudioClip, getPhraseClip } from '../../shared/contentRegistry';
+import { audioManager } from '../../shared/services/audioManager';
 import { setE2EState } from '../../shared/services/e2eState';
 import { getAssemblyEligibleWords } from '../../shared/gamePlayability';
 import { getUiCopy } from '../../shared/uiCopy';
@@ -27,6 +28,7 @@ import {
   InsetSlot,
   PictureCard,
   PlayTray,
+  SyllableGroup,
   TactilePiece,
   WordRail,
   getAnswerPieceState,
@@ -290,8 +292,10 @@ function AssemblyPlayfield({ eligibleWords, onExit }: AssemblyPlayfieldProps) {
     }
 
     const clones = new Map<string, HTMLElement>();
+    const sourceShadows = new Map<string, string>();
     sourceRects.forEach((_rect, tileId) => {
       const source = root.querySelector(`[data-tile-id="${tileId}"]`) as HTMLElement;
+      sourceShadows.set(tileId, getComputedStyle(source).boxShadow);
       const clone = dragClone ?? createFloatingTile(source);
       floatingTilesRef.current.set(tileId, clone);
       clones.set(tileId, clone);
@@ -312,6 +316,10 @@ function AssemblyPlayfield({ eligibleWords, onExit }: AssemblyPlayfieldProps) {
       flights.push(new Promise<boolean>((resolve) => flightResolversRef.current.set(tileId, resolve)));
       const destinationRect = destination.getBoundingClientRect();
       const destinationStyle = getComputedStyle(destination);
+      const sourceShadow = sourceShadows.get(tileId) ?? 'none';
+      const targetShadow = destinationStyle.boxShadow === 'none'
+        ? transparentShadowMatch(sourceShadow)
+        : destinationStyle.boxShadow;
       const tween = gsap.to(clone, {
         top: destinationRect.top,
         left: destinationRect.left,
@@ -321,13 +329,15 @@ function AssemblyPlayfield({ eligibleWords, onExit }: AssemblyPlayfieldProps) {
         borderRadius: destinationStyle.borderRadius,
         borderWidth: destinationStyle.borderWidth,
         borderColor: destinationStyle.borderColor,
-        boxShadow: destinationStyle.boxShadow,
+        boxShadow: targetShadow,
         backgroundColor: destinationStyle.backgroundColor,
         duration: TILE_FLIGHT_DURATION_S,
         ease: 'power2.inOut',
         onComplete: () => {
           activeTweensRef.current.delete(tileId);
-          setAnimatingTileIds((prev) => prev.filter((id) => id !== tileId));
+          flushSync(() => {
+            setAnimatingTileIds((prev) => prev.filter((id) => id !== tileId));
+          });
           clone.remove();
           floatingTilesRef.current.delete(tileId);
           flightResolversRef.current.get(tileId)?.(true);
@@ -407,6 +417,12 @@ function AssemblyPlayfield({ eligibleWords, onExit }: AssemblyPlayfieldProps) {
     getPromptAudio: () => getPromptAudio(locale, targetWord!), locale, completionPraise,
   });
 
+  useEffect(() => {
+    if (!targetWord) return;
+    const paths = Array.from(new Set(correctSyllables.map((s) => `${locale}/syllables/${s.toLowerCase()}`)));
+    audioManager.preload(paths);
+  }, [targetWord, correctSyllables, locale]);
+
   // Every new round, replay, exit, recoverable error, and unmount must kill any
   // in-flight GSAP tween/clone — useGameSession's own invalidate() only knows about audio and
   // timers, not GSAP, so this game must clean those up itself at each of those points.
@@ -451,12 +467,15 @@ function AssemblyPlayfield({ eligibleWords, onExit }: AssemblyPlayfieldProps) {
       if (nextBoard === board) return;
 
       pendingFocusTileIdRef.current = findNextTrayFocusId(nextBoard.trayTiles, tile.trayIndex);
-      const landing = animateTilesMove([tile.id], () => setRoundState((prev) => ({ ...prev, board: nextBoard })), dragClone)
-        .then((landed) => {
-          if (!landed && mountedRef.current) setRoundState((prev) => prev.word === targetWord ? { ...prev, board } : prev);
-          return landed && mountedRef.current;
-        });
+      let landing: Promise<boolean> = Promise.resolve(true);
       const beforeOutcome = () => landing;
+      const startFlight = () => {
+        landing = animateTilesMove([tile.id], () => setRoundState((prev) => ({ ...prev, board: nextBoard })), dragClone)
+          .then((landed) => {
+            if (!landed && mountedRef.current) setRoundState((prev) => prev.word === targetWord ? { ...prev, board } : prev);
+            return landed && mountedRef.current;
+          });
+      };
 
       const decision = getAssemblySelectionAudioDecision({
         placingLastTile,
@@ -465,26 +484,34 @@ function AssemblyPlayfield({ eligibleWords, onExit }: AssemblyPlayfieldProps) {
       });
 
       if (!placingLastTile) {
-        await resolveAnswer({
+        const pending = resolveAnswer({
           answerId: tile.id,
           beforeOutcome,
           outcome: 'progress',
           countTap: false,
           selectionAudio: getItemAnnouncementAudio(locale, 'syllables', tile.text.toLowerCase(), tile.text),
         });
+        startFlight();
+        await pending;
         return;
       }
 
       if (decision === 'selected-now') {
         const praise = pickPraise(praiseEntries);
         setRoundPraise(praise);
-        await resolveAnswer({
+        const pending = resolveAnswer({
           answerId: tile.id,
-          beforeOutcome,
+          beforeOutcome: async () => {
+            if (!await landing) return false;
+            if (!prefersReducedMotion) await new Promise((resolve) => setTimeout(resolve, 220));
+            return mountedRef.current;
+          },
           outcome: 'correct',
           selectionAudio: getItemAnnouncementAudio(locale, 'syllables', tile.text.toLowerCase(), tile.text),
           verdictAudio: getSuccessOverlayAudioSpec(locale, praise, getSuccessSpec(locale, targetWord)),
         });
+        startFlight();
+        await pending;
         return;
       }
 
@@ -492,12 +519,14 @@ function AssemblyPlayfield({ eligibleWords, onExit }: AssemblyPlayfieldProps) {
       // the syllable immediately — the whole [syllable, retry, word] sequence below is the
       // *only* time it's announced, standing in as this call's own selectionAudio (verdictAudio
       // never plays for a non-terminal 'wrong' outcome, and this game never has a terminal one).
-      const resolution = await resolveAnswer({
+      const pending = resolveAnswer({
         answerId: tile.id,
         beforeOutcome,
         outcome: 'wrong',
         selectionAudio: getWrongSequenceAudio(locale, targetWord, tile.text),
       });
+      startFlight();
+      const resolution = await pending;
 
       if (resolution === 'retry') {
         resetCompleteBoardToTray(nextBoard);
@@ -507,7 +536,7 @@ function AssemblyPlayfield({ eligibleWords, onExit }: AssemblyPlayfieldProps) {
     }
   }, [
     animateTilesMove, animatingTileIds, board, canAnswer, correctSyllables, locale,
-    praiseEntries, resetCompleteBoardToTray, resolveAnswer, targetWord,
+    praiseEntries, prefersReducedMotion, resetCompleteBoardToTray, resolveAnswer, targetWord,
   ]);
 
   const returnTile = useCallback((tile: AssemblyTile, slotIndex: number, dragClone?: HTMLElement) => {
@@ -603,48 +632,52 @@ function AssemblyPlayfield({ eligibleWords, onExit }: AssemblyPlayfieldProps) {
                   className="w-full"
                   onKeyDown={(event) => handleRailKeyDown(event, railRegionRef.current)}
                 >
-                  <WordRail label={t('Slovo {word}', { word: targetWord.word })}>
+                  <WordRail
+                    label={t('Slovo {word}', { word: targetWord.word })}
+                    listClassName="gap-x-2.5 gap-y-2 sm:gap-x-4 [@media(max-height:480px)]:gap-x-1.5 [@media(max-width:380px)]:gap-x-1.5"
+                  >
                     {placedTiles.map((tile, index) => {
                       const isMoving = tile ? animatingTileIds.includes(tile.id) : false;
                       const isEntering = tile ? enteringTileIds.includes(tile.id) : false;
                       return (
-                        <InsetSlot
-                          key={`assembly-slot-${index}`}
-                          data-assembly-slot={index}
-                          label={tile ? t('Slabika {position}: {syllable}', { position: index + 1, syllable: tile.text }) : t('Slabika {position}: prázdne', { position: index + 1 })}
-                          state={tile ? 'filled' : 'pending'}
-                          fitContents={correctSyllables.map(renderTileLabel)}
-                          style={{ height: 'var(--assembly-slot-height)', fontSize: 'var(--assembly-label-size)' }}
-                          className="min-h-[54px] min-w-[54px] shrink-0 grid-cols-1 grid-rows-1 p-0 data-[drag-over=true]:border-focus data-[drag-over=true]:bg-selected-surface"
-                        >
-                          {tile ? (
-                            <TactilePiece
-                              as="button"
-                              material="felt"
-                              visualRole="answer"
-                              className="h-full w-full min-h-0 min-w-0 touch-none select-none cursor-grab rounded-[13px] border-0 p-0 shadow-none active:shadow-none"
-                              label={t('Umiestnená slabika {syllable}, klepnutím vrátiš do zásobníka', { syllable: tile.text })}
-                              data-tile-id={tile.id}
-                              state={getAnswerPieceState(state, tile.id)}
-                              disabled={!canAnswer || isMoving}
-                              tabIndex={tile.id === resolvedRailActiveId ? 0 : -1}
-                              onFocus={() => setRailActiveTileId(tile.id)}
-                              onPress={() => returnTile(tile, index)}
-                              style={{
-                                width: '100%',
-                                height: '100%',
-                                boxShadow: 'none',
-                                ...(prefersReducedMotion
-                                  ? { opacity: isEntering ? 0 : 1, transition: 'opacity 200ms ease' }
-                                  : { transitionProperty: 'transform, box-shadow, opacity', ...(isMoving ? { visibility: 'hidden' as const } : {}) }),
-                              }}
-                            >
-                              <span data-tile-label className="font-spline text-[length:var(--assembly-label-size)] font-black leading-none">
-                                {renderTileLabel(tile.text)}
-                              </span>
-                            </TactilePiece>
-                          ) : null}
-                        </InsetSlot>
+                        <SyllableGroup key={`assembly-slot-${index}`}>
+                          <InsetSlot
+                            data-assembly-slot={index}
+                            label={tile ? t('Slabika {position}: {syllable}', { position: index + 1, syllable: tile.text }) : t('Slabika {position}: prázdne', { position: index + 1 })}
+                            state={tile ? 'filled' : 'pending'}
+                            fitContents={correctSyllables.map(renderTileLabel)}
+                            style={{ height: 'var(--assembly-slot-height)', fontSize: 'var(--assembly-label-size)' }}
+                            className="min-h-[54px] min-w-[54px] shrink-0 grid-cols-1 grid-rows-1 p-0 data-[drag-over=true]:border-focus data-[drag-over=true]:bg-selected-surface"
+                          >
+                            {tile ? (
+                              <TactilePiece
+                                as="button"
+                                material="felt"
+                                visualRole="answer"
+                                className="h-full w-full min-h-0 min-w-0 touch-none select-none cursor-grab rounded-[13px] border-0 !bg-surface p-0 shadow-none ring-0 active:shadow-none disabled:opacity-100 motion-safe:animate-none"
+                                label={t('Umiestnená slabika {syllable}, klepnutím vrátiš do zásobníka', { syllable: tile.text })}
+                                data-tile-id={tile.id}
+                                state={getAnswerPieceState(state, tile.id)}
+                                disabled={!canAnswer || isMoving}
+                                tabIndex={tile.id === resolvedRailActiveId ? 0 : -1}
+                                onFocus={() => setRailActiveTileId(tile.id)}
+                                onPress={() => returnTile(tile, index)}
+                                style={{
+                                  width: '100%',
+                                  height: '100%',
+                                  boxShadow: 'none',
+                                  ...(prefersReducedMotion
+                                    ? { opacity: isEntering ? 0 : 1, transition: 'opacity 200ms ease' }
+                                    : { transitionProperty: 'transform, box-shadow, opacity', ...(isMoving ? { visibility: 'hidden' as const } : {}) }),
+                                }}
+                              >
+                                <span data-tile-label className="font-spline text-[length:var(--assembly-label-size)] font-black leading-none">
+                                  {renderTileLabel(tile.text)}
+                                </span>
+                              </TactilePiece>
+                            ) : null}
+                          </InsetSlot>
+                        </SyllableGroup>
                       );
                     })}
                   </WordRail>

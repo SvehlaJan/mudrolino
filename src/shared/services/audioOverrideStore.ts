@@ -17,10 +17,14 @@ export interface AudioOverrideStore {
   set(key: string, blob: Blob): Promise<void>;
   delete(key: string): Promise<void>;
   listKeys(): Promise<string[]>;
+  getVersion(): number;
 }
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
 function openDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = (event) => {
       const db = (event.target as IDBOpenDBRequest).result;
@@ -28,12 +32,27 @@ function openDB(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME);
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onclose = () => { dbPromise = null; };
+      db.onversionchange = () => { db.close(); dbPromise = null; };
+      resolve(db);
+    };
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error);
+    };
   });
+  return dbPromise;
 }
 
 class IndexedDBOverrideStore implements AudioOverrideStore {
+  private version = 0;
+
+  getVersion(): number {
+    return this.version;
+  }
+
   async get(key: string): Promise<Blob | null> {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -49,7 +68,7 @@ class IndexedDBOverrideStore implements AudioOverrideStore {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const req = tx.objectStore(STORE_NAME).put(blob, key);
-      req.onsuccess = () => { stampAudioSaved(key, Date.now()); void requestPersistentStorage(); resolve(); };
+      req.onsuccess = () => { this.version += 1; stampAudioSaved(key, Date.now()); void requestPersistentStorage(); resolve(); };
       req.onerror = () => reject(req.error);
     });
   }
@@ -59,7 +78,7 @@ class IndexedDBOverrideStore implements AudioOverrideStore {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const req = tx.objectStore(STORE_NAME).delete(key);
-      req.onsuccess = () => { stampAudioDeleted(key, Date.now()); resolve(); };
+      req.onsuccess = () => { this.version += 1; stampAudioDeleted(key, Date.now()); resolve(); };
       req.onerror = () => reject(req.error);
     });
   }
@@ -104,6 +123,7 @@ class IndexedDBOverrideStore implements AudioOverrideStore {
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });
+    this.version += 1;
     writeAudioStamps({ updated: Object.fromEntries(records.map(record => [record.key, record.updatedAt])), deleted });
   }
 }

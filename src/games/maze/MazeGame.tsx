@@ -51,6 +51,7 @@ interface MazePlayState {
   puzzle: MazePuzzle;
   playerPos: GridPos;
   hasKey: boolean;
+  gateVisuallyUnlocked: boolean;
   visited: Set<string>;
   trail: GridPos[];
   hintPath: GridPos[];
@@ -64,6 +65,7 @@ function createMazePlayState(difficulty: LogicDifficulty, roundIndex: number, se
     puzzle,
     playerPos: puzzle.start,
     hasKey: false,
+    gateVisuallyUnlocked: false,
     visited: new Set([`${puzzle.start.r},${puzzle.start.c}`]),
     trail: [puzzle.start],
     hintPath: [],
@@ -129,7 +131,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
   });
   const { state, canAnswer, replaying, replayPrompt, resolveAnswer, continueAfterFeedback, playAgain } = session;
 
-  const { puzzle, playerPos, hasKey, visited, trail, hintPath, bumpedEdge } = playState;
+  const { puzzle, playerPos, hasKey, gateVisuallyUnlocked, visited, trail, hintPath, bumpedEdge } = playState;
 
   useEffect(() => {
     const solutionDirs = getMazeSolutionDirs(puzzle, playerPos, hasKey);
@@ -188,6 +190,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
   const completeMaze = useCallback(async () => {
     if (completingRef.current) return;
     completingRef.current = true;
+    setPlayState(prev => (prev.gateVisuallyUnlocked ? prev : { ...prev, gateVisuallyUnlocked: true }));
     playChimeSound();
     const praise = pickPraise(praiseEntries);
     setRoundPraise(praise);
@@ -209,13 +212,19 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
   }, []);
 
   const triggerKeyUnlockFlight = useCallback(() => {
-    if (shouldReduceMotion || typeof document === 'undefined') return;
+    if (shouldReduceMotion || typeof document === 'undefined') {
+      setPlayState(prev => ({ ...prev, gateVisuallyUnlocked: true }));
+      return;
+    }
     cueAbortRef.current?.abort();
     const controller = new AbortController();
     cueAbortRef.current = controller;
     const keyEl = document.querySelector<HTMLElement>('[data-testid="maze-key"]');
     const gateEl = document.querySelector<HTMLElement>('[data-testid="maze-gate"]');
-    if (!keyEl || !gateEl) return;
+    if (!keyEl || !gateEl) {
+      setPlayState(prev => ({ ...prev, gateVisuallyUnlocked: true }));
+      return;
+    }
     const keyNode = document.createElement('span');
     keyNode.textContent = '🗝️';
     keyNode.style.fontSize = '1.5rem';
@@ -225,10 +234,15 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
       targetEl: gateEl,
       contentNode: keyNode,
       badgeSizePx: 32,
+      fadeOutOnLand: true,
       reducedMotion: false,
-      durationMs: 700,
+      durationMs: 520,
       arcLiftPx: 24,
       signal: controller.signal,
+    }).then(() => {
+      if (!controller.signal.aborted) {
+        setPlayState(prev => (prev.hasKey ? { ...prev, gateVisuallyUnlocked: true } : prev));
+      }
     });
   }, [shouldReduceMotion]);
 
@@ -392,6 +406,7 @@ function MazePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; on
             puzzle={puzzle}
             playerPos={playerPos}
             hasKey={hasKey}
+            gateUnlocked={gateVisuallyUnlocked}
             visited={visited}
             trail={trail}
             hintPath={hintPath}

@@ -8,6 +8,7 @@ import { useContent } from '../../shared/contexts/ContentContext';
 import { pickPraise } from '../../shared/praise';
 import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
 import { COUNTING_EMOJIS, getItemAnnouncementAudio, getPhraseClip, getWrongAnswerAudio } from '../../shared/contentRegistry';
+import { audioManager } from '../../shared/services/audioManager';
 import { setE2EState } from '../../shared/services/e2eState';
 import { additionRangeForcesNumerals } from '../../shared/settings/settingsRegistry';
 import { getUiCopy } from '../../shared/uiCopy';
@@ -61,7 +62,9 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
   const lastPairKeyRef = useRef<string | null>(null);
   const cueAbortRef = useRef<AbortController | null>(null);
   const [round, setRound] = useState<AdditionRound>(() => createRound(sumRange, lastPairKeyRef));
+  const [roundSeq, setRoundSeq] = useState(0);
   const [merging, setMerging] = useState(false);
+  const [confirmedAnswerId, setConfirmedAnswerId] = useState<string | null>(null);
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
   const [completionPraise, setCompletionPraise] = useState(() => pickPraise(praiseEntries));
 
@@ -74,6 +77,8 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
   const startNewRound = useCallback(() => {
     cueAbortRef.current?.abort();
     setMerging(false);
+    setConfirmedAnswerId(null);
+    setRoundSeq((prev) => prev + 1);
     setRound(createRound(sumRange, lastPairKeyRef));
     setRoundPraise(null);
   }, [sumRange]);
@@ -85,9 +90,28 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
     session, roundKey: round, enabled: true,
     getPromptAudio: () => ({ clips: [getPhraseClip(locale, 'howManyTogether')] }), locale, completionPraise,
   });
+
+  useEffect(() => {
+    audioManager.preload(round.options.map((n) => `${locale}/numbers/${n.audioKey}`));
+  }, [round, locale]);
   useEffect(() => {
     setE2EState({ gameId: 'ADDITION', phase: state.phase, gamePhase: state.phase, paused: state.paused, overlay: state.phase === 'session-complete' ? 'session-complete' : state.feedback === 'success' ? 'success' : state.feedback === 'failure' ? 'failure' : null, correctSum: round.sum.value, optionValues: round.options.map(option => option.value), roundsPlayed: state.roundsPlayed, totalTaps: state.totalTaps });
   }, [round, state]);
+
+  useEffect(() => {
+    if (state.paused) {
+      cueAbortRef.current?.abort();
+      setMerging(false);
+      setConfirmedAnswerId(null);
+    }
+  }, [state.paused]);
+
+  const isResolvingOrCorrect = state.phase === 'resolving-answer' || state.phase === 'answered-correctly';
+  const isMerging = merging && isResolvingOrCorrect;
+  const activeConfirmedId =
+    isResolvingOrCorrect && confirmedAnswerId !== null && confirmedAnswerId === state.selectedAnswerId
+      ? confirmedAnswerId
+      : null;
 
   const answerLockRef = useRef(false);
   const chooseAnswer = useCallback(async (option: NumberItem) => {
@@ -99,20 +123,40 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
         cueAbortRef.current?.abort();
         const controller = new AbortController();
         cueAbortRef.current = controller;
-        setMerging(true);
-        const waited = await waitCueDelay(650, shouldReduceMotion, controller.signal);
-        if (!waited || controller.signal.aborted) return;
+        let cueDone: Promise<boolean> = Promise.resolve(true);
 
         const praise = pickPraise(praiseEntries);
         setRoundPraise(praise);
-        await resolveAnswer({ answerId, outcome: 'correct', selectionAudio: getItemAnnouncementAudio(locale, 'numbers', option.audioKey, String(option.value)), verdictAudio: getSuccessOverlayAudioSpec(locale, praise, getSuccessSpec(locale, round)) });
+        const pending = resolveAnswer({
+          answerId,
+          outcome: 'correct',
+          beforeOutcome: () => cueDone,
+          selectionAudio: getItemAnnouncementAudio(locale, 'numbers', option.audioKey, String(option.value)),
+          verdictAudio: getSuccessOverlayAudioSpec(locale, praise, getSuccessSpec(locale, round)),
+        });
+        setMerging(true);
+        setConfirmedAnswerId(answerId);
+        cueDone = waitCueDelay(650, shouldReduceMotion, controller.signal).then((waited) => {
+          if (!waited || controller.signal.aborted) {
+            setMerging(false);
+            setConfirmedAnswerId(null);
+            return false;
+          }
+          return true;
+        });
+        await pending;
         return;
       }
       const exhausted = state.maxAttempts !== null && state.wrongAttempts + 1 >= state.maxAttempts;
       await resolveAnswer({ answerId, outcome: 'wrong', selectionAudio: getWrongAnswerAudio(locale, 'numbers', option.audioKey, String(option.value)), verdictAudio: exhausted ? getFailureSpec(locale, round).audioSpec : undefined });
     } finally { answerLockRef.current = false; }
   }, [canAnswer, locale, praiseEntries, resolveAnswer, round, shouldReduceMotion, state.maxAttempts, state.wrongAttempts]);
-  const handleReplay = useCallback(() => { void replayPrompt({ clips: [getPhraseClip(locale, 'howManyTogether')] }); }, [locale, replayPrompt]);
+  const handleReplay = useCallback(() => {
+    cueAbortRef.current?.abort();
+    setMerging(false);
+    setConfirmedAnswerId(null);
+    void replayPrompt({ clips: [getPhraseClip(locale, 'howManyTogether')] });
+  }, [locale, replayPrompt]);
   const feedback: GameShellFeedback | null = state.feedback === 'success'
     ? { kind: 'success', title: roundPraise?.text ?? getUiCopy(locale, 'game.successTitle'), detail: getSuccessSpec(locale, round).echoLine, emoji: roundPraise?.emoji, onContinue: continueAfterFeedback }
     : state.feedback === 'failure'
@@ -127,13 +171,11 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
     <GameShell gameId="ADDITION" state={state} onBack={onExit} prompt={<GamePrompt instruction={t(INSTRUCTION)} replaying={replaying} onReplay={handleReplay} />} feedback={feedback} completion={completion}>
       <div className="flex min-h-0 flex-1 flex-col gap-2 [@media(max-height:480px)]:gap-1">
         <section
+          key={roundSeq}
           data-testid="addition-equation"
-          data-addition-merging={merging ? 'true' : 'false'}
+          data-addition-merging={isMerging ? 'true' : 'false'}
           aria-label={equationLabel}
-          className={cn(
-            'flex h-[min(29vh,168px)] min-h-[92px] shrink-0 items-stretch justify-center gap-2 overflow-hidden rounded-[28px] border bg-bg-light/35 p-2 transition-colors duration-500 [@media(max-height:480px)]:min-h-[76px] [@media(max-height:480px)]:p-1',
-            merging ? 'border-emerald-400 bg-emerald-50/75' : 'border-shadow/15',
-          )}
+          className="flex h-[min(29vh,168px)] min-h-[92px] shrink-0 items-stretch justify-center gap-2 overflow-hidden rounded-[28px] border border-shadow/15 bg-bg-light/35 p-2 [@media(max-height:480px)]:min-h-[76px] [@media(max-height:480px)]:p-1"
         >
           <QuantityTray
             count={round.a.value}
@@ -142,15 +184,15 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
             label={t('Prvý sčítanec: {count} predmetov', { count: round.a.value })}
             className={cn(
               'min-w-0 flex-1 rounded-2xl bg-white/60 transition-transform duration-500 ease-out',
-              merging && 'motion-safe:translate-x-2.5 sm:motion-safe:translate-x-4',
+              isMerging && 'motion-safe:translate-x-2.5 sm:motion-safe:translate-x-4',
             )}
           />
           <span
             data-testid="addition-plus"
             aria-hidden="true"
             className={cn(
-              'grid shrink-0 place-items-center font-spline text-3xl font-black transition-all duration-500 sm:text-5xl',
-              merging ? 'scale-125 text-emerald-600' : 'text-text-main/60',
+              'grid shrink-0 place-items-center font-spline text-3xl font-black text-text-main/60 transition-transform duration-500 sm:text-5xl',
+              isMerging && 'scale-125',
             )}
           >
             +
@@ -162,15 +204,15 @@ function AdditionPlayfield({ sumRange, representation, onExit }: AdditionPlayfie
             label={t('Druhý sčítanec: {count} predmetov', { count: round.b.value })}
             className={cn(
               'min-w-0 flex-1 rounded-2xl bg-white/60 transition-transform duration-500 ease-out',
-              merging && 'motion-safe:-translate-x-2.5 sm:motion-safe:-translate-x-4',
+              isMerging && 'motion-safe:-translate-x-2.5 sm:motion-safe:-translate-x-4',
             )}
           />
         </section>
         <PlayTray label={t('Odpovede')} density="compact" sizing="content">
-          <AnswerGroup label={t(ANSWER_GROUP_LABEL)} disabled={!canAnswer || merging} orientation="horizontal" choiceLayout="tiles">
+          <AnswerGroup key={roundSeq} label={t(ANSWER_GROUP_LABEL)} disabled={!canAnswer || isMerging} orientation="horizontal" choiceLayout="tiles">
             {round.options.map(option => {
               const answerId = String(option.value);
-              return <TactilePiece key={answerId} as="button" material="wood" visualRole="answer" label={answerId} data-answer-id={answerId} state={getAnswerPieceState(state, answerId)} onPress={() => void chooseAnswer(option)}><span className="font-spline text-[clamp(1.5rem,calc(var(--tile-size)*0.55),4rem)] leading-none">{option.value}</span></TactilePiece>;
+              return <TactilePiece key={answerId} as="button" material="wood" visualRole="answer" label={answerId} data-answer-id={answerId} state={activeConfirmedId === answerId ? 'settled' : getAnswerPieceState(state, answerId)} onPress={() => void chooseAnswer(option)}><span className="font-spline text-[clamp(1.5rem,calc(var(--tile-size)*0.55),4rem)] leading-none">{option.value}</span></TactilePiece>;
             })}
           </AnswerGroup>
         </PlayTray>

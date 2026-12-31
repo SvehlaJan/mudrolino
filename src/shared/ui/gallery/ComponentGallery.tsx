@@ -16,7 +16,7 @@ const liveSections: Record<string, readonly string[]> = {
   Surfaces: ['Card', 'RecordingListItem', 'IconMenuButton'],
   Choices: ['ChoiceTile', 'SegmentedChoice'],
   'Game Surfaces': ['TopBar', 'RoundCounter', 'AppScreen', 'BackButton'],
-  'Literárne materiály': ['PictureCard', 'PlayTray', 'InsetSlot', 'WordRail'],
+  'Literárne materiály': ['PictureCard', 'PlayTray', 'InsetSlot', 'WordRail', 'SyllableArc', 'SyllableGroup'],
   'Materiály množstiev': ['QuantityTray', 'BalancePlayfield'],
   'Prompt Badge': ['PromptBadge'],
   Forms: ['ToggleControl', 'SearchInput', 'TextAreaControl'],

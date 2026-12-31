@@ -33,7 +33,7 @@ export function InsetSlot({ label, state, children, fitContents = [], className 
       )}
       {...props}
     >
-      {fitContents.map(text => <span key={text} aria-hidden="true" data-fit-text={text}
+      {fitContents.map((text, index) => <span key={`${index}-${text}`} aria-hidden="true" data-fit-text={text}
         className="invisible col-start-1 row-start-1 whitespace-nowrap px-1 before:content-[attr(data-fit-text)]" />)}
       <span className="col-start-1 row-start-1 grid h-full w-full min-w-0 place-items-center whitespace-nowrap">
         {children ?? <span aria-hidden="true">?</span>}

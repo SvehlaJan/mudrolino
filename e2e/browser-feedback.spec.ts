@@ -72,7 +72,7 @@ test('mouse dragging targets any empty slot and returns a placed syllable to the
   const tray = page.getByTestId('play-tray');
   const rail = page.getByTestId('word-rail');
   const id = state.correctTileOrder[2];
-  await drag(page, tray.locator(`[data-tile-id="${id}"]`), rail.locator('li').nth(2));
+  await drag(page, tray.locator(`[data-tile-id="${id}"]`), rail.locator('li[data-slot-state]').nth(2));
   await expect.poll(async () => (await getE2EState<AssemblyE2EState>(page)).placedTileIds).toEqual([null, null, id]);
   await waitForGamePhase(page, 'awaiting-answer');
   await expect(page.locator('[data-tile-flight]')).toHaveCount(0);
@@ -107,7 +107,7 @@ test('touch dragging completes a word with the same answer contract', async ({ p
   const client = await page.context().newCDPSession(page);
   for (const [index, id] of state.correctTileOrder.entries()) {
     const source = await page.getByTestId('play-tray').locator(`[data-tile-id="${id}"]`).boundingBox();
-    const target = await page.getByTestId('word-rail').locator('li').nth(index).boundingBox();
+    const target = await page.getByTestId('word-rail').locator('li[data-slot-state]').nth(index).boundingBox();
     if (!source || !target) throw new Error('Missing touch geometry');
     await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: source.x + source.width / 2, y: source.y + source.height / 2 }] });
     await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: target.x + target.width / 2, y: target.y + target.height / 2 }] });
@@ -124,9 +124,9 @@ test('an occupied drop target preserves both syllables, and replay cancels an ac
   const tray = page.getByTestId('play-tray');
   const rail = page.getByTestId('word-rail');
   const [first, second] = state.correctTileOrder;
-  await drag(page, tray.locator(`[data-tile-id="${first}"]`), rail.locator('li').first());
+  await drag(page, tray.locator(`[data-tile-id="${first}"]`), rail.locator('li[data-slot-state]').first());
   await waitForGamePhase(page, 'awaiting-answer');
-  await drag(page, tray.locator(`[data-tile-id="${second}"]`), rail.locator('li').first());
+  await drag(page, tray.locator(`[data-tile-id="${second}"]`), rail.locator('li[data-slot-state]').first());
   expect((await getE2EState<AssemblyE2EState>(page)).placedTileIds).toEqual([first, null, null]);
   await expect(tray.locator(`[data-tile-id="${second}"]`)).toBeVisible();
   const tile = tray.locator(`[data-tile-id="${second}"]`);
@@ -150,7 +150,7 @@ test('dragging with reduced motion lands immediately without stale flights', asy
   const tray = page.getByTestId('play-tray');
   const rail = page.getByTestId('word-rail');
   const id = state.correctTileOrder[1];
-  await drag(page, tray.locator(`[data-tile-id="${id}"]`), rail.locator('li').nth(1));
+  await drag(page, tray.locator(`[data-tile-id="${id}"]`), rail.locator('li[data-slot-state]').nth(1));
   await waitForGamePhase(page, 'awaiting-answer');
   await expect(rail.locator(`[data-tile-id="${id}"]`)).toBeVisible();
   await expect(rail.locator(`[data-tile-id="${id}"]`)).toBeEnabled();

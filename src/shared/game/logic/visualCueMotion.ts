@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { transparentShadowMatch } from '../motion/tileTransfer';
+
 export interface BoxRect {
   left: number;
   top: number;
@@ -72,6 +74,8 @@ export interface FlyVisualCloneOptions {
   contentNode?: HTMLElement;
   /** Optional fixed box size override (e.g. small glowing reflection bead or key). */
   badgeSizePx?: number;
+  /** Fade out gently at the destination instead of popping out abruptly. */
+  fadeOutOnLand?: boolean;
   reducedMotion: boolean;
   durationMs?: number;
   arcLiftPx?: number;
@@ -88,6 +92,7 @@ export function flyVisualClone({
   targetEl,
   contentNode,
   badgeSizePx,
+  fadeOutOnLand = false,
   reducedMotion,
   durationMs = 580,
   arcLiftPx = 18,
@@ -141,7 +146,7 @@ export function flyVisualClone({
   wrapper.style.alignItems = 'center';
   wrapper.style.justifyContent = 'center';
   wrapper.style.transformOrigin = 'center center';
-  wrapper.style.filter = 'drop-shadow(0 8px 14px rgba(15, 23, 42, 0.24))';
+  wrapper.style.filter = 'drop-shadow(0 4px 8px rgba(15, 23, 42, 0.14))';
 
   if (contentNode) {
     wrapper.appendChild(contentNode);
@@ -176,11 +181,49 @@ export function flyVisualClone({
 
     const startScale = Math.max(0.45, Math.min(2.2, metrics.startScale));
     const midScale = (startScale + 1) / 2 + 0.08;
-    const keyframes: Keyframe[] = [
-      { transform: `translate(${metrics.dx}px, ${metrics.dy}px) scale(${startScale})`, opacity: 0.96 },
-      { transform: `translate(${metrics.midDx}px, ${metrics.midDy}px) scale(${midScale})`, opacity: 1, offset: 0.48 },
-      { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
-    ];
+    const keyframes: Keyframe[] = fadeOutOnLand
+      ? [
+          {
+            transform: `translate(${metrics.dx}px, ${metrics.dy}px) scale(${startScale})`,
+            opacity: 0.96,
+            filter: 'drop-shadow(0 4px 8px rgba(15, 23, 42, 0.14))',
+          },
+          {
+            transform: `translate(${metrics.midDx}px, ${metrics.midDy}px) scale(${midScale})`,
+            opacity: 1,
+            filter: 'drop-shadow(0 10px 16px rgba(15, 23, 42, 0.24))',
+            offset: 0.48,
+          },
+          {
+            transform: 'translate(0px, 0px) scale(1)',
+            opacity: 1,
+            filter: 'drop-shadow(0 2px 4px rgba(15, 23, 42, 0.08))',
+            offset: 0.78,
+          },
+          {
+            transform: 'translate(0px, 0px) scale(0.72)',
+            opacity: 0,
+            filter: 'drop-shadow(0 0 0 rgba(15, 23, 42, 0))',
+          },
+        ]
+      : [
+          {
+            transform: `translate(${metrics.dx}px, ${metrics.dy}px) scale(${startScale})`,
+            opacity: 0.96,
+            filter: 'drop-shadow(0 4px 8px rgba(15, 23, 42, 0.14))',
+          },
+          {
+            transform: `translate(${metrics.midDx}px, ${metrics.midDy}px) scale(${midScale})`,
+            opacity: 1,
+            filter: 'drop-shadow(0 10px 16px rgba(15, 23, 42, 0.24))',
+            offset: 0.48,
+          },
+          {
+            transform: 'translate(0px, 0px) scale(1)',
+            opacity: 1,
+            filter: 'drop-shadow(0 0 0 rgba(15, 23, 42, 0))',
+          },
+        ];
 
     if (typeof wrapper.animate === 'function') {
       anim = wrapper.animate(keyframes, {
@@ -190,6 +233,212 @@ export function flyVisualClone({
       });
       anim.onfinish = () => cleanup(true);
       anim.oncancel = () => cleanup(false);
+    }
+
+    const fallbackTimer = setTimeout(() => cleanup(true), durationMs + 90);
+  });
+}
+
+export interface MorphTileTargetStyle {
+  borderRadius?: string;
+  borderWidth?: string;
+  borderColor?: string;
+  backgroundColor?: string;
+  boxShadow?: string;
+}
+
+export interface MorphTileOptions {
+  sourceEl: HTMLElement | null;
+  targetEl: HTMLElement | null;
+  startRectOverride?: BoxRect | null;
+  targetStyle?: MorphTileTargetStyle;
+  targetContentFontSize?: string;
+  useContainerSize?: boolean;
+  reducedMotion: boolean;
+  durationMs?: number;
+  arcLiftPx?: number;
+  signal?: AbortSignal;
+  /** Called synchronously right before the floating overlay is removed so callers can flushSync. */
+  onLand?: () => void;
+}
+
+/**
+ * Morphs a tile shell (box dimensions, border, background, shadow, and inner emoji/SVG scale)
+ * smoothly along an arc from `sourceEl` into `targetEl`. Calls `onLand()` synchronously before
+ * removing the floating overlay so the committed destination renders with zero blank frames.
+ */
+export function morphTileToTarget({
+  sourceEl,
+  targetEl,
+  startRectOverride,
+  targetStyle,
+  targetContentFontSize,
+  useContainerSize = false,
+  reducedMotion,
+  durationMs = 520,
+  arcLiftPx = 18,
+  signal,
+  onLand,
+}: MorphTileOptions): Promise<boolean> {
+  if (
+    reducedMotion ||
+    signal?.aborted ||
+    typeof document === 'undefined' ||
+    !sourceEl ||
+    !targetEl
+  ) {
+    return Promise.resolve(false);
+  }
+
+  const sourceRect = startRectOverride ?? sourceEl.getBoundingClientRect();
+  const targetRect = targetEl.getBoundingClientRect();
+  if (sourceRect.width <= 0 || sourceRect.height <= 0 || targetRect.width <= 0 || targetRect.height <= 0) {
+    return Promise.resolve(false);
+  }
+
+  const sourceCS = getComputedStyle(sourceEl);
+  const targetCS = getComputedStyle(targetEl);
+  const sourceShadow = sourceCS.boxShadow || 'none';
+  const endShadow =
+    targetStyle?.boxShadow ??
+    (targetCS.boxShadow && targetCS.boxShadow !== 'none'
+      ? targetCS.boxShadow
+      : transparentShadowMatch(sourceShadow));
+
+  const wrapper = document.createElement('div');
+  wrapper.setAttribute('data-visual-cue-flight', 'true');
+  wrapper.setAttribute('aria-hidden', 'true');
+  Object.assign(wrapper.style, {
+    position: 'fixed',
+    boxSizing: 'border-box',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    pointerEvents: 'none',
+    zIndex: '50',
+    borderStyle: 'solid',
+    left: `${sourceRect.left}px`,
+    top: `${sourceRect.top}px`,
+    width: `${sourceRect.width}px`,
+    height: `${sourceRect.height}px`,
+    borderRadius: sourceCS.borderRadius || '22px',
+    borderWidth: sourceCS.borderWidth || '1px',
+    borderColor: sourceCS.borderColor || 'rgba(255, 255, 255, 0.7)',
+    backgroundColor: sourceCS.backgroundColor || '#FFFFFF',
+    boxShadow: sourceShadow,
+    overflow: 'visible',
+  });
+  if (useContainerSize) {
+    wrapper.style.containerType = 'size';
+  }
+
+  let sourceSpanFontSize: string | undefined;
+  const originalFirstSpan = targetContentFontSize ? sourceEl.querySelector<HTMLElement>('span') : null;
+  if (originalFirstSpan) {
+    sourceSpanFontSize = getComputedStyle(originalFirstSpan).fontSize || undefined;
+  }
+
+  for (const child of Array.from(sourceEl.childNodes)) {
+    const clonedChild = child.cloneNode(true);
+    if (clonedChild instanceof HTMLElement) {
+      clonedChild.removeAttribute('id');
+      clonedChild.style.opacity = '1';
+      clonedChild.style.visibility = 'visible';
+      clonedChild.style.transition = 'none';
+      for (const desc of clonedChild.querySelectorAll<HTMLElement>('*')) {
+        desc.removeAttribute('id');
+        desc.style.opacity = '1';
+        desc.style.visibility = 'visible';
+        desc.style.transition = 'none';
+      }
+    }
+    wrapper.appendChild(clonedChild);
+  }
+
+  document.body.appendChild(wrapper);
+
+  const midLeft = (sourceRect.left + targetRect.left) / 2;
+  const midTop = (sourceRect.top + targetRect.top) / 2 - arcLiftPx;
+  const midWidth = (sourceRect.width + targetRect.width) / 2;
+  const midHeight = (sourceRect.height + targetRect.height) / 2;
+  const endRadius = targetStyle?.borderRadius ?? (targetCS.borderRadius || '16px');
+  const endBorderWidth = targetStyle?.borderWidth ?? (targetCS.borderWidth || '2px');
+  const endBorderColor = targetStyle?.borderColor ?? (targetCS.borderColor || '#DED3C6');
+  const endBg = targetStyle?.backgroundColor ?? (targetCS.backgroundColor || '#FFFFFF');
+
+  const shellKeyframes: Keyframe[] = [
+    {
+      left: `${sourceRect.left}px`,
+      top: `${sourceRect.top}px`,
+      width: `${sourceRect.width}px`,
+      height: `${sourceRect.height}px`,
+      borderRadius: sourceCS.borderRadius || '22px',
+      borderWidth: sourceCS.borderWidth || '1px',
+      borderColor: sourceCS.borderColor || 'rgba(255, 255, 255, 0.7)',
+      backgroundColor: sourceCS.backgroundColor || '#FFFFFF',
+      boxShadow: sourceShadow,
+      filter: 'drop-shadow(0 2px 4px rgba(15, 23, 42, 0.06))',
+    },
+    {
+      left: `${midLeft}px`,
+      top: `${midTop}px`,
+      width: `${midWidth}px`,
+      height: `${midHeight}px`,
+      filter: 'drop-shadow(0 10px 18px rgba(15, 23, 42, 0.18))',
+      offset: 0.48,
+    },
+    {
+      left: `${targetRect.left}px`,
+      top: `${targetRect.top}px`,
+      width: `${targetRect.width}px`,
+      height: `${targetRect.height}px`,
+      borderRadius: endRadius,
+      borderWidth: endBorderWidth,
+      borderColor: endBorderColor,
+      backgroundColor: endBg,
+      boxShadow: endShadow,
+      filter: 'drop-shadow(0 0 0 rgba(15, 23, 42, 0))',
+    },
+  ];
+
+  const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+  return new Promise<boolean>(resolve => {
+    let settled = false;
+    let shellAnim: Animation | undefined;
+    let contentAnim: Animation | undefined;
+
+    const cleanup = (completed: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(fallbackTimer);
+      signal?.removeEventListener('abort', onAbort);
+      if (completed) {
+        onLand?.();
+      }
+      shellAnim?.cancel();
+      contentAnim?.cancel();
+      wrapper.remove();
+      resolve(completed);
+    };
+
+    const onAbort = () => cleanup(false);
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    if (typeof wrapper.animate === 'function') {
+      shellAnim = wrapper.animate(shellKeyframes, { duration: durationMs, easing, fill: 'forwards' });
+      shellAnim.onfinish = () => cleanup(true);
+      shellAnim.oncancel = () => cleanup(false);
+    }
+
+    if (targetContentFontSize && sourceSpanFontSize) {
+      const clonedSpan = wrapper.querySelector<HTMLElement>('span');
+      if (clonedSpan && typeof clonedSpan.animate === 'function') {
+        contentAnim = clonedSpan.animate(
+          [{ fontSize: sourceSpanFontSize }, { fontSize: targetContentFontSize }],
+          { duration: durationMs, easing, fill: 'forwards' },
+        );
+      }
     }
 
     const fallbackTimer = setTimeout(() => cleanup(true), durationMs + 90);

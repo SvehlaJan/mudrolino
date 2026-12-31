@@ -161,7 +161,17 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
     completionPraise,
   });
 
+  useEffect(() => {
+    if (state.paused) {
+      cueAbortRef.current?.abort();
+      completingRef.current = false;
+    }
+  }, [state.paused]);
+
   const handleReplay = useCallback(() => {
+    cueAbortRef.current?.abort();
+    completingRef.current = false;
+    setCelebratingComplete(false);
     void replayPrompt({ clips: [getPhraseClip(locale, 'mirrorPrompt')] });
   }, [locale, replayPrompt]);
 
@@ -175,7 +185,10 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
     setCelebratingComplete(true);
     playChimeSound();
     const waited = await waitCueDelay(650, shouldReduceMotion, controller.signal);
-    if (!waited || controller.signal.aborted) return;
+    if (!waited || controller.signal.aborted) {
+      setCelebratingComplete(false);
+      return;
+    }
 
     const praise = pickPraise(praiseEntries);
     setRoundPraise(praise);
@@ -231,6 +244,7 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
             targetEl: rightEl,
             contentNode: bead,
             badgeSizePx: 20,
+            fadeOutOnLand: true,
             reducedMotion: false,
             durationMs: 680,
             arcLiftPx: 26,
@@ -312,6 +326,7 @@ function MirrorPlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty; 
         className="[@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-4"
       >
         <div
+          key={puzzle.id}
           data-testid="game-answer-region"
           data-mirror-celebrate={celebratingComplete ? 'true' : 'false'}
           className="flex flex-col items-center justify-center gap-2 [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-4"

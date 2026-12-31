@@ -18,6 +18,10 @@ test('Doplň písmeno uses the shared literacy shell with a progressive word rai
   const rail = page.getByTestId('word-rail');
   await expect(rail.locator('[data-slot-state="active"]')).toHaveCount(1);
   await expect(rail.locator('[data-slot-state="pending"]')).toHaveCount(1);
+  const syllableGroups = rail.locator('[data-syllable-group="true"]');
+  const groupCount = await syllableGroups.count();
+  expect(groupCount).toBeGreaterThanOrEqual(1);
+  await expect(rail.locator('[data-syllable-arc="true"]')).toHaveCount(groupCount);
 
   const answerButtons = page.locator('[data-testid="game-answer-region"] button');
   await expect(answerButtons).toHaveCount(4);

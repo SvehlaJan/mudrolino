@@ -4,12 +4,14 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import { FailureSpec, PraiseEntry, SuccessSpec, Syllable, Word } from '../../shared/types';
 import { GameRuntimeProps } from '../../shared/gameRuntime';
 import { useContent } from '../../shared/contexts/ContentContext';
 import { pickPraise } from '../../shared/praise';
 import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
 import { getItemAnnouncementAudio, getItemAudioClip, getPhraseClip, getWrongAnswerAudio } from '../../shared/contentRegistry';
+import { audioManager } from '../../shared/services/audioManager';
 import { setE2EState } from '../../shared/services/e2eState';
 import { getUiCopy } from '../../shared/uiCopy';
 import { useT } from '../../shared/hooks/useT';
@@ -24,6 +26,7 @@ import {
   InsetSlot,
   PictureCard,
   PlayTray,
+  SyllableGroup,
   TactilePiece,
   WordRail,
   getAnswerPieceState,
@@ -139,6 +142,12 @@ interface CompleteSyllablePlayfieldProps {
 function CompleteSyllablePlayfield({ eligibleWords, syllableItems, onExit }: CompleteSyllablePlayfieldProps) {
   const { locale, praiseEntries } = useContent();
   const t = useT();
+  const prefersReducedMotion = useReducedMotion();
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const isEmpty = eligibleWords.length === 0;
 
   const [{ roundState }, setSession] = useState<{ roundState: RoundState; roundQueue: Word[] }>(() => {
@@ -211,6 +220,11 @@ function CompleteSyllablePlayfield({ eligibleWords, syllableItems, onExit }: Com
     getPromptAudio: () => getPromptAudio(locale, targetRound!), locale, completionPraise,
   });
 
+  useEffect(() => {
+    if (choices.length === 0) return;
+    audioManager.preload(choices.map((s) => `${locale}/syllables/${s.audioKey}`));
+  }, [choices, locale]);
+
   const retryAfterError = useCallback(() => {
     if (!isEmpty) playAgain();
   }, [isEmpty, playAgain]);
@@ -229,37 +243,43 @@ function CompleteSyllablePlayfield({ eligibleWords, syllableItems, onExit }: Com
     try {
       const answerId = syllable.symbol;
 
+      const source = playfieldRef.current?.querySelector<HTMLElement>(`[data-answer-id="${CSS.escape(answerId)}"]`) ?? null;
+      const target = playfieldRef.current?.querySelector<HTMLElement>('[data-slot-state="active"]') ?? null;
+      let landing: Promise<boolean> = Promise.resolve(true);
+
       if (syllable.symbol === targetRound.correctSyllable) {
-        const source = playfieldRef.current?.querySelector<HTMLElement>(`[data-answer-id="${CSS.escape(answerId)}"]`) ?? null;
-        const target = playfieldRef.current?.querySelector<HTMLElement>('[data-slot-state="active"]') ?? null;
-        const landing = moveTile(source, target, true, dragPreview);
         const praise = pickPraise(praiseEntries);
         setRoundPraise(praise);
-        await resolveAnswer({
-          beforeOutcome: () => landing,
+        const pending = resolveAnswer({
+          beforeOutcome: async () => {
+            if (!await landing) return false;
+            if (!prefersReducedMotion) await new Promise((resolve) => setTimeout(resolve, 220));
+            return mountedRef.current;
+          },
           answerId,
           outcome: 'correct',
           selectionAudio: getItemAnnouncementAudio(locale, 'syllables', syllable.audioKey, syllable.symbol),
           verdictAudio: getSuccessOverlayAudioSpec(locale, praise, getSuccessSpec(locale, targetRound)),
         });
+        landing = moveTile(source, target, true, dragPreview);
+        await pending;
         return;
       }
 
       const exhausted = state.maxAttempts !== null && state.wrongAttempts + 1 >= state.maxAttempts;
-      const source = playfieldRef.current?.querySelector<HTMLElement>(`[data-answer-id="${CSS.escape(answerId)}"]`) ?? null;
-      const target = playfieldRef.current?.querySelector<HTMLElement>('[data-slot-state="active"]') ?? null;
-      const returning = moveTile(source, target, false, dragPreview);
-      await resolveAnswer({
-        beforeOutcome: () => returning,
+      const pending = resolveAnswer({
+        beforeOutcome: () => landing,
         answerId,
         outcome: 'wrong',
         selectionAudio: getWrongAnswerAudio(locale, 'syllables', syllable.audioKey, syllable.symbol),
         verdictAudio: exhausted ? getFailureSpec(locale, targetRound).audioSpec : undefined,
       });
+      landing = moveTile(source, target, false, dragPreview);
+      await pending;
     } finally {
       answerLockRef.current = false;
     }
-  }, [targetRound, canAnswer, locale, praiseEntries, resolveAnswer, state.maxAttempts, state.wrongAttempts, moveTile]);
+  }, [targetRound, canAnswer, locale, praiseEntries, resolveAnswer, state.maxAttempts, state.wrongAttempts, moveTile, prefersReducedMotion]);
 
   const { handlers: dragHandlers, cancelDrag } = useTileDrag({
     enabled: canAnswer && !tileMoving && !replaying,
@@ -333,17 +353,12 @@ function CompleteSyllablePlayfield({ eligibleWords, syllableItems, onExit }: Com
             targetRound ? (
               <div className="flex w-full flex-col items-center gap-3 [@media(max-height:480px)]:gap-0 [@media(max-width:380px)]:gap-1">
                 <PictureCard emoji={targetRound.word.emoji} label={targetRound.word.word} />
-                <WordRail label={t('Slovo {word}', { word: targetRound.word.word })}>
+                <WordRail
+                  label={t('Slovo {word}', { word: targetRound.word.word })}
+                  listClassName="gap-x-2.5 gap-y-2 sm:gap-x-4 [@media(max-height:480px)]:gap-x-1.5 [@media(max-width:380px)]:gap-x-1.5"
+                >
                   {slots.map((slot, index) => (
-                    <React.Fragment key={`${slot.text}-${index}`}>
-                      {index > 0 && (
-                        <li
-                          aria-hidden="true"
-                          className="px-0.5 font-spline text-[clamp(1.25rem,4vw,2rem)] font-black leading-none text-text-main/40 sm:px-1"
-                        >
-                          -
-                        </li>
-                      )}
+                    <SyllableGroup key={`${slot.text}-${index}`}>
                       <InsetSlot
                         label={getInsetLabel(slot, t)}
                         className="data-[drag-over=true]:bg-selected-surface"
@@ -352,7 +367,7 @@ function CompleteSyllablePlayfield({ eligibleWords, syllableItems, onExit }: Com
                       >
                         {slot.isMissing && !revealed ? null : slot.text}
                       </InsetSlot>
-                    </React.Fragment>
+                    </SyllableGroup>
                   ))}
                 </WordRail>
               </div>
@@ -380,7 +395,7 @@ function CompleteSyllablePlayfield({ eligibleWords, syllableItems, onExit }: Com
               state={getAnswerPieceState(state, syllable.symbol)}
               onPress={() => void chooseAnswer(syllable)}
             >
-              <span data-tile-label className="font-spline text-[clamp(1.25rem,calc(var(--tile-size)*0.38),3rem)] font-bold leading-none">
+              <span data-tile-label className="font-spline text-[clamp(1.25rem,calc(var(--tile-size)*0.38),3rem)] font-black leading-none">
                 {syllable.symbol}
               </span>
             </TactilePiece>

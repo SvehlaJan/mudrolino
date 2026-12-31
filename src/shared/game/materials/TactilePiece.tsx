@@ -87,6 +87,8 @@ export const TactilePiece = React.forwardRef<HTMLElement, TactilePieceProps>(fun
   const sharedClassName = cn(
     // Answers share the Words picture-card appearance; material decoration belongs to tasks.
     tactileMaterialVariants({ material: visualRole === 'task' ? material : null, visualRole }),
+    visualRole === 'answer' && resolvedState === 'settled' &&
+      'border-emerald-500 bg-emerald-50 ring-4 ring-emerald-400/60 shadow-block-correct disabled:opacity-100 motion-safe:animate-toggle-pop',
     as === 'button' && !isEffectiveDisabled &&
       (visualRole === 'answer' ? pressClassName : 'active:opacity-85'),
     className,

@@ -177,6 +177,34 @@ describe('task invariants and audit fixes across all 13 games', () => {
     }
   });
 
+  it('populates syllableGroups on COMPLETE_LETTER tasks and falls back to null on mismatch', () => {
+    const pages = buildWorksheet({
+      gameIds: ['COMPLETE_LETTER'],
+      pageCount: 2,
+      answerMode: 'circle',
+      seed: 12,
+      content: content({ completeLetterMissingCount: 1 }),
+    });
+    for (const slot of pages.flatMap(p => p.slots)) {
+      if (slot.task.kind !== 'complete-letter') continue;
+      expect(slot.task.syllableGroups).not.toBeNull();
+      expect(slot.task.syllableGroups!.flat()).toEqual(slot.task.slots);
+    }
+
+    const mismatched: Word = { word: 'Mama', syllables: 'ma-mi', emoji: '👩', audioKey: 'mama' };
+    const fallbackPages = buildWorksheet({
+      gameIds: ['COMPLETE_LETTER'],
+      pageCount: 1,
+      answerMode: 'circle',
+      seed: 1,
+      content: content({}, [mismatched]),
+    });
+    for (const slot of fallbackPages[0].slots) {
+      if (slot.task.kind !== 'complete-letter') continue;
+      expect(slot.task.syllableGroups).toBeNull();
+    }
+  });
+
   it('builds WORDS matching tasks as a derangement', () => {
     const pages = buildWorksheet({ gameIds: ['WORDS'], pageCount: 2, answerMode: 'circle', seed: 14, content: content() });
     for (const slot of pages.flatMap(p => p.slots)) {
@@ -186,6 +214,8 @@ describe('task invariants and audit fixes across all 13 games', () => {
       expect(task.shuffledWords).toHaveLength(task.pairs.length);
       task.pairs.forEach((pair, idx) => {
         expect(task.shuffledWords[idx]).not.toBe(pair.word);
+        expect(pair.syllables.length).toBeGreaterThanOrEqual(1);
+        expect(pair.syllables.join('')).toBe(pair.word);
       });
     }
   });

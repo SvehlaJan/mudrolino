@@ -144,4 +144,24 @@ test.describe('Printable worksheets v2', () => {
     expectNoConsoleErrors(errors);
     expectNoFailedRequests(failedRequests);
   });
+
+  test('renders syllable arcs on COMPLETE_LETTER, COMPLETE_SYLLABLE, WORDS, and write-mode ASSEMBLY sheets', async ({ page }) => {
+    const errors = trackConsoleErrors(page);
+    const failedRequests = trackFailedRequests(page);
+
+    for (const gameId of ['COMPLETE_LETTER', 'COMPLETE_SYLLABLE', 'WORDS', 'ASSEMBLY']) {
+      await page.goto(`/settings/worksheets?seed=42&game=${gameId}`);
+      await unlockParentGate(page);
+      if (gameId === 'ASSEMBLY') {
+        await page.getByRole('radio', { name: 'Píše' }).click();
+      }
+      const firstSheet = page.getByTestId('worksheet-preview').getByTestId('worksheet-sheet').first();
+      await expect(firstSheet).toBeVisible();
+      const arcs = firstSheet.locator('[data-syllable-arc="true"]');
+      expect(await arcs.count(), `${gameId} worksheet should render syllable arcs`).toBeGreaterThan(0);
+    }
+
+    expectNoConsoleErrors(errors);
+    expectNoFailedRequests(failedRequests);
+  });
 });

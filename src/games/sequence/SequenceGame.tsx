@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useReducedMotion } from 'motion/react';
 import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
 import { getPhraseClip } from '../../shared/contentRegistry';
@@ -23,7 +24,7 @@ import type { GameRuntimeProps } from '../../shared/gameRuntime';
 import { useT } from '../../shared/hooks/useT';
 import { msg } from '../../shared/i18n';
 import { createSessionSeedOffset } from '../../shared/game/logic/gridUtils';
-import { flyVisualClone, waitCueDelay } from '../../shared/game/logic/visualCueMotion';
+import { morphTileToTarget, waitCueDelay } from '../../shared/game/logic/visualCueMotion';
 import { setE2EState } from '../../shared/services/e2eState';
 import { playBumpSound, playChimeSound, playPopSound, playTapSound } from '../../shared/services/gameSfx';
 import type { LogicDifficulty, PraiseEntry } from '../../shared/types';
@@ -43,16 +44,11 @@ import {
 const MAX_ROUNDS = 3;
 const RAIL_LABEL = msg('Poradie');
 
-function SequenceItemVisual({ item, compact = false }: { item: SequenceItem; compact?: boolean }) {
+function SequenceItemVisual({ item }: { item: SequenceItem }) {
   if (item.emoji) {
     return (
       <span
-        className={cn(
-          'leading-none select-none',
-          compact
-            ? 'text-[clamp(1.4rem,4.5vw,2.1rem)] [@media(max-height:480px)]:text-lg'
-            : 'text-[clamp(1.75rem,5.8vw,3rem)] [@media(max-height:480px)]:text-[1.45rem]',
-        )}
+        className="leading-none select-none text-[clamp(1.2rem,52cqmin,3rem)]"
         aria-hidden="true"
       >
         {item.emoji}
@@ -62,9 +58,7 @@ function SequenceItemVisual({ item, compact = false }: { item: SequenceItem; com
 
   const ser = item.seriation!;
   const ratio = (ser.level - 1) / Math.max(1, ser.total - 1);
-  const svgSizeClass = compact
-    ? 'h-10 w-10 sm:h-12 sm:w-12 [@media(max-height:480px)]:h-8 [@media(max-height:480px)]:w-8 select-none'
-    : 'h-14 w-14 sm:h-20 sm:w-20 [@media(max-height:480px)]:h-11 [@media(max-height:480px)]:w-11 select-none';
+  const svgSizeClass = 'h-[72%] w-[72%] select-none';
 
   if (ser.family === 'dots') {
     return (
@@ -274,8 +268,8 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   }, [locale, replayPrompt, round.promptKey]);
 
   const commitBoardUpdate = useCallback(
-    async (nextBoard: SequenceBoardState) => {
-      setBoard(nextBoard);
+    async (nextBoard: SequenceBoardState, alreadyCommitted = false) => {
+      if (!alreadyCommitted) setBoard(nextBoard);
       if (nextBoard.slots.some(s => s === null) || evaluatingRef.current) return;
 
       evaluatingRef.current = true;
@@ -329,14 +323,23 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
   );
 
   const handlePlaceTile = useCallback(
-    async (tileId: string, slotIndex?: number, fromDrag = false) => {
-      if (!canAnswer || evaluatingRef.current || movingRef.current) return;
+    async (tileId: string, slotIndex?: number, dragClone?: HTMLElement) => {
+      if (!canAnswer || evaluatingRef.current || movingRef.current) {
+        dragClone?.remove();
+        return;
+      }
       const next = placeSequenceTile(board, tileId, slotIndex);
-      if (next === board) return;
+      if (next === board) {
+        dragClone?.remove();
+        return;
+      }
       const targetIdx = slotIndex ?? board.slots.findIndex(s => s === null);
       playPopSound();
 
-      if (!fromDrag && !shouldReduceMotion && typeof document !== 'undefined' && targetIdx >= 0) {
+      const startRectOverride = dragClone?.getBoundingClientRect() ?? null;
+      dragClone?.remove();
+
+      if (!shouldReduceMotion && typeof document !== 'undefined' && targetIdx >= 0) {
         const sourceEl = document.querySelector<HTMLElement>(
           `[data-testid="play-tray"] [data-tile-id=${JSON.stringify(tileId)}]`,
         );
@@ -347,20 +350,35 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
           const controller = new AbortController();
           cueAbortRef.current = controller;
           setFlyingTileId(tileId);
+          let committed = false;
           try {
-            const completed = await flyVisualClone({
+            const completed = await morphTileToTarget({
               sourceEl,
               targetEl,
+              startRectOverride,
+              useContainerSize: true,
+              targetStyle: {
+                borderRadius: '16px',
+                borderWidth: '3px',
+                borderColor: '#DED3C6',
+                backgroundColor: '#FFFFFF',
+              },
               reducedMotion: false,
-              durationMs: 460,
-              arcLiftPx: 20,
+              durationMs: dragClone ? 220 : 460,
+              arcLiftPx: dragClone ? 8 : 20,
               signal: controller.signal,
+              onLand: () => {
+                committed = true;
+                flushSync(() => setBoard(next));
+              },
             });
             if (!completed || controller.signal.aborted) return;
           } finally {
             setFlyingTileId(null);
             movingRef.current = false;
           }
+          void commitBoardUpdate(next, committed);
+          return;
         }
       }
 
@@ -392,20 +410,34 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
           const controller = new AbortController();
           cueAbortRef.current = controller;
           setReturningSlotIdx(slotIndex);
+          let committed = false;
           try {
-            const completed = await flyVisualClone({
+            const completed = await morphTileToTarget({
               sourceEl,
               targetEl,
+              useContainerSize: true,
+              targetStyle: {
+                borderRadius: '22px',
+                borderWidth: '1px',
+                borderColor: 'rgba(255, 255, 255, 0.7)',
+                backgroundColor: '#FFFFFF',
+                boxShadow: '0px 5px 0px #D5CABD, 0px 10px 16px rgba(93, 69, 62, 0.08)',
+              },
               reducedMotion: false,
-              durationMs: 420,
+              durationMs: 400,
               arcLiftPx: 14,
               signal: controller.signal,
+              onLand: () => {
+                committed = true;
+                flushSync(() => setBoard(next));
+              },
             });
             if (!completed || controller.signal.aborted) return;
           } finally {
             setReturningSlotIdx(null);
             movingRef.current = false;
           }
+          if (committed) return;
         }
       }
 
@@ -427,8 +459,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
       if (!Number.isInteger(idx) || board.lockedSlots[idx] || board.slots[idx] !== null) {
         return false;
       }
-      clone.remove();
-      void handlePlaceTile(tileId, idx, true);
+      void handlePlaceTile(tileId, idx, clone);
       return true;
     },
   });
@@ -509,14 +540,14 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                 }
                 onClick={item && !visuallyLocked && !isWrongSlot && !isTileMoving ? () => void handleReturnSlot(idx) : undefined}
                 className={cn(
-                  'h-16 w-16 p-0 sm:h-18 sm:w-18 [@media(max-width:380px)]:h-12 [@media(max-width:380px)]:w-12 [@media(max-width:380px)]:p-0 [@media(max-height:480px)]:h-10 [@media(max-height:480px)]:w-10 [@media(max-height:480px)]:p-0',
+                  'h-16 w-16 p-0 [container-type:size] sm:h-18 sm:w-18 [@media(max-width:380px)]:h-12 [@media(max-width:380px)]:w-12 [@media(max-width:380px)]:p-0 [@media(max-height:480px)]:h-10 [@media(max-height:480px)]:w-10 [@media(max-height:480px)]:p-0',
                   item && !visuallyLocked && !isWrongSlot && 'cursor-pointer hover:bg-selected-surface/50',
                   visuallyLocked && !isWaving && 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-400/70 motion-safe:animate-cue-pop',
                   isWrongSlot && 'border-red-500 bg-red-50 ring-2 ring-red-400/80 motion-safe:animate-shake',
                   isWaving && 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-400/70 motion-safe:animate-cue-wave',
                 )}
               >
-                {item && returningSlotIdx !== idx ? <SequenceItemVisual item={item} compact /> : undefined}
+                {item && returningSlotIdx !== idx ? <SequenceItemVisual item={item} /> : undefined}
               </InsetSlot>
             );
           })}
@@ -558,7 +589,7 @@ function SequencePlayfield({ difficulty, onExit }: { difficulty: LogicDifficulty
                   data-tile-id={item.id}
                   data-tray-index={trayIndex}
                   className={cn(
-                    'touch-none select-none cursor-grab transition-opacity duration-75',
+                    'touch-none select-none cursor-grab [container-type:size] transition-opacity duration-75',
                     flyingTileId === item.id && 'opacity-0',
                   )}
                   onPress={() => void handlePlaceTile(item.id)}

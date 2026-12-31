@@ -12,6 +12,7 @@ import {
   getActiveCompleteLetterLetters,
   parseWordLetterUnits,
   resolveMissingCount,
+  resolveSyllableUnitCounts,
 } from '../games/complete-letter/completeLetterLogic';
 import {
   buildEligibleCompleteSyllableWords,
@@ -90,8 +91,8 @@ export interface AdditionTask { kind: 'addition'; emoji: string; a: number; b: n
 export interface FirstLetterTask { kind: 'first-letter'; word: Word; answer: string; choices: string[] }
 /** `slots` holds the word in order; `null` marks a blank the child fills. */
 export interface CompleteSyllableTask { kind: 'complete-syllable'; word: Word; slots: (string | null)[]; answers: string[]; choices: string[] }
-export interface CompleteLetterTask { kind: 'complete-letter'; word: Word; slots: (string | null)[]; answers: string[]; choices: string[] }
-export interface WordsMatchTask { kind: 'words'; pairs: Array<{ word: string; emoji: string; audioKey: string }>; shuffledWords: string[] }
+export interface CompleteLetterTask { kind: 'complete-letter'; word: Word; slots: (string | null)[]; syllableGroups: (string | null)[][] | null; answers: string[]; choices: string[] }
+export interface WordsMatchTask { kind: 'words'; pairs: Array<{ word: string; syllables: string[]; emoji: string; audioKey: string }>; shuffledWords: string[] }
 export interface AssemblyTask { kind: 'assembly'; word: Word; correctSyllables: string[]; shuffledSyllables: string[]; choices: string[] }
 export interface PatternsTask { kind: 'patterns'; round: PatternRound }
 export interface OddOneOutTask { kind: 'odd-one-out'; round: OddOneOutRound }
@@ -578,11 +579,16 @@ function wordsMatchGenerator(content: WorksheetContent, random: () => number): T
         usedKeys.add(candidate.word);
         picked.push(candidate);
       }
-      const pairs = picked.map(word => ({
-        word: word.word.toLocaleUpperCase('sk-SK'),
-        emoji: word.emoji,
-        audioKey: word.audioKey,
-      }));
+      const pairs = picked.map(word => {
+        const upperWord = word.word.toLocaleUpperCase('sk-SK');
+        const parsed = parseWordSyllables(word.syllables).map(syllable => syllable.toLocaleUpperCase('sk-SK'));
+        return {
+          word: upperWord,
+          syllables: parsed.length > 0 ? parsed : [upperWord],
+          emoji: word.emoji,
+          audioKey: word.audioKey,
+        };
+      });
       return {
         kind: 'words',
         pairs,
@@ -698,10 +704,22 @@ function completeLetterGenerator(
       const missingCount = resolveMissingCount(effectiveMissingCount, units.length);
       const missingIndexes = chooseMissingIndexes(units.length, missingCount, random);
       const answers = missingIndexes.map(index => units[index]);
+      const slots = units.map((unit, index) => (missingIndexes.includes(index) ? null : unit));
+      const counts = resolveSyllableUnitCounts(word, units, activeLetters, multiCharacter);
+      let syllableGroups: (string | null)[][] | null = null;
+      if (counts) {
+        syllableGroups = [];
+        let cursor = 0;
+        for (const count of counts) {
+          syllableGroups.push(slots.slice(cursor, cursor + count));
+          cursor += count;
+        }
+      }
       return {
         kind: 'complete-letter',
         word,
-        slots: units.map((unit, index) => (missingIndexes.includes(index) ? null : unit)),
+        slots,
+        syllableGroups,
         answers,
         choices: buildTextChoices(answers, symbols, random),
       };

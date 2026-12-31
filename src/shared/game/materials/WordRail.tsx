@@ -10,9 +10,10 @@ export interface WordRailProps {
   label: string;
   children: ReactNode;
   className?: string;
+  listClassName?: string;
 }
 
-export function WordRail({ label, children, className = '' }: WordRailProps) {
+export function WordRail({ label, children, className = '', listClassName = '' }: WordRailProps) {
   return (
     <section
       data-testid="word-rail"
@@ -22,7 +23,7 @@ export function WordRail({ label, children, className = '' }: WordRailProps) {
         className,
       )}
     >
-      <ol className="flex min-w-0 flex-wrap items-center justify-center gap-2 sm:gap-3 [@media(max-height:480px)]:gap-1 [@media(max-width:380px)]:gap-1">
+      <ol className={cn('flex min-w-0 flex-wrap items-center justify-center gap-2 sm:gap-3 [@media(max-height:480px)]:gap-1 [@media(max-width:380px)]:gap-1', listClassName)}>
         {children}
       </ol>
     </section>

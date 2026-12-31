@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useReducedMotion } from 'motion/react';
 import type { GameRuntimeProps } from '../../shared/gameRuntime';
 import { getPhraseClip } from '../../shared/contentRegistry';
@@ -11,7 +12,7 @@ import { ChoicePuzzleGame } from '../../shared/game/logic/ChoicePuzzleGame';
 import type { ChoiceHintState } from '../../shared/game/logic/logicHint';
 import { formatLogicTokenLabel } from '../../shared/game/logic/logicPalette';
 import { LogicShapeToken } from '../../shared/game/logic/logicShapes';
-import { flyVisualClone, waitCueDelay } from '../../shared/game/logic/visualCueMotion';
+import { morphTileToTarget, waitCueDelay } from '../../shared/game/logic/visualCueMotion';
 import { useT } from '../../shared/hooks/useT';
 import { msg } from '../../shared/i18n';
 import { cn } from '../../shared/ui';
@@ -72,19 +73,30 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
       const targetEl = document.querySelector<HTMLElement>(`[data-matrix-cell="${last}-${last}"]`);
       if (sourceEl && targetEl) {
         setFlyingOptionId(option.id);
-        const completed = await flyVisualClone({
+        const completed = await morphTileToTarget({
           sourceEl,
           targetEl,
+          useContainerSize: true,
+          targetStyle: {
+            borderRadius: '16px',
+            borderWidth: '2px',
+            borderColor: '#10b981',
+            backgroundColor: '#ecfdf5',
+          },
           reducedMotion: false,
-          durationMs: 580,
+          durationMs: 560,
           arcLiftPx: 18,
           signal: controller.signal,
+          onLand: () => flushSync(() => setLandedRound(round)),
         });
-        setFlyingOptionId(null);
-        if (!completed || controller.signal.aborted) return false;
+        if (!completed || controller.signal.aborted) {
+          setFlyingOptionId(null);
+          return false;
+        }
+      } else {
+        setLandedRound(round);
       }
 
-      setLandedRound(round);
       const waited = await waitCueDelay(420, false, controller.signal);
       return waited && !controller.signal.aborted;
     },
@@ -139,7 +151,7 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
                     isMissing && !isFilled
                       ? 'border-dashed border-focus bg-selected-surface/75'
                       : isMissing && isFilled
-                        ? 'border-emerald-500 bg-emerald-50 motion-safe:animate-cue-pop'
+                        ? 'border-emerald-500 bg-emerald-50'
                         : 'border-border-subtle',
                     inTargetRow && !isMissing && !isFilled && 'ring-2 ring-focus/70 bg-selected-surface/40 motion-safe:animate-cue-wave',
                     inTargetCol && !isMissing && !isFilled && 'ring-3 ring-accent-orange bg-amber-50 motion-safe:animate-cue-wave',
@@ -176,11 +188,11 @@ export function MatricesGame({ settings, onExit }: GameRuntimeProps) {
       getCorrectId={round => round.correctId}
       getOptionLabel={opt => (opt.kind === 'emoji' ? t(opt.label) : formatLogicTokenLabel(opt.token, t))}
       renderPromptVisual={renderPromptVisual}
-      renderOption={opt => (
+      renderOption={(opt, round) => (
         <div
           className={cn(
             'flex h-full w-full items-center justify-center [container-type:size] transition-opacity duration-100',
-            flyingOptionId === opt.id && 'opacity-0',
+            (flyingOptionId === opt.id || (landedRound === round && opt.id === round.correctId)) && 'opacity-0',
           )}
         >
           {renderMatrixCell(opt, 'option')}

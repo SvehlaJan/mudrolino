@@ -10,3 +10,4 @@ export * from './BalancePlayfield';
 export * from './PictureCard';
 export * from './WordRail';
 export * from './InsetSlot';
+export * from './SyllableArc';

@@ -37,6 +37,7 @@ export function QuantityTray({
   const containerRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(containerRef);
   const [seed] = useState(() => arrangement === 'scattered' ? Math.floor(Math.random() * 0x100000000) : 0);
+  const [poppedToken, setPoppedToken] = useState<{ index: number; seq: number } | null>(null);
   const layout = buildQuantityLayout({ count, width: size.width, height: size.height, gap: 6, arrangement, seed, minimumSize: interactiveTokens ? 48 : 24 });
 
   return (
@@ -58,12 +59,17 @@ export function QuantityTray({
         </span>
       ) : layout.slots.filter((slot) => slot.size > 0).map((slot) => {
         const style = { left: slot.x, top: slot.y, width: slot.size, height: slot.size };
+        const isPopped = interactiveTokens && poppedToken?.index === slot.index;
         const token = (
           <TactilePiece
+            key={isPopped ? poppedToken.seq : 0}
             material="counter"
             visualRole="task"
             aria-hidden="true"
-            className="h-full w-full min-h-0 min-w-0 text-[clamp(1rem,8cqi,3rem)] leading-none"
+            className={cn(
+              'h-full w-full min-h-0 min-w-0 text-[clamp(1rem,8cqi,3rem)] leading-none',
+              isPopped && 'motion-safe:animate-toggle-pop',
+            )}
           >
             {emoji}
           </TactilePiece>
@@ -76,9 +82,12 @@ export function QuantityTray({
               type="button"
               data-quantity-token
               aria-label={t('Predmet {position} z {count}', { position: slot.index + 1, count })}
-              onClick={() => onTokenPress?.(slot.index)}
+              onClick={() => {
+                setPoppedToken(prev => ({ index: slot.index, seq: (prev?.seq ?? 0) + 1 }));
+                onTokenPress?.(slot.index);
+              }}
               style={style}
-              className="absolute grid min-h-12 min-w-12 place-items-center rounded-xl focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-focus"
+              className="absolute grid min-h-12 min-w-12 place-items-center rounded-xl transition-transform duration-150 active:scale-90 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-focus"
             >
               {token}
             </button>

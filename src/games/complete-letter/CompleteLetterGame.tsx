@@ -4,12 +4,14 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import { CompleteLetterMissingCount, FailureSpec, Letter, PraiseEntry, SuccessSpec, Word } from '../../shared/types';
 import { GameRuntimeProps } from '../../shared/gameRuntime';
 import { useContent } from '../../shared/contexts/ContentContext';
 import { pickPraise } from '../../shared/praise';
 import { getSuccessOverlayAudioSpec } from '../../shared/components/successOverlayAudio';
 import { getItemAnnouncementAudio, getItemAudioClip, getPhraseClip, getWrongAnswerAudio } from '../../shared/contentRegistry';
+import { audioManager } from '../../shared/services/audioManager';
 import { setE2EState } from '../../shared/services/e2eState';
 import { getUiCopy } from '../../shared/uiCopy';
 import { useT } from '../../shared/hooks/useT';
@@ -24,6 +26,7 @@ import {
   InsetSlot,
   PictureCard,
   PlayTray,
+  SyllableGroup,
   TactilePiece,
   WordRail,
   getAnswerPieceState,
@@ -42,6 +45,7 @@ import {
   createCompleteLetterRound,
   getActiveCompleteLetterLetters,
   getActiveMissingIndex,
+  groupPromptSlotsBySyllable,
 } from './completeLetterLogic';
 
 const INSTRUCTION = msg('Doplň chýbajúce písmeno');
@@ -149,6 +153,12 @@ interface CompleteLetterPlayfieldProps {
 function CompleteLetterPlayfield({ eligibleWords, activeLetters, missingCountMode, onExit }: CompleteLetterPlayfieldProps) {
   const { locale, praiseEntries } = useContent();
   const t = useT();
+  const prefersReducedMotion = useReducedMotion();
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const isEmpty = eligibleWords.length === 0 || activeLetters.length < COMPLETE_LETTER_CHOICE_COUNT;
 
   const [{ roundState }, setSession] = useState<{ roundState: RoundState; roundQueue: Word[] }>(() => {
@@ -237,6 +247,11 @@ function CompleteLetterPlayfield({ eligibleWords, activeLetters, missingCountMod
     getPromptAudio: () => getPromptAudio(locale, targetRound!), locale, completionPraise,
   });
 
+  useEffect(() => {
+    if (choices.length === 0) return;
+    audioManager.preload(choices.map((l) => `${locale}/letters/${l.audioKey}`));
+  }, [choices, locale]);
+
   const retryAfterError = useCallback(() => {
     if (!isEmpty) playAgain();
   }, [isEmpty, playAgain]);
@@ -253,10 +268,11 @@ function CompleteLetterPlayfield({ eligibleWords, activeLetters, missingCountMod
     try {
       const answerId = letter.symbol;
 
+      const source = playfieldRef.current?.querySelector<HTMLElement>(`[data-answer-id="${CSS.escape(answerId)}"]`) ?? null;
+      const target = playfieldRef.current?.querySelector<HTMLElement>('[data-slot-state="active"]') ?? null;
+      let landing: Promise<boolean> = Promise.resolve(true);
+
       if (letter.symbol === correctSymbol) {
-        const source = playfieldRef.current?.querySelector<HTMLElement>(`[data-answer-id="${CSS.escape(answerId)}"]`) ?? null;
-        const target = playfieldRef.current?.querySelector<HTMLElement>('[data-slot-state="active"]') ?? null;
-        const landing = moveTile(source, target, true, dragPreview);
         const nextFilledCount = filledCount + 1;
         const isFinalBlank = nextFilledCount >= targetRound.missingIndexes.length;
 
@@ -264,7 +280,7 @@ function CompleteLetterPlayfield({ eligibleWords, activeLetters, missingCountMod
           // activeLetters reflects live settings; a mid-round settings change (rare) could shift
           // distractors for the next blank — the correct answer itself is unaffected.
           const nextChoices = buildLetterChoices(targetRound, activeLetters, nextFilledCount, COMPLETE_LETTER_CHOICE_COUNT);
-          await resolveAnswer({
+          const pending = resolveAnswer({
             beforeOutcome: async () => {
               if (!await landing) return false;
               settleBlank(nextFilledCount, nextChoices);
@@ -274,32 +290,34 @@ function CompleteLetterPlayfield({ eligibleWords, activeLetters, missingCountMod
             outcome: 'progress',
             selectionAudio: getItemAnnouncementAudio(locale, 'letters', letter.audioKey, letter.symbol),
           });
+          landing = moveTile(source, target, true, dragPreview);
+          await pending;
           return;
         }
 
         const praise = pickPraise(praiseEntries);
         setRoundPraise(praise);
-        await resolveAnswer({
+        const pending = resolveAnswer({
           beforeOutcome: async () => {
             if (!await landing) return false;
             settleBlank(nextFilledCount);
-            return true;
+            if (!prefersReducedMotion) await new Promise((resolve) => setTimeout(resolve, 220));
+            return mountedRef.current;
           },
           answerId,
           outcome: 'correct',
           selectionAudio: getItemAnnouncementAudio(locale, 'letters', letter.audioKey, letter.symbol),
           verdictAudio: getSuccessOverlayAudioSpec(locale, praise, getSuccessSpec(locale, targetRound)),
         });
+        landing = moveTile(source, target, true, dragPreview);
+        await pending;
         return;
       }
 
       const exhausted = state.maxAttempts !== null && state.wrongAttempts + 1 >= state.maxAttempts;
-      const source = playfieldRef.current?.querySelector<HTMLElement>(`[data-answer-id="${CSS.escape(answerId)}"]`) ?? null;
-      const target = playfieldRef.current?.querySelector<HTMLElement>('[data-slot-state="active"]') ?? null;
-      const returning = moveTile(source, target, false, dragPreview);
-      await resolveAnswer({
+      const pending = resolveAnswer({
         beforeOutcome: async () => {
-          if (!await returning) return false;
+          if (!await landing) return false;
           // Reveal remaining units only after the wrong tile has returned.
           if (exhausted) settleBlank(targetRound.missingIndexes.length);
           return true;
@@ -309,10 +327,12 @@ function CompleteLetterPlayfield({ eligibleWords, activeLetters, missingCountMod
         selectionAudio: getWrongAnswerAudio(locale, 'letters', letter.audioKey, letter.symbol),
         verdictAudio: exhausted ? getFailureSpec(locale, targetRound).audioSpec : undefined,
       });
+      landing = moveTile(source, target, false, dragPreview);
+      await pending;
     } finally {
       answerLockRef.current = false;
     }
-  }, [targetRound, correctSymbol, canAnswer, filledCount, activeLetters, locale, praiseEntries, resolveAnswer, settleBlank, state.maxAttempts, state.wrongAttempts, moveTile]);
+  }, [targetRound, correctSymbol, canAnswer, filledCount, activeLetters, locale, praiseEntries, resolveAnswer, settleBlank, state.maxAttempts, state.wrongAttempts, moveTile, prefersReducedMotion]);
 
   const { handlers: dragHandlers, cancelDrag } = useTileDrag({
     enabled: canAnswer && !tileMoving && !replaying,
@@ -368,6 +388,18 @@ function CompleteLetterPlayfield({ eligibleWords, activeLetters, missingCountMod
   };
 
   const slots = targetRound ? buildPromptSlots(targetRound, filledCount) : [];
+  const syllableGroups = targetRound ? groupPromptSlotsBySyllable(targetRound, slots, activeLetters) : null;
+  const renderSlot = (slot: CompleteLetterSlot) => (
+    <InsetSlot
+      key={slot.index}
+      label={getInsetLabel(slot, t)}
+      className="data-[drag-over=true]:bg-selected-surface"
+      fitContents={targetRound && targetRound.missingIndexes.includes(slot.index) ? activeLetters.map(letter => letter.symbol) : undefined}
+      state={slot.state === 'active' && previewPlacement ? 'filled' : slot.state === 'visible' ? 'fixed' : slot.state}
+    >
+      {slot.state === 'active' && previewPlacement ? correctSymbol : slot.state === 'active' || slot.state === 'pending' ? null : slot.text}
+    </InsetSlot>
+  );
 
   return (
     <div {...dragHandlers} ref={playfieldRef} className="contents">
@@ -388,18 +420,17 @@ function CompleteLetterPlayfield({ eligibleWords, activeLetters, missingCountMod
               // visible and the tray still gets its needed 48px; see their own comments.
               <div className="flex w-full flex-col items-center gap-3 [@media(max-height:480px)]:gap-0 [@media(max-width:380px)]:gap-1">
                 <PictureCard emoji={targetRound.word.emoji} label={targetRound.word.word} />
-                <WordRail label={t('Slovo {word}', { word: targetRound.word.word })}>
-                  {slots.map((slot) => (
-                    <InsetSlot
-                      key={slot.index}
-                      label={getInsetLabel(slot, t)}
-                      className="data-[drag-over=true]:bg-selected-surface"
-                      fitContents={targetRound.missingIndexes.includes(slot.index) ? activeLetters.map(letter => letter.symbol) : undefined}
-                      state={slot.state === 'active' && previewPlacement ? 'filled' : slot.state === 'visible' ? 'fixed' : slot.state}
-                    >
-                      {slot.state === 'active' && previewPlacement ? correctSymbol : slot.state === 'active' || slot.state === 'pending' ? null : slot.text}
-                    </InsetSlot>
-                  ))}
+                <WordRail
+                  label={t('Slovo {word}', { word: targetRound.word.word })}
+                  listClassName={syllableGroups ? 'gap-x-3.5 gap-y-2 sm:gap-x-5 [@media(max-height:480px)]:gap-x-2 [@media(max-width:380px)]:gap-x-2' : undefined}
+                >
+                  {syllableGroups
+                    ? syllableGroups.map((group, groupIndex) => (
+                        <SyllableGroup key={groupIndex} compact>
+                          {group.map(renderSlot)}
+                        </SyllableGroup>
+                      ))
+                    : slots.map(renderSlot)}
                 </WordRail>
               </div>
             ) : null
@@ -426,7 +457,7 @@ function CompleteLetterPlayfield({ eligibleWords, activeLetters, missingCountMod
               state={getAnswerPieceState(state, letter.symbol)}
               onPress={() => void chooseAnswer(letter)}
             >
-              <span data-tile-label className="font-spline text-[clamp(1.25rem,calc(var(--tile-size)*0.38),3rem)] font-bold leading-none">
+              <span data-tile-label className="font-spline text-[clamp(1.25rem,calc(var(--tile-size)*0.38),3rem)] font-black leading-none">
                 {letter.symbol}
               </span>
             </TactilePiece>

@@ -44,14 +44,14 @@ export function getActiveCompleteLetterLetters(letters: Letter[], includeAccents
   return includeAccents ? normalized : normalized.filter((letter) => !hasDiacritic(letter.symbol));
 }
 
-export function parseWordLetterUnits(
-  word: string,
+function tokenizeWordLetterUnits(
+  text: string,
   activeLetters: Letter[],
   alphabetMultiCharacterLetters: string[] = SLOVAK_MULTI_CHARACTER_LETTERS,
 ): string[] | null {
   const activeSymbols = new Set(normalizeLetters(activeLetters).map((letter) => letter.symbol));
   const orderedSymbols = Array.from(activeSymbols).sort((a, b) => b.length - a.length);
-  const normalizedWord = normalizeLetter(word);
+  const normalizedWord = normalizeLetter(text);
   const units: string[] = [];
   let index = 0;
 
@@ -68,7 +68,16 @@ export function parseWordLetterUnits(
     index += match.length;
   }
 
-  return units.length >= 2 ? units : null;
+  return units.length > 0 ? units : null;
+}
+
+export function parseWordLetterUnits(
+  word: string,
+  activeLetters: Letter[],
+  alphabetMultiCharacterLetters: string[] = SLOVAK_MULTI_CHARACTER_LETTERS,
+): string[] | null {
+  const units = tokenizeWordLetterUnits(word, activeLetters, alphabetMultiCharacterLetters);
+  return units && units.length >= 2 ? units : null;
 }
 
 export function resolveMissingCount(mode: CompleteLetterMissingCount, unitCount: number): number {
@@ -140,6 +149,55 @@ export function buildPromptSlots(round: CompleteLetterRound, filledCount: number
     }
     return { index, text: '__', state: 'pending' };
   });
+}
+
+export function resolveSyllableUnitCounts(
+  word: Word,
+  units: readonly string[],
+  activeLetters: Letter[],
+  alphabetMultiCharacterLetters: string[] = SLOVAK_MULTI_CHARACTER_LETTERS,
+): number[] | null {
+  const parts = word.syllables
+    .split('-')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return null;
+
+  const counts: number[] = [];
+  const flattened: string[] = [];
+  for (const part of parts) {
+    const partUnits = tokenizeWordLetterUnits(part, activeLetters, alphabetMultiCharacterLetters);
+    if (!partUnits) return null;
+    counts.push(partUnits.length);
+    flattened.push(...partUnits);
+  }
+
+  if (flattened.length !== units.length) return null;
+  for (let index = 0; index < flattened.length; index += 1) {
+    if (flattened[index] !== units[index]) return null;
+  }
+
+  return counts;
+}
+
+export function groupPromptSlotsBySyllable(
+  round: CompleteLetterRound,
+  slots: CompleteLetterSlot[],
+  activeLetters: Letter[],
+  alphabetMultiCharacterLetters: string[] = SLOVAK_MULTI_CHARACTER_LETTERS,
+): CompleteLetterSlot[][] | null {
+  if (slots.length !== round.units.length) return null;
+
+  const counts = resolveSyllableUnitCounts(round.word, round.units, activeLetters, alphabetMultiCharacterLetters);
+  if (!counts) return null;
+
+  const groups: CompleteLetterSlot[][] = [];
+  let cursor = 0;
+  for (const count of counts) {
+    groups.push(slots.slice(cursor, cursor + count));
+    cursor += count;
+  }
+  return groups;
 }
 
 export function buildLetterChoices(

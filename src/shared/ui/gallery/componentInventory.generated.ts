@@ -187,6 +187,8 @@ export const appComponentInventory = [
   {"name":"ShareAppAction","source":"src/parent/ParentDashboardScreen.tsx","category":"parent","exported":false,"usages":["src/parent/ParentDashboardScreen.tsx"]},
   {"name":"SuspendedAvatarModel","source":"src/avatar/AvatarModel.tsx","category":"avatar","exported":false,"usages":["src/avatar/AvatarModel.tsx"]},
   {"name":"SwitchControl","source":"src/shared/ui/Switch.tsx","category":"ui","exported":true,"usages":["src/parent/SettingField.tsx","src/shared/ui/FormControls.tsx"]},
+  {"name":"SyllableArc","source":"src/shared/game/materials/SyllableArc.tsx","category":"materials","exported":true,"usages":["src/games/words/wordsDescriptor.tsx","src/shared/game/materials/SyllableArc.tsx","src/worksheets/WorksheetSheets.tsx"]},
+  {"name":"SyllableGroup","source":"src/shared/game/materials/SyllableArc.tsx","category":"materials","exported":true,"usages":["src/games/assembly/AssemblyGame.tsx","src/games/complete-letter/CompleteLetterGame.tsx","src/games/complete-syllable/CompleteSyllableGame.tsx"]},
   {"name":"SyllablesGame","source":"src/games/syllables/SyllablesGame.tsx","category":"games","exported":true,"usages":["src/shared/gameModuleRegistry.tsx"]},
   {"name":"TabPanel","source":"src/shared/ui/Tabs.tsx","category":"ui","exported":true,"usages":["src/content/CustomContentScreen.tsx"]},
   {"name":"Tabs","source":"src/shared/ui/Tabs.tsx","category":"ui","exported":true,"usages":["src/content/ContentCategoryNav.tsx"]},

@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { GameDescriptor, GameId, PraiseEntry } from '../types';
 import { fisherYatesShuffle } from '../utils';
 import { setE2EState } from '../services/e2eState';
+import { audioManager } from '../services/audioManager';
 import { useContent } from '../contexts/ContentContext';
 import { getUiCopy } from '../uiCopy';
 import {
@@ -70,8 +71,12 @@ export function FindItGame<T>({ gameId, descriptor, onExit }: FindItGameProps<T>
   const { targetItem, gridItems } = roundState;
   const [completionPraise, setCompletionPraise] = useState<PraiseEntry>(() => pickPraise(praiseEntries));
   const [roundPraise, setRoundPraise] = useState<PraiseEntry | null>(null);
+  const [confirmedAnswerId, setConfirmedAnswerId] = useState<string | null>(null);
+  const [roundSeq, setRoundSeq] = useState(0);
 
   const startNewRound = useCallback(() => {
+    setConfirmedAnswerId(null);
+    setRoundSeq((prev) => prev + 1);
     setSession((prev) => {
       const pool = descriptor.getItems();
       const currentQueue = prev.roundQueue.length > 0 ? prev.roundQueue : fisherYatesShuffle(pool);
@@ -115,8 +120,22 @@ export function FindItGame<T>({ gameId, descriptor, onExit }: FindItGameProps<T>
     getPromptAudio: () => descriptor.getPromptAudio(targetItem!), locale, completionPraise,
   });
 
+  useEffect(() => {
+    if (gridItems.length === 0) return;
+    audioManager.preload(gridItems.flatMap((item) => descriptor.getCorrectAudio(item).clips.map((c) => c.path)));
+  }, [gridItems, descriptor]);
+
+  const activeConfirmedId =
+    !state.paused &&
+    (state.phase === 'resolving-answer' || state.phase === 'answered-correctly') &&
+    confirmedAnswerId !== null &&
+    confirmedAnswerId === state.selectedAnswerId
+      ? confirmedAnswerId
+      : null;
+
   const handleReplay = useCallback(() => {
     if (!targetItem) return;
+    setConfirmedAnswerId(null);
     const spec = descriptor.getReplayAudio ? descriptor.getReplayAudio(targetItem) : descriptor.getPromptAudio(targetItem);
     void replayPrompt(spec);
   }, [targetItem, descriptor, replayPrompt]);
@@ -132,6 +151,7 @@ export function FindItGame<T>({ gameId, descriptor, onExit }: FindItGameProps<T>
     if (answerId === descriptor.getItemId(targetItem)) {
       const praise = pickPraise(praiseEntries);
       setRoundPraise(praise);
+      setConfirmedAnswerId(answerId);
       await resolveAnswer({
         answerId,
         outcome: 'correct',
@@ -195,7 +215,7 @@ export function FindItGame<T>({ gameId, descriptor, onExit }: FindItGameProps<T>
       completion={completion}
     >
       <PlayTray label={getUiCopy(locale, 'game.playArea')}>
-        <AnswerGroup label={getUiCopy(locale, 'game.answerGroup')} disabled={!canAnswer}>
+        <AnswerGroup key={roundSeq} label={getUiCopy(locale, 'game.answerGroup')} disabled={!canAnswer}>
           {gridItems.map((item) => {
             const id = descriptor.getItemId(item);
             return (
@@ -206,7 +226,7 @@ export function FindItGame<T>({ gameId, descriptor, onExit }: FindItGameProps<T>
                 visualRole="answer"
                 label={descriptor.getAccessibleLabel(item)}
                 data-answer-id={id}
-                state={getAnswerPieceState(state, id)}
+                state={activeConfirmedId === id ? 'settled' : getAnswerPieceState(state, id)}
                 onPress={() => void chooseAnswer(item)}
               >
                 {descriptor.renderCard(item)}

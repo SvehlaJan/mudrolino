@@ -26,6 +26,7 @@ interface FlyingPieceState {
   landmark: readonly [number, number];
   color: LogicColorId;
   mirrored: boolean;
+  showLandmark: boolean;
   targetRect: { left: number; top: number; width: number; height: number };
   dx: number;
   dy: number;
@@ -166,9 +167,9 @@ export function RotationGame({ settings, onExit }: GameRuntimeProps) {
 
     const anim = el?.animate?.(
       [
-        { transform: startTransform, opacity: 1 },
-        { transform: midTransform, opacity: 1, offset: 0.45 },
-        { transform: endTransform, opacity: 1 },
+        { transform: startTransform, opacity: 1, filter: 'drop-shadow(0 4px 8px rgba(15, 23, 42, 0.16))' },
+        { transform: midTransform, opacity: 1, filter: 'drop-shadow(0 10px 16px rgba(15, 23, 42, 0.24))', offset: 0.45 },
+        { transform: endTransform, opacity: 1, filter: 'drop-shadow(0 0 0 rgba(15, 23, 42, 0))' },
       ],
       {
         duration: FIT_FLIGHT_MS,
@@ -239,6 +240,7 @@ export function RotationGame({ settings, onExit }: GameRuntimeProps) {
           landmark: option.landmark,
           color: option.color,
           mirrored: option.mirrored,
+          showLandmark: Boolean(sourceFrame.querySelector('circle')),
           targetRect: {
             left: targetRect.left,
             top: targetRect.top,
@@ -308,7 +310,8 @@ export function RotationGame({ settings, onExit }: GameRuntimeProps) {
       const colorSpec = LOGIC_COLORS[option.color];
       const showLandmark = hint.hintLevel >= 2 && option.templateId === round.targetTemplateId;
       const isHiddenForFlight =
-        flyingPiece?.roundId === round.id && flyingPiece.optionId === option.id;
+        (flyingPiece?.roundId === round.id && flyingPiece.optionId === option.id) ||
+        (landedRoundId === round.id && option.id === round.correctId);
       return (
         <div className="flex h-full w-full items-center justify-center p-2">
           <div
@@ -333,7 +336,7 @@ export function RotationGame({ settings, onExit }: GameRuntimeProps) {
         </div>
       );
     },
-    [flyingPiece, shouldReduceMotion],
+    [flyingPiece, landedRoundId, shouldReduceMotion],
   );
 
   const flyingColor = flyingPiece ? LOGIC_COLORS[flyingPiece.color] : null;
@@ -379,7 +382,7 @@ export function RotationGame({ settings, onExit }: GameRuntimeProps) {
             mirrored={flyingPiece.mirrored}
             fill={flyingColor.fill}
             stroke={flyingColor.stroke}
-            showLandmark={false}
+            showLandmark={flyingPiece.showLandmark}
             className="h-full w-full"
           />
         </div>
